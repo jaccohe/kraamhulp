@@ -87,6 +87,30 @@
   #babybar { width:100%; display:flex; gap:6px; overflow-x:auto; padding-top:8px; }
   #babybar button { background:var(--accent-soft); color:var(--text); padding:6px 14px; border-radius:20px; white-space:nowrap; }
   #babybar button.active { background:var(--accent); color:#fff; font-weight:600; }
+  .seg { display:flex; gap:6px; margin-bottom:10px; }
+  .seg button { flex:1; background:var(--accent-soft); color:var(--text); padding:8px 6px; font-size:.85rem; }
+  .seg button.active { background:var(--accent); color:#fff; font-weight:600; }
+  .chart svg { width:100%; height:auto; display:block; }
+  .chart .g-band2 { fill:var(--accent-soft); opacity:.55; }
+  .chart .g-band1 { fill:var(--accent-soft); }
+  .chart .g-grid { stroke:var(--line); stroke-width:1; }
+  .chart .g-sd2 { stroke:var(--muted); stroke-width:1; stroke-dasharray:2 3; fill:none; opacity:.8; }
+  .chart .g-sd1 { stroke:var(--muted); stroke-width:1; stroke-dasharray:5 4; fill:none; }
+  .chart .g-mid { stroke:var(--muted); stroke-width:1.8; fill:none; }
+  .chart .g-baby { stroke:var(--accent); stroke-width:2.4; fill:none; stroke-linejoin:round; }
+  .chart .g-dot { fill:var(--accent); stroke:var(--card); stroke-width:1.5; }
+  .chart .g-lbl { fill:var(--muted); font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.78rem; color:var(--muted); margin:8px 0 2px; }
+  .legend i { display:inline-block; width:18px; height:0; vertical-align:middle; margin-right:5px; border-top:2px solid var(--muted); }
+  .legend i.l-baby { border-top:3px solid var(--accent); }
+  .legend i.l-sd1 { border-top:1.5px dashed var(--muted); }
+  .legend i.l-sd2 { border-top:1.5px dotted var(--muted); }
+  .kpi { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
+  .kpi > div:last-child { text-align:right; flex-shrink:0; }
+  .kpi strong { font-size:1.4rem; }
+  table.meas { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:10px; }
+  table.meas th { text-align:left; color:var(--muted); font-weight:normal; padding:4px 4px 4px 0; }
+  table.meas td { padding:6px 4px 6px 0; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
@@ -100,6 +124,7 @@
 <nav id="nav" hidden>
   <button data-view="vandaag"><span>🏠</span>Vandaag</button>
   <button data-view="tijdlijn"><span>🕑</span>Tijdlijn</button>
+  <button data-view="groei"><span>📈</span>Groei</button>
   <button data-view="instellingen"><span>⚙️</span>Instellingen</button>
 </nav>
 <dialog id="dlg"></dialog>
@@ -112,13 +137,13 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
 const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details','notitie','door','aangemaakt','status'];
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
-const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte'];
+const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
 const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10 };
 const TYPES = {
@@ -129,8 +154,14 @@ const TYPES = {
   poep:    { label:'Poep',    icon:'💩', eenheid:'' },
   temp:    { label:'Temp.',   icon:'🌡️', eenheid:'°C' },
   gewicht: { label:'Gewicht', icon:'⚖️', eenheid:'g' },
+  lengte:  { label:'Lengte',  icon:'📏', eenheid:'cm' },
   notitie: { label:'Notitie', icon:'📝', eenheid:'' },
 };
+
+// Nederlandse groeireferentie 0-2 jaar: TNO, Vijfde Landelijke Groeistudie (2009).
+// Schönbeck Y, et al. PLoS ONE 2011;6(11):e27608. LMS-waarden via github.com/growthcharts/nlreferences.
+// Per rij: [leeftijd in jaren, L, M, S]. Gewicht in kg, lengte in cm.
+const GROEI = {"wgt":{"m":[[0.0383,1.4638,3.9543,0.119],[0.0575,1.443,4.1581,0.1189],[0.0767,1.4221,4.3617,0.1186],[0.0958,1.4013,4.5639,0.1182],[0.115,1.3805,4.766,0.1177],[0.1342,1.3596,4.9664,0.1177],[0.1533,1.339,5.163,0.1172],[0.1725,1.3182,5.3572,0.1168],[0.1916,1.2976,5.5461,0.1165],[0.23,1.2566,5.9123,0.1159],[0.2683,1.2161,6.2584,0.1152],[0.3066,1.1762,6.5844,0.1146],[0.345,1.1369,6.8907,0.1144],[0.3833,1.0985,7.1755,0.1141],[0.4216,1.061,7.4405,0.1131],[0.46,1.0243,7.6879,0.113],[0.4983,0.9886,7.9179,0.1124],[0.5366,0.954,8.1323,0.1122],[0.6133,0.8877,8.5236,0.1108],[0.6899,0.8255,8.876,0.1101],[0.7666,0.7673,9.2014,0.1095],[0.8433,0.7129,9.5065,0.1093],[0.9199,0.6623,9.7936,0.1087],[0.9966,0.615,10.0659,0.1087],[1.0732,0.5709,10.3252,0.1084],[1.1499,0.5295,10.5737,0.1079],[1.2266,0.4908,10.8122,0.1081],[1.5,0.3698,11.6017,0.1079],[2.0,0.1936,12.9084,0.1084]],"v":[[0.0192,1.1962,3.6628,0.1154],[0.0383,1.1741,3.8342,0.1154],[0.0575,1.1519,4.0065,0.1154],[0.0767,1.1297,4.1789,0.1153],[0.0958,1.1076,4.3503,0.1153],[0.115,1.0854,4.5224,0.1153],[0.1342,1.0632,4.6936,0.1155],[0.1533,1.0412,4.8625,0.1152],[0.1725,1.0191,5.0303,0.1152],[0.1916,0.9972,5.1949,0.1153],[0.23,0.9535,5.5179,0.1153],[0.2683,0.9104,5.8277,0.1154],[0.3066,0.8679,6.1234,0.1151],[0.345,0.826,6.404,0.1153],[0.3833,0.7851,6.6676,0.1153],[0.4216,0.7452,6.9162,0.1155],[0.46,0.7062,7.1525,0.1152],[0.4983,0.6684,7.376,0.1151],[0.5366,0.6317,7.5878,0.1153],[0.6133,0.5617,7.9784,0.1157],[0.6899,0.4965,8.3264,0.1157],[0.7666,0.4358,8.6387,0.1158],[0.8433,0.3795,8.9207,0.116],[0.9199,0.3274,9.1799,0.1157],[0.9966,0.2789,9.4245,0.1159],[1.0732,0.2338,9.6592,0.1159],[1.1499,0.1917,9.8866,0.1167],[1.2266,0.1522,10.1078,0.1162],[1.5,0.0286,10.8514,0.1172],[2.0,-0.1547,12.1634,0.118]]},"hgt":{"m":[[0.0383,1.0,52.96,0.0439],[0.0575,1.0,53.7,0.0434],[0.0767,1.0,54.44,0.043],[0.0958,1.0,55.17,0.0425],[0.115,1.0,55.91,0.0421],[0.1342,1.0,56.64,0.0417],[0.1533,1.0,57.36,0.0413],[0.1725,1.0,58.08,0.0409],[0.1916,1.0,58.79,0.0405],[0.23,1.0,60.17,0.0398],[0.2683,1.0,61.49,0.0392],[0.3066,1.0,62.75,0.0387],[0.345,1.0,63.94,0.0382],[0.3833,1.0,65.06,0.0378],[0.4216,1.0,66.11,0.0374],[0.46,1.0,67.08,0.0371],[0.4983,1.0,67.99,0.0368],[0.5366,1.0,68.85,0.0366],[0.6133,1.0,70.41,0.0363],[0.6899,1.0,71.83,0.036],[0.7666,1.0,73.14,0.0358],[0.8433,1.0,74.37,0.0357],[0.9199,1.0,75.52,0.0356],[0.9966,1.0,76.61,0.0355],[1.0732,1.0,77.64,0.0355],[1.1499,1.0,78.64,0.0355],[1.2266,1.0,79.6,0.0355],[1.5,1.0,82.83,0.0356],[2.0,1.0,88.37,0.0361]],"v":[[0.0192,1.0,51.55,0.0449],[0.0383,1.0,52.28,0.0445],[0.0575,1.0,53.0,0.0441],[0.0767,1.0,53.71,0.0437],[0.0958,1.0,54.41,0.0433],[0.115,1.0,55.1,0.0429],[0.1342,1.0,55.78,0.0426],[0.1533,1.0,56.45,0.0422],[0.1725,1.0,57.12,0.0419],[0.1916,1.0,57.77,0.0416],[0.23,1.0,59.03,0.041],[0.2683,1.0,60.24,0.0405],[0.3066,1.0,61.4,0.04],[0.345,1.0,62.49,0.0396],[0.3833,1.0,63.53,0.0392],[0.4216,1.0,64.52,0.0389],[0.46,1.0,65.46,0.0386],[0.4983,1.0,66.35,0.0384],[0.5366,1.0,67.19,0.0382],[0.6133,1.0,68.75,0.0378],[0.6899,1.0,70.17,0.0376],[0.7666,1.0,71.48,0.0375],[0.8433,1.0,72.71,0.0374],[0.9199,1.0,73.87,0.0373],[0.9966,1.0,74.98,0.0373],[1.0732,1.0,76.06,0.0373],[1.1499,1.0,77.1,0.0373],[1.2266,1.0,78.11,0.0373],[1.5,1.0,81.48,0.0375],[2.0,1.0,87.08,0.0378]]}};
 
 // ================== STATE ==================
 const S = {
@@ -289,7 +320,7 @@ async function saveKV(tab, obj) {
 
 async function load({ silent = false } = {}) {
   if (!S.sheetId) return;
-  const q = ['Log!A2:K','Bewerkingen!A2:F','Baby!A1:E','Instellingen!A2:B'].map(r => 'ranges=' + enc(r)).join('&');
+  const q = ['Log!A2:K','Bewerkingen!A2:F','Baby!A1:F','Instellingen!A2:B'].map(r => 'ranges=' + enc(r)).join('&');
   const [meta, data] = await Promise.all([
     api(`${DRIVE}/${S.sheetId}?fields=name,capabilities(canEdit)`),
     api(`${SHEETS}/${S.sheetId}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE`),
@@ -336,7 +367,7 @@ function parseBabies(rows) {
 async function saveBabies(list) {
   const rows = [BABY_COLS, ...list.map(b => BABY_COLS.map(c => b[c] ?? ''))];
   while (rows.length < S.babyRows + 1) rows.push(BABY_COLS.map(() => ''));
-  await api(`${SHEETS}/${S.sheetId}/values/${enc(`Baby!A1:E${rows.length}`)}?valueInputOption=RAW`,
+  await api(`${SHEETS}/${S.sheetId}/values/${enc(`Baby!A1:F${rows.length}`)}?valueInputOption=RAW`,
     { method:'PUT', body:JSON.stringify({ values:rows }) });
   S.babies = list;
   S.babyRows = list.length;
@@ -410,6 +441,7 @@ function describe(e) {
     case 'poep':    return 'Poepluier' + [d.kleur, d.consistentie].filter(Boolean).map(x => ' · ' + x).join('');
     case 'temp':    return `Temperatuur ${fmtNum(w)} °C`;
     case 'gewicht': { const g = num(S.babies.find(b => b.babyId === e.babyId)?.geboortegewicht); return `Gewicht ${fmtNum(w, 0)} g` + (g ? ` (${pct(w, g)})` : ''); }
+    case 'lengte':  return `Lengte ${fmtNum(w)} cm`;
     case 'notitie': return e.notitie;
     default:        return e.type;
   }
@@ -593,6 +625,17 @@ function onQuick(type) {
       },
     });
 
+    case 'lengte': return openForm({
+      title:'📏 Lengte',
+      fields:[{ name:'cm', label:'Lengte (cm)', type:'number', placeholder:'bijv. 52,5', focus:true }, tijdField()],
+      onSubmit:async v => {
+        const cm = num(v.cm);
+        if (!(cm >= 30 && cm <= 120)) return invalid('Vul de lengte in centimeters in (bijv. 52,5).');
+        await addEntry('lengte', { waarde:cm, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('📏 Lengte opgeslagen');
+      },
+    });
+
     case 'notitie': return openForm({
       title:'📝 Notitie',
       fields:[{ name:'tekst', label:'Notitie', type:'textarea', focus:true }, tijdField()],
@@ -741,14 +784,172 @@ function viewTimeline() {
                 : h('p', { class:'muted' }, 'Geen registraties gevonden.'))];
 }
 
+// ================== GROEI ==================
+const YEAR_MS = 365.25 * 864e5;
+const fmtZ = z => (z >= 0 ? '+' : '−') + Math.abs(z).toFixed(1).replace('.', ',');
+const fmtShort = iso => new Date(iso).toLocaleDateString('nl-NL', { day:'numeric', month:'short', year:new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : '2-digit' });
+// LMS-waarden op leeftijd x (jaren), lineair geïnterpoleerd; null buiten de tabel
+function lmsAt(tab, x) {
+  if (x < tab[0][0] || x > tab[tab.length - 1][0]) return null;
+  let i = 1; while (tab[i][0] < x) i++;
+  const [x0, L0, M0, S0] = tab[i - 1], [x1, L1, M1, S1] = tab[i], f = (x - x0) / (x1 - x0 || 1);
+  return { L:L0 + f * (L1 - L0), M:M0 + f * (M1 - M0), S:S0 + f * (S1 - S0) };
+}
+const lmsValue = ({ L, M, S }, z) => Math.abs(L) < 1e-6 ? M * Math.exp(S * z) : M * Math.pow(1 + L * S * z, 1 / L);
+const lmsZ = ({ L, M, S }, y) => Math.abs(L) < 1e-6 ? Math.log(y / M) / S : (Math.pow(y / M, L) - 1) / (L * S);
+// Standaardnormale verdeling → percentiel
+function normCdf(z) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp(-z * z / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+function zText(z) {
+  if (z < -2) return 'ruim onder gemiddeld';
+  if (z < -1) return 'onder gemiddeld';
+  if (z <= 1) return 'rond het gemiddelde';
+  if (z <= 2) return 'boven gemiddeld';
+  return 'ruim boven gemiddeld';
+}
+function ageText(x) {
+  const d = Math.round(x * 365.25);
+  if (d < 14) return d === 1 ? '1 dag' : `${d} dagen`;
+  if (d < 92) { const w = Math.floor(d / 7); return `${w} wk` + (d % 7 ? ` ${d % 7} d` : ''); }
+  const m = x * 12; return `${fmtNum(m, 1)} mnd`;
+}
+const RANGES = { '3m':{ label:'3 maanden', max:0.25, unit:'w', step:2 }, '1j':{ label:'1 jaar', max:1, unit:'m', step:2 }, '2j':{ label:'2 jaar', max:2, unit:'m', step:3 } };
+
+function growthPoints(b, kind) {
+  const born = new Date(b.geboortemoment).getTime();
+  const pts = [];
+  const birth = kind === 'wgt' ? num(b.geboortegewicht) / 1000 : num(b.lengte);
+  if (birth > 0) pts.push({ x:0, y:birth, t:b.geboortemoment, birth:true });
+  for (const e of forBaby(b.babyId)) {
+    if (e.status !== 'actief' || e.type !== (kind === 'wgt' ? 'gewicht' : 'lengte')) continue;
+    const y = kind === 'wgt' ? num(e.waarde) / 1000 : num(e.waarde);
+    const x = (new Date(e.tijdstip).getTime() - born) / YEAR_MS;
+    if (y > 0 && x >= 0) pts.push({ x, y, t:e.tijdstip });
+  }
+  return pts.sort((a, c) => a.x - c.x);
+}
+
+function growthSvg(tab, pts, range, kind) {
+  const W = 340, H = 230, pl = 34, pr = 10, pt = 10, pb = 26;
+  const R = RANGES[range], xmax = R.max, x0 = tab[0][0];
+  const n = 80, ref = { '-2':[], '-1':[], '0':[], '1':[], '2':[] };
+  let ymin = Infinity, ymax = -Infinity;
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + (Math.min(xmax, tab[tab.length - 1][0]) - x0) * i / n, l = lmsAt(tab, x);
+    if (!l) continue;
+    for (const z of [-2, -1, 0, 1, 2]) {
+      const y = lmsValue(l, z); ref[z].push([x, y]);
+      ymin = Math.min(ymin, y); ymax = Math.max(ymax, y);
+    }
+  }
+  const vis = pts.filter(p => p.x <= xmax);
+  for (const p of vis) { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); }
+  const birthRef = kind === 'wgt' ? 2.5 : 46;          // onderkant bij geboorte netjes in beeld
+  ymin = Math.min(ymin, birthRef);
+  const span = ymax - ymin; ymin -= span * 0.04; ymax += span * 0.04;
+  const sx = x => pl + (x / xmax) * (W - pl - pr), sy = y => pt + (1 - (y - ymin) / (ymax - ymin)) * (H - pt - pb);
+  const path = arr => arr.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join('');
+  const band = (lo, hi) => path(ref[lo]) + ref[hi].slice().reverse().map(([x, y]) => `L${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join('') + 'Z';
+  let g = '';
+  // y-raster
+  const yStep = kind === 'wgt' ? (ymax - ymin > 6 ? 2 : 1) : (ymax - ymin > 30 ? 10 : 5);
+  for (let y = Math.ceil(ymin / yStep) * yStep; y <= ymax; y += yStep)
+    g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y).toFixed(1)}" y2="${sy(y).toFixed(1)}"/><text class="g-lbl" x="${pl - 4}" y="${(sy(y) + 3).toFixed(1)}" text-anchor="end">${y}</text>`;
+  // x-raster
+  const unitYears = R.unit === 'w' ? 7 / 365.25 : 1 / 12;
+  for (let k = 0; k * unitYears <= xmax + 1e-9; k += R.step) {
+    const X = sx(k * unitYears).toFixed(1);
+    g += `<line class="g-grid" x1="${X}" x2="${X}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${X}" y="${H - pb + 13}" text-anchor="middle">${k}</text>`;
+  }
+  g += `<text class="g-lbl" x="${W - pr}" y="${H - 2}" text-anchor="end">${R.unit === 'w' ? 'weken' : 'maanden'}</text>`;
+  g += `<text class="g-lbl" x="2" y="${pt + 2}" dominant-baseline="hanging">${kind === 'wgt' ? 'kg' : 'cm'}</text>`;
+  if (ref[0].length > 1) {
+    g += `<path class="g-band2" d="${band('-2', '2')}"/><path class="g-band1" d="${band('-1', '1')}"/>`;
+    g += `<path class="g-sd2" d="${path(ref[-2])}"/><path class="g-sd2" d="${path(ref[2])}"/>`;
+    g += `<path class="g-sd1" d="${path(ref[-1])}"/><path class="g-sd1" d="${path(ref[1])}"/>`;
+    g += `<path class="g-mid" d="${path(ref[0])}"/>`;
+  }
+  if (vis.length > 1) g += `<path class="g-baby" d="${path(vis.map(p => [p.x, p.y]))}"/>`;
+  for (const p of vis) g += `<circle class="g-dot" cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="4"/>`;
+  const box = h('div', { class:'chart' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Groeicurve">${g}</svg>`;
+  return box;
+}
+
+function growthCard(b, kind, range) {
+  const tab = GROEI[kind][b.geslacht];
+  const pts = growthPoints(b, kind);
+  const title = kind === 'wgt' ? '⚖️ Gewicht' : '📏 Lengte';
+  const fmtY = y => kind === 'wgt' ? `${fmtNum(y * 1000, 0)} g` : `${fmtNum(y, 1)} cm`;
+  const zOf = p => { const l = lmsAt(tab, p.x); return l ? lmsZ(l, p.y) : null; };
+  const last = pts[pts.length - 1];
+  let kpi;
+  if (!last) kpi = h('p', { class:'muted' }, kind === 'wgt'
+    ? 'Nog geen gewicht. Vul het geboortegewicht in bij Instellingen of registreer een weging.'
+    : 'Nog geen lengte. Vul de geboortelengte in bij Instellingen of registreer een meting met 📏 Lengte.');
+  else {
+    const z = zOf(last);
+    kpi = h('div', { class:'kpi' },
+      h('div', {}, h('strong', {}, fmtY(last.y)), h('div', { class:'muted' }, `${last.birth ? 'bij geboorte' : 'op ' + ageText(last.x)} · ${fmtShort(last.t)}`)),
+      z == null ? h('div', { class:'muted', style:'text-align:right' }, 'Vergelijking vanaf', h('br'), b.geslacht === 'v' ? '1 week oud' : '2 weken oud')
+                : h('div', { style:'text-align:right' }, h('strong', {}, fmtZ(z) + ' SD'),
+                    h('div', { class:'muted' }, `${zText(z)} · P${Math.round(normCdf(z) * 100)}`)));
+  }
+  const rows = pts.slice().reverse().slice(0, 8).map(p => {
+    const z = zOf(p);
+    return h('tr', {}, h('td', {}, p.birth ? 'Geboorte' : fmtShort(p.t)), h('td', {}, p.birth ? '0' : ageText(p.x)),
+      h('td', {}, fmtY(p.y)), h('td', {}, z == null ? '–' : fmtZ(z)));
+  });
+  return card(title, kpi, growthSvg(tab, pts, range, kind),
+    h('div', { class:'legend' },
+      h('span', {}, h('i', { class:'l-baby' }), b.naam || 'Baby'),
+      h('span', {}, h('i', {}), 'NL gemiddelde'),
+      h('span', {}, h('i', { class:'l-sd1' }), '±1 SD'),
+      h('span', {}, h('i', { class:'l-sd2' }), '±2 SD')),
+    rows.length ? h('table', { class:'meas' },
+      h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Leeftijd'), h('th', {}, kind === 'wgt' ? 'Gewicht' : 'Lengte'), h('th', {}, 'SD')), rows) : null,
+    S.canEdit ? h('button', { class:'secondary', style:'margin-top:10px;width:100%', onclick:() => onQuick(kind === 'wgt' ? 'gewicht' : 'lengte') },
+      kind === 'wgt' ? '⚖️ Gewicht registreren' : '📏 Lengte registreren') : null);
+}
+
+function viewGroei() {
+  const b = baby();
+  if (!b.babyId) return [card('Groei', h('p', { class:'muted' }, 'Voeg eerst een baby toe.'))];
+  const missing = [!b.geboortemoment && 'de geboortedatum', !b.geslacht && 'het geslacht'].filter(Boolean);
+  if (missing.length) return [card('Groei',
+    h('p', {}, `Om de groei te vergelijken met het Nederlandse gemiddelde ${missing.length > 1 ? 'zijn' : 'is'} ${missing.join(' en ')} van je baby nodig. Vul ${missing.length > 1 ? 'deze' : 'dit'} aan in het babyprofiel.`),
+    S.canEdit ? h('button', { onclick:() => { S.view = 'instellingen'; render(); window.scrollTo(0, 0); } }, 'Profiel aanvullen') : null)];
+  const lastAge = Math.max(0, ...['wgt', 'hgt'].flatMap(k => growthPoints(b, k).map(p => p.x)));
+  const auto = lastAge <= 0.22 ? '3m' : lastAge <= 0.95 ? '1j' : '2j';
+  const range = RANGES[S.groeiRange] && RANGES[S.groeiRange].max >= Math.min(lastAge, 2) ? S.groeiRange : auto;
+  const seg = h('div', { class:'seg' }, Object.entries(RANGES).map(([k, r]) =>
+    h('button', { class:k === range ? 'active' : '', onclick:() => { S.groeiRange = k; render(); } }, r.label)));
+  return [
+    card(multi() ? `Groei · ${b.naam}` : 'Groei', seg,
+      h('p', { class:'muted', style:'margin:0' }, 'Het gekleurde vlak is waar de meeste Nederlandse baby’s zitten. Het gaat vooral om de lijn: groeit je baby ongeveer mee met de curves?')),
+    growthCard(b, 'wgt', range),
+    growthCard(b, 'hgt', range),
+    card('Over deze grafieken',
+      h('p', { class:'muted' }, 'Referentie: TNO-groeidiagrammen, Vijfde Landelijke Groeistudie (2009), voor in Nederland geboren kinderen. 0 SD is het gemiddelde; tussen −2 en +2 SD zit ongeveer 95% van de kinderen. P50 betekent dat de helft van de baby’s lichter of korter is.'),
+      h('p', { class:'muted' }, 'De lijnen beginnen bij 1–2 weken. In de eerste dagen valt een baby normaal eerst wat af. De curves gelden voor op tijd geboren baby’s; voor te vroeg geboren baby’s gebruikt het consultatiebureau andere lijnen.'),
+      h('p', { class:'muted' }, 'Dit is een hulpmiddel, geen medisch oordeel. Het consultatiebureau of de jeugdarts beoordeelt de groei.')),
+  ];
+}
+
 function kvForm(defs, onSave, readonly) {
   const inputs = {};
   return h('form', { class:'fields', onsubmit:ev => {
       ev.preventDefault();
       run(() => onSave(Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]))));
     } },
-    defs.map(([k, label, type, val]) => {
-      const el = h('input', { type:type === 'decimal' ? 'text' : type, inputmode:type === 'decimal' ? 'decimal' : null, disabled:readonly });
+    defs.map(([k, label, type, val, options]) => {
+      const el = type === 'select'
+        ? h('select', { disabled:readonly }, options.map(([v, l]) => h('option', { value:v }, l)))
+        : h('input', { type:type === 'decimal' ? 'text' : type, inputmode:type === 'decimal' ? 'decimal' : null, disabled:readonly });
       el.value = val ?? '';
       inputs[k] = el;
       return h('label', {}, label, el);
@@ -764,12 +965,13 @@ function viewSettings() {
     ['naam', 'Naam', 'text', b.naam],
     ['geboortemoment', 'Geboren op', 'datetime-local', b.geboortemoment ? toLocalInput(b.geboortemoment) : ''],
     ['geboortegewicht', 'Geboortegewicht (gram)', 'decimal', nl(b.geboortegewicht)],
-    ['lengte', 'Lengte (cm)', 'decimal', nl(b.lengte)],
+    ['lengte', 'Geboortelengte (cm)', 'decimal', nl(b.lengte)],
+    ['geslacht', 'Geslacht (voor de groeicurve)', 'select', b.geslacht || '', [['', '– kies –'], ['m', 'Jongen'], ['v', 'Meisje']]],
   ], async v => {
     if (!v.naam) return invalid('Vul een naam in.');
     const obj = { babyId:b.babyId, naam:v.naam,
                   geboortemoment:v.geboortemoment ? fromLocalInput(v.geboortemoment) : '',
-                  geboortegewicht:v.geboortegewicht ? num(v.geboortegewicht) : '', lengte:v.lengte ? num(v.lengte) : '' };
+                  geboortegewicht:v.geboortegewicht ? num(v.geboortegewicht) : '', lengte:v.lengte ? num(v.lengte) : '', geslacht:v.geslacht || '' };
     if (obj.geboortegewicht !== '' && !(obj.geboortegewicht >= 500 && obj.geboortegewicht <= 7000)) return invalid('Vul het geboortegewicht in grammen in.');
     await saveBabies(S.babies.map(x => x.babyId === b.babyId ? obj : x));
     render(); toast('Babyprofiel opgeslagen');
@@ -821,7 +1023,7 @@ function addBaby() {
     fields:[{ name:'naam', label:'Naam', type:'text', focus:true }],
     onSubmit:async v => {
       if (!v.naam) return invalid('Vul een naam in.');
-      const nb = { babyId:uid().slice(0, 8), naam:v.naam, geboortemoment:'', geboortegewicht:'', lengte:'' };
+      const nb = { babyId:uid().slice(0, 8), naam:v.naam, geboortemoment:'', geboortegewicht:'', lengte:'', geslacht:'' };
       await saveBabies([...S.babies, nb]);
       S.view = 'instellingen';
       selectBaby(nb.babyId);
@@ -850,7 +1052,7 @@ function render() {
   let nodes;
   if (!loggedIn) nodes = viewWelcome();
   else if (!S.sheetId || !S.loaded) nodes = viewSetup();
-  else nodes = { vandaag:viewToday, tijdlijn:viewTimeline, instellingen:viewSettings }[S.view]();
+  else nodes = ({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)();
   $('view').replaceChildren(...nodes.flat().filter(Boolean));
   tick();
 }
