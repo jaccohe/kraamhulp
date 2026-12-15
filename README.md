@@ -2,7 +2,7 @@
 
 A simple, free web app for logging a newborn's care: feedings (breast, bottle, pumping), diapers, temperature, weight and notes. Works great on a phone and can be added to your home screen.
 
-**Live app:** https://YOURNAME.github.io/kraamhulp/
+**Live app:** https://jaccohe.github.io/kraamhulp/
 
 ## Features
 
@@ -42,18 +42,6 @@ There is no server and no database. Everything is saved in a Google Sheet in **y
 5. **Audience:** set user type to External and click **Publish app**, otherwise logins expire after 7 days.
 6. **Credentials → OAuth client ID** (Web application): add `https://YOURNAME.github.io` as authorized JavaScript origin (no path, no trailing slash). This is your `CLIENT_ID`.
 7. **Credentials → API key:** restrict it to websites `https://YOURNAME.github.io/*` and to the **Picker API** only. This is your `API_KEY`.
-
-### 3. Fill in the config
-
-In `index.html`, near the top of the script, replace:
-
-```js
-const CLIENT_ID = 'JOUW_CLIENT_ID.apps.googleusercontent.com';
-const API_KEY   = 'JOUW_API_KEY';
-const APP_ID    = 'JOUW_PROJECTNUMMER';
-```
-
-Also replace `CONTACT_EMAIL` in `privacy.html` and `terms.html` with your email address. Commit, wait about a minute, and your app is live.
 
 ## Troubleshooting
 
