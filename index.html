@@ -17,7 +17,10 @@
     --bg:#fdf8f5; --card:#ffffff; --text:#33302e; --muted:#8a817c; --line:#f0e6e2;
     --accent:#d9777f; --accent-soft:#fbe9ea; --warn:#b7791f; --warn-bg:#fdf3e1;
     --danger:#c53030; --danger-bg:#fde8e8; --info-bg:#eaf2fb;
+    --s1:#257de0; --s2:#f47230;
   }
+  [data-theme="dark"] { --s1:#338ced; --s2:#e76624; }
+  @media (prefers-color-scheme: dark) { [data-theme="auto"] { --s1:#338ced; --s2:#e76624; } }
   [data-theme="dark"] {
     --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
     --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
@@ -136,7 +139,41 @@
     #print th { background:#eee; } #print tr { page-break-inside:avoid; }
     #print .sub { color:#444; font-size:9.5pt; } #print .warn { font-weight:700; }
     @page { margin:14mm; }
+    #print { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    #print .pgrid { display:grid; grid-template-columns:1fr 1fr; gap:6px 18px; }
+    #print .pchart { break-inside:avoid; page-break-inside:avoid; }
+    #print .pchart h3 { font-size:10pt; margin:10px 0 2px; text-transform:none; color:#000; }
+    #print .pchart .sub { font-size:8.5pt; }
+    #print .pchart svg { width:100%; height:auto; display:block; }
+    #print .b-grid, #print .g-grid { stroke:#e2e2e2; stroke-width:1; } #print .b-base { stroke:#999; stroke-width:1; }
+    #print .b-lbl, #print .g-lbl { fill:#555; font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
+    #print .b-accent { fill:#d9777f; } #print .b-s1 { fill:#257de0; } #print .b-s2 { fill:#f47230; }
+    #print .b-part { opacity:.45; } #print .b-sel { stroke:none; } #print .b-hit { fill:none; }
+    #print .g-band2 { fill:#fbeff0; } #print .g-band1 { fill:#f6dfe1; }
+    #print .g-sd1 { stroke:#888; stroke-width:1; stroke-dasharray:5 4; fill:none; } #print .g-sd2 { stroke:#aaa; stroke-width:1; stroke-dasharray:2 3; fill:none; }
+    #print .g-mid { stroke:#666; stroke-width:1.8; fill:none; } #print .g-baby { stroke:#c0392b; stroke-width:2.4; fill:none; stroke-linejoin:round; }
+    #print .g-dot { fill:#c0392b; stroke:#fff; stroke-width:1.5; }
+    #print .sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; }
   }
+  .bars svg { width:100%; height:auto; display:block; touch-action:manipulation; }
+  .bars .b-grid { stroke:var(--line); stroke-width:1; }
+  .bars .b-base { stroke:var(--muted); stroke-width:1; opacity:.6; }
+  .bars .b-lbl { fill:var(--muted); font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
+  .bars .b-accent { fill:var(--accent); } .bars .b-s1 { fill:var(--s1); } .bars .b-s2 { fill:var(--s2); }
+  .bars .b-part { opacity:.45; }
+  .bars .b-sel { stroke:var(--text); stroke-width:1.5; }
+  .bars .b-hit { fill:transparent; cursor:pointer; }
+  .readout { min-height:1.3em; font-size:.88rem; margin:2px 0 6px; font-variant-numeric:tabular-nums; }
+  .readout .muted { font-size:.82rem; }
+  .legend i.l-s1 { border-top:8px solid var(--s1); width:10px; border-radius:2px; }
+  .legend i.l-s2 { border-top:8px solid var(--s2); width:10px; border-radius:2px; }
+  table.data { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:8px; }
+  table.data th, table.data td { text-align:right; padding:4px 4px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  table.data th:first-child, table.data td:first-child { text-align:left; }
+  table.data th { color:var(--muted); font-weight:normal; border-top:0; }
+  .next { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .next strong { font-size:1.35rem; display:block; }
+  .next.due strong { color:var(--warn); }
 </style>
 </head>
 <body>
@@ -165,7 +202,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -202,7 +239,7 @@ const S = {
   token:null, exp:0, tokenClient:null, pickerReady:false,
   sheetId: localStorage.getItem('kh.sheetId'), sheetName:'', canEdit:true,
   log:[], babies:[], babyRows:0, babyId: localStorage.getItem('kh.babyId'), set:{...DEFAULT_SET},
-  view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst',
+  view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst', statDays:7, dueSeen:'',
   sync:{ busy:false, offline:!navigator.onLine, error:'' },
 };
 
@@ -644,6 +681,150 @@ function vitsDue(b) {
 const todayStart = () => new Date().setHours(0, 0, 0, 0);
 const vitGiven = (id, soort) => forBaby(id).find(e => e.type === 'vitamine' && e.status === 'actief' && e.details?.soort === soort && new Date(e.tijdstip) >= todayStart());
 
+// ================== VOLGENDE VOEDING ==================
+function nextFeed(id = S.babyId) {
+  const list = forBaby(id).filter(e => (e.type === 'borst' || e.type === 'fles') && e.status !== 'verwijderd');
+  const last = list[0];
+  if (!last) return null;
+  const uren = num(S.set.voedingUren) || 3;
+  const recent = list.filter(e => Date.now() - new Date(e.tijdstip) < 864e5 && e.status === 'actief')
+    .map(e => new Date(e.tijdstip).getTime()).sort((a, b) => a - b);
+  // tussenpozen korter dan 45 min tellen als één voeding (bijv. kant wisselen)
+  const gaps = recent.slice(1).map((t, i) => t - recent[i]).filter(g => g >= 45 * 6e4);
+  const avg = gaps.length >= 2 ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null;
+  return { last, running:last.status === 'lopend', due:new Date(last.tijdstip).getTime() + uren * 36e5, uren, avg };
+}
+const durTxt = ms => { const m = Math.round(Math.abs(ms) / 6e4), u = Math.floor(m / 60); return u ? `${u}u ${String(m % 60).padStart(2, '0')}m` : `${m} min`; };
+const hhmm = t => new Date(t).toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit' });
+
+function nextFeedCard(naam) {
+  const nf = nextFeed();
+  if (!nf) return null;
+  const left = nf.due - Date.now(), due = left <= 0;
+  return card(`Volgende voeding${naam ? ' · ' + naam : ''}`,
+    h('div', { class:'next' + (due && !nf.running ? ' due' : '') },
+      h('div', {},
+        nf.running ? [h('strong', {}, 'Voeding loopt nu'), h('span', { class:'muted' }, `gestart om ${hhmm(nf.last.tijdstip)}`)]
+          : [h('strong', { 'data-due':nf.due }, due ? `Nu (${durTxt(left)} over tijd)` : `Rond ${hhmm(nf.due)}`),
+             h('span', { class:'muted', 'data-left':nf.due }, due ? `bedoeld rond ${hhmm(nf.due)}` : `over ${durTxt(left)}`)]),
+      nf.running ? null : h('button', { class:'secondary', onclick:() => openReminder(nf.due) }, '⏰ Herinnering')),
+    h('p', { class:'muted', style:'margin:8px 0 0;font-size:.82rem' },
+      `Laatste voeding om ${hhmm(nf.last.tijdstip)} + ${fmtNum(nf.uren)} uur (aan te passen bij Instellingen).` +
+      (nf.avg ? ` Afgelopen 24 uur gemiddeld elke ${durTxt(nf.avg)}.` : '')));
+}
+
+// Herinnering via de agenda van de telefoon: werkt ook als de app dicht is
+function openReminder(due) {
+  const naam = multi() ? babyName(S.babyId) : (baby().naam || 'de baby');
+  openForm({
+    title:'⏰ Herinnering voor de voeding', noBaby:true, submit:'Zet in agenda',
+    intro:'Je telefoon maakt een afspraak met een melding in je agenda. Die melding komt ook als Kraamhulp dicht is.',
+    fields:[
+      { name:'tijd', label:'Voeding om', type:'datetime', value:toLocalInput(new Date(due).toISOString()) },
+      { name:'voor', label:'Melding', type:'select', value:'0', options:[['0','Op het tijdstip zelf'],['10','10 minuten van tevoren'],['15','15 minuten van tevoren'],['30','30 minuten van tevoren']] },
+    ],
+    onSubmit:async v => {
+      const t = new Date(fromLocalInput(v.tijd));
+      if (isNaN(t)) return invalid('Kies een tijdstip.');
+      downloadIcs(t, Number(v.voor), naam);
+    },
+  });
+}
+function downloadIcs(t, before, naam) {
+  const z = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kraamhulp//NL', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT', `UID:${uid()}@kraamhulp`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(t)}`, `DTEND:${z(new Date(t.getTime() + 20 * 6e4))}`,
+    `SUMMARY:🍼 Voeding ${naam}`, 'DESCRIPTION:Herinnering uit Kraamhulp', 'BEGIN:VALARM', 'ACTION:DISPLAY',
+    `DESCRIPTION:Voeding ${naam}`, `TRIGGER:-PT${before}M`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const url = URL.createObjectURL(new Blob([ics], { type:'text/calendar;charset=utf-8' }));
+  const a = h('a', { href:url, download:'voeding.ics' });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast('Open het bestand om de herinnering aan je agenda toe te voegen');
+}
+
+// ================== STATISTIEKEN ==================
+function statDays(n) {
+  const out = [], today = new Date(); today.setHours(0, 0, 0, 0);
+  for (let i = n - 1; i >= 0; i--) {
+    const a = new Date(today); a.setDate(a.getDate() - i);
+    const z = new Date(a); z.setDate(z.getDate() + 1);
+    out.push({ start:a.getTime(), end:z.getTime(), today:i === 0 });
+  }
+  return out;
+}
+// Staafdiagram als SVG; series: [{ key, cls, name }]; rows: [{ label, full, part, v:{key:value} }]
+function barChart(id, rows, series, unit) {
+  const W = 340, H = 170, pl = 30, pr = 6, pt = 8, pb = 22;
+  const max = Math.max(1, ...rows.flatMap(r => series.map(s => r.v[s.key] || 0)));
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(x => max / x <= 4) || 1000;
+  const top = Math.ceil(max / step) * step;
+  const band = (W - pl - pr) / rows.length;
+  const bw = Math.min(24, (band * 0.72 - (series.length - 1) * 2) / series.length);
+  const sy = v => pt + (1 - v / top) * (H - pt - pb);
+  let g = '';
+  for (let y = 0; y <= top; y += step)
+    g += `<line class="${y ? 'b-grid' : 'b-base'}" x1="${pl}" x2="${W - pr}" y1="${sy(y).toFixed(1)}" y2="${sy(y).toFixed(1)}"/><text class="b-lbl" x="${pl - 4}" y="${(sy(y) + 3).toFixed(1)}" text-anchor="end">${y}</text>`;
+  const every = Math.ceil(rows.length / 8);
+  rows.forEach((r, i) => {
+    const x0 = pl + band * i + (band - (bw * series.length + 2 * (series.length - 1))) / 2;
+    series.forEach((s, j) => {
+      const v = r.v[s.key] || 0; if (!v) return;
+      const x = x0 + j * (bw + 2), y = sy(v), hgt = H - pb - y, rr = Math.min(4, bw / 2, hgt);
+      // afgeronde bovenkant (4px), vierkant aan de basislijn
+      g += `<path class="${s.cls}${r.part ? ' b-part' : ''}" data-i="${i}" d="M${x.toFixed(1)},${(H - pb).toFixed(1)}V${(y + rr).toFixed(1)}Q${x.toFixed(1)},${y.toFixed(1)} ${(x + rr).toFixed(1)},${y.toFixed(1)}H${(x + bw - rr).toFixed(1)}Q${(x + bw).toFixed(1)},${y.toFixed(1)} ${(x + bw).toFixed(1)},${(y + rr).toFixed(1)}V${(H - pb).toFixed(1)}Z"/>`;
+    });
+    if (i % every === 0 || i === rows.length - 1)
+      g += `<text class="b-lbl" x="${(pl + band * i + band / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle">${r.label}</text>`;
+    g += `<rect class="b-hit" data-i="${i}" x="${(pl + band * i).toFixed(1)}" y="${pt}" width="${band.toFixed(1)}" height="${H - pt}"/>`;
+  });
+  const box = h('div', { class:'bars' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Staafdiagram">${g}</svg>`;
+  const read = h('div', { class:'readout' });
+  const show = i => {
+    const r = rows[i];
+    box.querySelectorAll('path').forEach(el => el.classList.toggle('b-sel', +el.dataset.i === i));
+    read.replaceChildren(h('strong', {}, r.full), '  ', series.map(s => `${s.name ? s.name + ' ' : ''}${fmtNum(r.v[s.key] || 0, 0)}${unit ? ' ' + unit : ''}`).join(' · '),
+      r.part ? h('span', { class:'muted' }, ' (tot nu)') : '');
+  };
+  box.addEventListener('click', ev => { const i = ev.target.dataset?.i; if (i != null) show(+i); });
+  box.addEventListener('mousemove', ev => { const i = ev.target.dataset?.i; if (i != null) show(+i); });
+  show(rows.length - 1);
+  return [read, box];
+}
+function viewStats() {
+  const b = baby(), n = S.statDays;
+  const days = statDays(n), mine = forBaby(b.babyId), kolf = S.log.filter(e => isMoeder(e) && e.status === 'actief');
+  const rows = days.map(d => {
+    const st = dayStats(entriesIn(mine, d.start, d.end));
+    return { label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
+             full:shortD(d.start), part:d.today,
+             v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep, kolf:sumVal(entriesIn(kolf, d.start, d.end)) } };
+  });
+  const full = rows.filter(r => !r.part), avg = k => full.length ? full.reduce((a, r) => a + r.v[k], 0) / full.length : 0;
+  const has = k => rows.some(r => r.v[k]);
+  const seg = h('div', { class:'seg' }, [7, 14, 30].map(k => h('button', { class:n === k ? 'active' : '', onclick:() => { S.statDays = k; render(); } }, `${k} dagen`)));
+  const tableBtn = (cols) => {
+    const t = h('table', { class:'data', hidden:true },
+      h('tr', {}, h('th', {}, 'Dag'), cols.map(([, l]) => h('th', {}, l))),
+      rows.slice().reverse().map(r => h('tr', {}, h('td', {}, r.full + (r.part ? ' (tot nu)' : '')), cols.map(([k]) => h('td', {}, fmtNum(r.v[k], 0))))));
+    const btn = h('button', { class:'link', style:'padding:4px 0', onclick:() => { t.hidden = !t.hidden; btn.textContent = t.hidden ? 'Toon als tabel' : 'Verberg tabel'; } }, 'Toon als tabel');
+    return [btn, t];
+  };
+  const avgTxt = (k, unit) => full.length ? h('p', { class:'muted', style:'margin:0 0 4px;font-size:.82rem' }, `Gemiddeld ${fmtNum(avg(k), k === 'voed' || k === 'plas' || k === 'poep' ? 1 : 0)}${unit ? ' ' + unit : ''} per dag (volle dagen)`) : null;
+  const out = [card(multi() ? `Grafieken · ${b.naam}` : null, seg,
+    h('p', { class:'muted', style:'margin:0;font-size:.82rem' }, 'Per kalenderdag (00:00–24:00). Vandaag is lichter, want die dag is nog niet voorbij. Tik op een staaf voor de waarde.'))];
+  out.push(card('🍼 Voedingen per dag', avgTxt('voed'), barChart('voed', rows, [{ key:'voed', cls:'b-accent' }], 'voedingen'), tableBtn([['voed', 'Voedingen']])));
+  if (has('borst')) out.push(card('🤱 Borstvoeding (minuten)', avgTxt('borst', 'min'), barChart('borst', rows, [{ key:'borst', cls:'b-accent' }], 'min'), tableBtn([['borst', 'Minuten']])));
+  if (has('fles')) out.push(card('🍼 Fles (ml)', avgTxt('fles', 'ml'), barChart('fles', rows, [{ key:'fles', cls:'b-accent' }], 'ml'), tableBtn([['fles', 'ml']])));
+  out.push(card('Luiers per dag',
+    h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Plasluiers'), h('span', {}, h('i', { class:'l-s2' }), 'Poepluiers')),
+    barChart('luier', rows, [{ key:'plas', cls:'b-s1', name:'💧' }, { key:'poep', cls:'b-s2', name:'💩' }], ''),
+    tableBtn([['plas', 'Plas'], ['poep', 'Poep']])));
+  if (has('kolf')) out.push(card('🥛 Gekolfd door moeder (ml)', avgTxt('kolf', 'ml'), barChart('kolf', rows, [{ key:'kolf', cls:'b-accent' }], 'ml'), tableBtn([['kolf', 'ml']])));
+  return out;
+}
+
 // ================== BESCHRIJVINGEN & SIGNALEN ==================
 function describe(e) {
   const d = e.details || {}, w = e.waarde;
@@ -966,6 +1147,9 @@ function viewToday() {
   if (sig.length) out.push(card(null, sig.map(s => h('div', { class:`signal ${s.lvl}` }, s.txt)),
     h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
 
+  const nfc = nextFeedCard(naam);
+  if (nfc) out.push(nfc);
+
   const stat = (k, v) => h('div', {}, h('small', { class:'muted' }, k), h('strong', {}, v));
   out.push(card(naam ? `Vandaag · ${naam}` : 'Vandaag', h('div', { class:'stats' },
     stat('Voedingen', of('borst','fles').length),
@@ -1018,10 +1202,11 @@ function viewToday() {
 }
 
 function viewTimeline() {
-  const seg = h('div', { class:'seg' }, [['lijst', 'Alle registraties'], ['dag', 'Per dag']].map(([k, l]) =>
+  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken']].map(([k, l]) =>
     h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
   const exp = h('button', { class:'secondary', style:'width:100%;margin-top:4px', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
   if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
+  if (S.tlMode === 'grafiek') return [card(null, seg), ...viewStats()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
     Object.entries(TYPES).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
@@ -1293,6 +1478,43 @@ function openExport() {
     onSubmit:async v => { setTimeout(() => printReport(Number(v.dagen), v.wie || S.babyId), 300); },
   });
 }
+// Grafieken voor het afdrukoverzicht: dezelfde staafdiagrammen als in de app, plus de groeicurves
+function reportCharts(b, days, list) {
+  const first = list.reduce((m, e) => Math.min(m, new Date(e.tijdstip).getTime()), Date.now());
+  const n = Math.min(60, Math.max(7, days || Math.ceil((Date.now() - new Date(first).setHours(0, 0, 0, 0)) / 864e5)));
+  const kolf = S.log.filter(e => isMoeder(e) && e.status === 'actief');
+  const rows = statDays(n).map(d => {
+    const st = dayStats(entriesIn(list, d.start, d.end));
+    return { label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
+             full:shortD(d.start), part:d.today,
+             v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep, kolf:sumVal(entriesIn(kolf, d.start, d.end)) } };
+  });
+  const has = k => rows.some(r => r.v[k]);
+  const full = rows.filter(r => !r.part);
+  const avg = k => full.length ? full.reduce((a, r) => a + r.v[k], 0) / full.length : 0;
+  const svg = (key, series, unit) => barChart(key, rows, series, unit)[1].innerHTML;
+  const sw = c => `<span class="sw" style="background:${c}"></span>`;
+  const box = (title, body, sub) => `<div class="pchart"><h3>${title}</h3>${body}${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+  const avgSub = (k, unit, d = 0) => full.length ? `Gemiddeld ${fmtNum(avg(k), d)}${unit ? ' ' + unit : ''} per dag` : '';
+  const out = [];
+  out.push(box('Voedingen per dag', svg('voed', [{ key:'voed', cls:'b-accent' }], ''), avgSub('voed', '', 1)));
+  if (has('borst')) out.push(box('Borstvoeding (minuten per dag)', svg('borst', [{ key:'borst', cls:'b-accent' }], 'min'), avgSub('borst', 'min')));
+  if (has('fles')) out.push(box('Fles (ml per dag)', svg('fles', [{ key:'fles', cls:'b-accent' }], 'ml'), avgSub('fles', 'ml')));
+  out.push(box('Luiers per dag', svg('luier', [{ key:'plas', cls:'b-s1' }, { key:'poep', cls:'b-s2' }], ''),
+    `${sw('#257de0')}Plas ${sw('#f47230')}Poep` + (full.length ? ` · gemiddeld ${fmtNum(avg('plas'), 1)} plas en ${fmtNum(avg('poep'), 1)} poep per dag` : '')));
+  if (has('kolf')) out.push(box('Gekolfd door moeder (ml per dag)', svg('kolf', [{ key:'kolf', cls:'b-accent' }], 'ml'), avgSub('kolf', 'ml')));
+  if (b.geslacht && b.geboortemoment) for (const kind of ['wgt', 'hgt']) {
+    const pts = growthPoints(b, kind);
+    if (!pts.length) continue;
+    const ref = refFor(b, kind), last = pts[pts.length - 1].x;
+    const range = last <= 0.22 ? '3m' : last <= 0.95 ? '1j' : '2j';
+    out.push(box(`${kind === 'wgt' ? 'Gewicht (kg)' : 'Lengte (cm)'} t.o.v. Nederlandse groeicurve`, growthSvg(ref.tab, pts, range, kind).innerHTML,
+      `Rode lijn: ${esc(b.naam || 'baby')} · grijze lijn: gemiddelde (0 SD) · stippellijnen: ±1 en ±2 SD · ${ref.label}`));
+  }
+  return `<h2>Grafieken</h2><div class="sub">Per kalenderdag, laatste ${n} dagen. De lichtere staaf is vandaag (nog bezig).</div><div class="pgrid">${out.join('')}</div>`;
+}
+function esc(x) { return String(x ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c])); }
+
 function printReport(days, wie) {
   const from = days ? Date.now() - days * 864e5 : 0, inP = e => new Date(e.tijdstip).getTime() >= from;
   const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -1306,6 +1528,7 @@ function printReport(days, wie) {
       b.geboortemoment && `Geboren ${esc(new Date(b.geboortemoment).toLocaleString('nl-NL', { dateStyle:'long', timeStyle:'short' }))}`,
       b.geboortegewicht && `geboortegewicht ${esc(fmtNum(b.geboortegewicht, 0))} g`, b.lengte && `lengte ${esc(fmtNum(b.lengte))} cm`,
       b.geslacht && (b.geslacht === 'm' ? 'jongen' : 'meisje'), ga > 0 && `zwangerschapsduur ${ga} weken`].filter(Boolean).join(' · ') + '</div>';
+    html += reportCharts(b, days, list);
     // per dag
     const rows = [];
     for (const k of dayBuckets(b, 400).filter(k => k.end > from).reverse()) {
@@ -1378,7 +1601,7 @@ function viewSettings() {
   const setForm = kvForm([
     ['tempMin', 'Temperatuur ondergrens (°C)', 'decimal', nl(s.tempMin)],
     ['tempMax', 'Temperatuur bovengrens (°C)', 'decimal', nl(s.tempMax)],
-    ['voedingUren', 'Melding na … uur zonder voeding', 'decimal', nl(s.voedingUren)],
+    ['voedingUren', 'Tijd tussen voedingen (uur), voor de volgende voeding en de melding', 'decimal', nl(s.voedingUren)],
     ['gewichtVerliesPct', 'Melding bij gewichtsverlies boven … %', 'decimal', nl(s.gewichtVerliesPct)],
   ], async v => {
     const obj = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, num(x)]));
@@ -1518,6 +1741,18 @@ function setTheme(t) {
 }
 
 function tick() {
+  document.querySelectorAll('[data-left]').forEach(el => {
+    const left = Number(el.dataset.left) - Date.now();
+    if (left > 0) el.textContent = `over ${durTxt(left)}`;
+    else if (!el.dataset.flipped) { el.dataset.flipped = '1'; if (S.view === 'vandaag' && !$('dlg').open) render(); }
+  });
+  // Melding in de app zelf als de tijd verstreken is en de app open staat
+  const nf = S.loaded && S.babyId ? nextFeed() : null;
+  if (nf && !nf.running && Date.now() >= nf.due && Date.now() - nf.due < 10 * 6e4 && S.dueSeen !== nf.last.id && !document.hidden) {
+    S.dueSeen = nf.last.id;
+    toast(`🍼 Tijd voor de volgende voeding${multi() ? ' van ' + babyName(S.babyId) : ''}`);
+    try { navigator.vibrate?.([300, 150, 300]); } catch {}
+  }
   document.querySelectorAll('[data-start]').forEach(el => {
     const s = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.start)) / 1000));
     const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;

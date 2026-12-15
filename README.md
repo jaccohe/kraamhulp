@@ -12,7 +12,9 @@ The app itself is in Dutch.
 - **Pumping (kolven)** logged for the mother, separate from the babies
 - **Vitamins**: tick off vitamin D and K each day, with a reminder in the evening
 - **Handover**: a summary of everything since a chosen moment (e.g. since your own last entry), to share with your partner via WhatsApp or similar
-- **Printable overview** of the last days, to save as PDF for the maternity nurse, midwife or consultatiebureau
+- **Charts** of feedings, breast minutes, bottle ml, diapers and pumping per day (7, 14 or 30 days)
+- **Next feeding** estimate, with a reminder you can add to your phone's calendar
+- **Printable overview** of the last days, with charts and growth curves, to save as PDF for the maternity nurse, midwife or consultatiebureau
 - **Today overview** with feedings, diapers and time since the last feeding
 - **Diaper check** for the first 6 weeks: wet and dirty diapers per day of life compared with a cautious minimum, with an alert when a day stayed below it
 - **Timeline** of everything that was logged, with a filter per type, and a **daily overview** per day of life
@@ -61,7 +63,7 @@ Each one can be hidden under **Instellingen → Vitamines**, for example vitamin
 ### Handover and printable overview
 
 - **Handover:** tap **🔄 Overdracht** on the Vandaag screen to see feedings, diapers, the last breast side, temperature, vitamins, running timers and notes since your own last entry or the last 2–24 hours. Share it as text with one tap.
-- **Printable overview:** on the **Tijdlijn** screen, tap **📄 Overzicht afdrukken**, choose a period and save it as PDF from the print window. It contains a table per day of life, weight and length, temperatures, feedings, notes and pumping.
+- **Printable overview:** on the **Tijdlijn** screen, tap **📄 Overzicht afdrukken**, choose a period and save it as PDF from the print window. It contains charts (feedings, breast and bottle, diapers, pumping, and weight and length on the Dutch growth curves), a table per day of life, weight and length, temperatures, feedings, notes and pumping.
 
 ### Offline use
 
