@@ -1,67 +1,136 @@
 # Kraamhulp
 
-A simple, free web app for logging a newborn's care: feedings (breast, bottle, pumping), diapers, temperature, weight and notes. Works great on a phone and can be added to your home screen.
+A simple, free web app for logging a newborn's care: feedings, diapers, temperature, weight, length and notes, plus pumping for the mother. It is made for the first weeks at home, works great on a phone and can be installed on your home screen like a normal app.
 
 **Live app:** https://jaccohe.github.io/kraamhulp/
 
+The app itself is in Dutch.
+
 ## Features
 
-- Quick-entry buttons for feedings, wet/dirty diapers, temperature, weight and notes
-- Timeline and daily overview
-- Multiple babies (e.g. twins) in one log
-- Alerts for temperature, time since last feeding and weight loss (thresholds adjustable in settings)
+- **Quick entry** for breastfeeding (with a timer and left/right side), bottle, wet and dirty diapers, temperature, weight, length and notes
+- **Pumping (kolven)** logged for the mother, separate from the babies
+- **Today overview** with feedings, diapers and time since the last feeding
+- **Timeline** of everything that was logged, with a filter per type
+- **Growth charts** for weight and length, compared with the Dutch average (TNO growth study), with SD scores and percentiles
+- **Alerts** for temperature, time since last feeding and weight loss after birth (thresholds adjustable in settings)
+- **Multiple babies** (e.g. twins) in one log
+- **Share one log** with a partner or maternity nurse; every entry shows who logged it
+- **Installable web app** with its own home screen icon; it opens offline and updates itself
 - Light, dark or automatic theme
-- Share one log with a partner or maternity nurse
 
 ## How your data is stored
 
-There is no server and no database. Everything is saved in a Google Sheet in **your own Google Drive**, and the app talks to Google directly from your browser. It only requests the `drive.file` permission, so it can only touch the spreadsheet it created or that you pick. See the [privacy policy](privacy.html) and [terms](terms.html).
+There is no server and no database. Everything is saved in a Google Sheet in **your own Google Drive**, and the app talks to Google directly from your browser. It only requests the `drive.file` permission, so it can only access the spreadsheet it created or that you pick. See the [privacy policy](privacy.html) and [terms](terms.html).
+
+On your device the app only keeps your display name, the link to your log, the selected baby, your theme choice and a short-lived login token.
 
 ## Using the app
 
 1. Open the link and sign in with Google.
 2. Let the app create a new log, or pick an existing one.
-3. Add a baby in **Instellingen** (Settings) and start logging.
-4. To collaborate, share the spreadsheet in Google Drive with the other person. They open the app, sign in and choose the shared log.
+3. Add a baby in **Instellingen** (Settings). Fill in the date of birth, birth weight, birth length and sex to get the growth charts.
+4. Start logging from the **Vandaag** (Today) screen.
+5. To collaborate, share the spreadsheet in Google Drive with the other person. They open the app, sign in and choose the shared log.
 
-> Not medical advice. If you are worried about your baby's health, contact your doctor, midwife or local health service.
+### Install on your phone
+
+- **iPhone (Safari):** tap **Share → Add to Home Screen**.
+- **Android (Chrome):** tap **⋮ → Install app** (or **Add to Home screen**).
+
+The installed app opens fullscreen. After installing on iPhone you need to sign in once more inside the app.
+
+### Signing in
+
+Google gives web apps without a server a login that lasts one hour. Kraamhulp remembers it on your device and reconnects automatically when possible. If your browser blocks that, one tap on **Doorgaan met Google** is enough.
+
+### Growth charts
+
+The **Groei** tab shows weight and length on top of the Dutch reference curves: the average (0 SD) and the spread (±1 and ±2 SD). About 95% of children are between −2 and +2 SD. What matters most is the trend: does the baby roughly follow the curves?
+
+- The reference curves start at 1 week (girls) or 2 weeks (boys). Earlier measurements are shown but not scored, because newborns normally lose some weight in the first days.
+- The curves are for babies born at term. Premature babies use different curves at the consultatiebureau.
+
+> **Not medical advice.** Alerts and charts are aids only. If you are worried about your baby's health, contact your maternity nurse, midwife, GP or consultatiebureau. In an emergency, call 112.
 
 ## Self-hosting on GitHub Pages
 
 ### 1. Publish the files
 
-1. Create a public repository and upload `index.html`, `privacy.html` and `terms.html` to the root.
+1. Create a public repository and upload all files from this repository, including the `icons` folder (see [Project structure](#project-structure)).
 2. Go to **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`, and save.
+3. After a minute the app is live at `https://YOURNAME.github.io/REPONAME/`.
 
 ### 2. Set up Google Cloud
 
-1. Create a project at [console.cloud.google.com](https://console.cloud.google.com). The **project number** is your `APP_ID`.
+1. Create a project at [console.cloud.google.com](https://console.cloud.google.com). The **project number** (digits only) is your `APP_ID`.
 2. Enable **Google Sheets API**, **Google Drive API** and **Google Picker API**.
-3. **Google Auth Platform → Branding:** add the app name, your email, the home page, privacy policy and terms links, and `github.io` as authorized domain. No logo needed.
+3. **Google Auth Platform → Branding:** add the app name, your email, the home page, privacy policy and terms links, and `github.io` as authorized domain. Leave the logo empty: uploading one requires Google verification.
 4. **Data Access:** add the scope `.../auth/drive.file` (non-sensitive, no verification needed).
 5. **Audience:** set user type to External and click **Publish app**, otherwise logins expire after 7 days.
 6. **Credentials → OAuth client ID** (Web application): add `https://YOURNAME.github.io` as authorized JavaScript origin (no path, no trailing slash). This is your `CLIENT_ID`.
 7. **Credentials → API key:** restrict it to websites `https://YOURNAME.github.io/*` and to the **Picker API** only. This is your `API_KEY`.
+
+### 3. Fill in the config
+
+In `index.html`, at the top of the script:
+
+```js
+const CLIENT_ID = 'xxxxxxxx.apps.googleusercontent.com';
+const API_KEY   = 'your API key';
+const APP_ID    = '123456789012';   // project number, digits only
+```
+
+The client ID and API key are meant to be public, as long as they are restricted as described above.
+
+Also replace the contact email address in `privacy.html` and `terms.html` with your own.
+
+### 4. Releasing an update
+
+Installed apps cache the app files. When you change anything, raise the version number in **both** places so phones pick up the update:
+
+- `APP_VERSION` in `index.html` (shown at the bottom of **Instellingen**)
+- `CACHE` in `sw.js`
+
+Open apps check for a new version when they start and reload themselves automatically.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
 | `origin_mismatch` / `redirect_uri_mismatch` | The authorized JavaScript origin must be exactly `https://YOURNAME.github.io` |
-| File picker does not open | Enable the Picker API and check the API key restrictions |
-| Asked to log in again after a week | App is still in *Testing*; publish it to production |
+| File picker does not open | Enable the Picker API, check the API key restrictions and that `APP_ID` is the project number |
+| Asked to log in again after a week | The app is still in *Testing*; publish it to production |
 | "Google hasn't verified this app" | Normal for your own app: click **Advanced → Go to Kraamhulp** |
-| Old version still showing | Hard refresh (Ctrl+Shift+R) |
+| No install option or no icon | Check that the `icons` folder, `manifest.webmanifest` and `sw.js` are uploaded |
+| Old version still showing | Close the app completely and reopen it. Still old? Remove it from the home screen, open the site in the browser and add it again |
+| Growth tab asks for the profile | Fill in the date of birth and sex in **Instellingen** |
 
 ## Project structure
 
 ```
-index.html    the whole app (HTML, CSS, JS)
-privacy.html  privacy policy
-terms.html    terms of service
-README.md     this file
+index.html             the whole app (HTML, CSS, JS)
+manifest.webmanifest   web app manifest (name, colours, icons)
+sw.js                  service worker (offline start and updates)
+privacy.html           privacy policy
+terms.html             terms of service
+icons/
+  icon-192.png
+  icon-512.png
+  icon-maskable-512.png
+  apple-touch-icon.png
+README.md              this file
+LICENSE                MIT license
 ```
+
+## Growth reference data
+
+The growth charts use the reference values of the Fifth Dutch Growth Study (TNO, 2009):
+
+> Schönbeck Y, Talma H, van Dommelen P, Bakker B, Buitendijk SE, HiraSing RA, van Buuren S (2011). *Increase in Prevalence of Overweight in Dutch Children and Adolescents: A Comparison of Nationwide Growth Studies in 1980, 1997 and 2009.* PLoS ONE 6(11): e27608. [doi:10.1371/journal.pone.0027608](https://doi.org/10.1371/journal.pone.0027608)
+
+The LMS values for ages 0–2 years were taken from [growthcharts/nlreferences](https://github.com/growthcharts/nlreferences).
 
 ## License
 
-Add a license of your choice (for example MIT) or keep it private to you.
+[MIT](LICENSE) © 2026 Jacco Hogen Esch
