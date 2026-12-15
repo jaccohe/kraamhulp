@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d9777f">
+<title>Kraamhulp</title>
+<style>
+  :root {
+    --bg:#fdf8f5; --card:#ffffff; --text:#33302e; --muted:#8a817c; --line:#f0e6e2;
+    --accent:#d9777f; --accent-soft:#fbe9ea; --warn:#b7791f; --warn-bg:#fdf3e1;
+    --danger:#c53030; --danger-bg:#fde8e8; --info-bg:#eaf2fb;
+  }
+  [data-theme="dark"] {
+    --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
+    --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
+    --danger:#f08080; --danger-bg:#3d1f1f; --info-bg:#1e2a38;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-theme="auto"] {
+      --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
+      --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
+      --danger:#f08080; --danger-bg:#3d1f1f; --info-bg:#1e2a38;
+    }
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
+           padding:10px 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  h1 { font-size:1.15rem; margin:0; }
+  h2 { font-size:1rem; margin:0 0 10px; }
+  h2 .badge { margin-left:8px; vertical-align:middle; }
+  h3 { font-size:.85rem; text-transform:capitalize; color:var(--muted); margin:18px 0 6px; }
+  main { max-width:560px; margin:0 auto; padding:14px 14px 96px; }
+  .muted { color:var(--muted); font-size:.88rem; }
+  .card { background:var(--card); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:0 1px 3px #0000000d; }
+  button { font:inherit; border:0; border-radius:12px; padding:11px 14px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:var(--accent-soft); color:var(--text); }
+  button.danger { background:var(--danger-bg); color:var(--danger); }
+  button.link { background:none; color:var(--accent); padding:4px 8px; font-weight:600; }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > button { flex:1; }
+  .quick { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .quick button { background:var(--accent-soft); color:var(--text); padding:12px 4px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:.8rem; }
+  .quick button span { font-size:1.6rem; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .stats strong { display:block; font-size:1.15rem; }
+  .signal { padding:10px 12px; border-radius:12px; margin-bottom:8px; font-size:.92rem; }
+  .signal.info { background:var(--info-bg); }
+  .signal.warn { background:var(--warn-bg); }
+  .signal.danger { background:var(--danger-bg); color:var(--danger); font-weight:600; }
+  .timer { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .timer .big { font-size:2rem; font-variant-numeric:tabular-nums; font-weight:600; }
+  ul.list { list-style:none; margin:0; padding:0; }
+  ul.list li { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+  ul.list li:last-child { border-bottom:0; }
+  ul.list li.warn .txt div { color:var(--warn); font-weight:600; }
+  .ico { font-size:1.3rem; width:1.8rem; text-align:center; }
+  .txt { flex:1; min-width:0; }
+  .txt small { display:block; overflow:hidden; text-overflow:ellipsis; }
+  .meta { text-align:right; color:var(--muted); font-size:.8rem; }
+  .fields { display:grid; gap:10px; }
+  label { display:grid; gap:4px; font-size:.88rem; color:var(--muted); }
+  input, select, textarea { font:inherit; color:var(--text); background:var(--bg); padding:11px; border:1px solid var(--line); border-radius:12px; width:100%; }
+  dialog { border:0; border-radius:18px; padding:18px; width:min(92vw,440px); background:var(--card); color:var(--text); }
+  dialog::backdrop { background:#0007; }
+  dialog form > * { margin-bottom:10px; }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line);
+        padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+  nav button { flex:1; background:none; color:var(--muted); border-radius:0; display:flex; flex-direction:column; align-items:center; font-size:.75rem; padding:8px; }
+  nav button span { font-size:1.3rem; }
+  nav button.active { color:var(--accent); font-weight:600; }
+  #toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 14px;
+           border-radius:12px; display:flex; gap:8px; align-items:center; z-index:20; max-width:92vw; }
+  #banner { background:var(--warn-bg); padding:10px 16px; text-align:center; }
+  #banner button { margin-left:8px; padding:6px 10px; }
+  .badge { font-size:.75rem; background:var(--accent-soft); color:var(--text); padding:3px 8px; border-radius:20px; font-weight:normal; }
+  #babybar { width:100%; display:flex; gap:6px; overflow-x:auto; padding-top:8px; }
+  #babybar button { background:var(--accent-soft); color:var(--text); padding:6px 14px; border-radius:20px; white-space:nowrap; }
+  #babybar button.active { background:var(--accent); color:#fff; font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>👶 Kraamhulp</h1><div id="babyline" class="muted"></div></div>
+  <button id="btnLogin" disabled>Inloggen</button>
+  <div id="babybar" hidden></div>
+</header>
+<div id="banner" hidden></div>
+<main id="view"></main>
+<nav id="nav" hidden>
+  <button data-view="vandaag"><span>🏠</span>Vandaag</button>
+  <button data-view="tijdlijn"><span>🕑</span>Tijdlijn</button>
+  <button data-view="instellingen"><span>⚙️</span>Instellingen</button>
+</nav>
+<dialog id="dlg"></dialog>
+<div id="toast" hidden></div>
+
+<script>
+// ================== CONFIG (invullen) ==================
+const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleusercontent.com';
+const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je github.io-domein
+const APP_ID    = 'kraamhulp';   // Google Cloud-projectnummer
+
+// ================== CONSTANTEN ==================
+const SCOPES = 'https://www.googleapis.com/auth/drive.file';
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
+const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details','notitie','door','aangemaakt','status'];
+const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
+const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte'];
+const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10 };
+const TYPES = {
+  borst:   { label:'Borst',   icon:'🤱', eenheid:'min' },
+  fles:    { label:'Fles',    icon:'🍼', eenheid:'ml' },
+  kolven:  { label:'Kolven',  icon:'🥛', eenheid:'ml' },
+  plas:    { label:'Plas',    icon:'💧', eenheid:'' },
+  poep:    { label:'Poep',    icon:'💩', eenheid:'' },
+  temp:    { label:'Temp.',   icon:'🌡️', eenheid:'°C' },
+  gewicht: { label:'Gewicht', icon:'⚖️', eenheid:'g' },
+  notitie: { label:'Notitie', icon:'📝', eenheid:'' },
+};
+
+// ================== STATE ==================
+const S = {
+  token:null, exp:0, tokenClient:null, pickerReady:false,
+  sheetId: localStorage.getItem('kh.sheetId'), sheetName:'', canEdit:true,
+  log:[], babies:[], babyRows:0, babyId: localStorage.getItem('kh.babyId'), set:{...DEFAULT_SET},
+  view:'vandaag', filter:'', loaded:false, error:'',
+};
+
+// ================== HELPERS ==================
+const $ = id => document.getElementById(id);
+const uid = () => crypto.randomUUID();
+const num = v => (v === '' || v == null) ? NaN : Number(String(v).replace(',', '.'));
+const fmtNum = (v, d = 1) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits:d });
+const toLocalInput = (d = new Date()) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0,16); };
+const fromLocalInput = v => v ? new Date(v).toISOString() : new Date().toISOString();
+const fmtTime = iso => new Date(iso).toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit' });
+const fmtDay = iso => new Date(iso).toLocaleDateString('nl-NL', { weekday:'long', day:'numeric', month:'long' });
+const dur = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m/60)}u ${m%60}m`; };
+const ago = iso => dur(Date.now() - new Date(iso)) + ' geleden';
+const parseJSON = s => { if (s && typeof s === 'object') return s; try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+const byTimeDesc = (a, b) => String(b.tijdstip).localeCompare(String(a.tijdstip));
+const pct = (w, g) => { const p = (num(w) - g) / g * 100; return (p >= 0 ? '+' : '') + fmtNum(p, 1) + '%'; };
+
+const baby = () => S.babies.find(b => b.babyId === S.babyId) || {};
+const forBaby = (id = S.babyId) => S.log.filter(e => e.babyId === id);
+const babyName = id => S.babies.find(b => b.babyId === id)?.naam || 'Baby';
+const multi = () => S.babies.length > 1;
+function selectBaby(id) {
+  S.babyId = id;
+  localStorage.setItem('kh.babyId', id);
+  render();
+}
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+const card = (title, ...kids) => h('section', { class:'card' }, title ? h('h2', {}, title) : null, ...kids);
+
+function myName() {
+  let n = localStorage.getItem('kh.naam');
+  if (!n) {
+    n = (prompt('Hoe heet je? Je naam komt bij je registraties te staan.') || '').trim() || 'Onbekend';
+    localStorage.setItem('kh.naam', n);
+  }
+  return n;
+}
+
+let toastTimer;
+function toast(msg, action) {
+  const t = $('toast');
+  t.replaceChildren(h('span', {}, msg),
+    action ? h('button', { class:'link', onclick:() => { t.hidden = true; run(action.onClick); } }, action.label) : null);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, 6000);
+}
+const invalid = msg => { toast(msg); return false; };
+async function run(fn) {
+  try { return await fn(); }
+  catch (err) { console.error(err); toast('Mislukt: ' + (err.message || err)); return false; }
+}
+
+// ================== AUTH ==================
+window.gisLoaded = () => {
+  S.tokenClient = google.accounts.oauth2.initTokenClient({ client_id:CLIENT_ID, scope:SCOPES, callback:() => {} });
+  $('btnLogin').disabled = false;
+  render();
+};
+window.gapiLoaded = () => gapi.load('picker', () => { S.pickerReady = true; });
+
+function requestToken() {
+  return new Promise((resolve, reject) => {
+    S.tokenClient.callback = r => {
+      if (r.error) return reject(new Error(r.error));
+      S.token = r.access_token;
+      S.exp = Date.now() + r.expires_in * 1000;
+      $('banner').hidden = true;
+      resolve();
+    };
+    S.tokenClient.error_callback = e => reject(new Error(e.message || 'Inloggen geannuleerd'));
+    S.tokenClient.requestAccessToken({ prompt:'' });
+  });
+}
+const tokenValid = () => S.token && Date.now() < S.exp - 60000;
+
+function showExpired() {
+  const b = $('banner');
+  b.replaceChildren('Je sessie is verlopen.',
+    h('button', { onclick:() => run(async () => { await requestToken(); await load(); }) }, 'Opnieuw verbinden'));
+  b.hidden = false;
+}
+
+async function api(url, opts = {}) {
+  if (!tokenValid()) { showExpired(); throw new Error('sessie verlopen'); }
+  const res = await fetch(url, { ...opts,
+    headers:{ Authorization:`Bearer ${S.token}`, 'Content-Type':'application/json', ...(opts.headers || {}) } });
+  if (res.status === 401) { S.token = null; showExpired(); throw new Error('sessie verlopen'); }
+  if (!res.ok) { let m = res.status; try { m = (await res.json()).error.message; } catch {} throw new Error(m); }
+  return res.status === 204 ? null : res.json();
+}
+
+// ================== SHEETS ==================
+const enc = r => encodeURIComponent(r);
+
+async function createSheet() {
+  const s = await api(SHEETS, { method:'POST', body:JSON.stringify({
+    properties:{ title:'Kraamhulp – Logboek', locale:'nl_NL' },
+    sheets:['Log','Bewerkingen','Baby','Instellingen'].map(title => ({ properties:{ title, gridProperties:{ frozenRowCount:1 } } })),
+  }) });
+  await api(`${SHEETS}/${s.spreadsheetId}/values:batchUpdate`, { method:'POST', body:JSON.stringify({
+    valueInputOption:'RAW',
+    data:[
+      { range:'Log!A1', values:[LOG_COLS] },
+      { range:'Bewerkingen!A1', values:[EDIT_COLS] },
+      { range:'Baby!A1', values:[BABY_COLS] },
+      { range:'Instellingen!A1', values:[['sleutel','waarde'], ...Object.entries(DEFAULT_SET)] },
+    ],
+  }) });
+  return s.spreadsheetId;
+}
+
+// append = rijen toevoegen aan de serverkant, dus nooit overschrijven
+async function append(tab, rows) {
+  await api(`${SHEETS}/${S.sheetId}/values/${enc(tab + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+    { method:'POST', body:JSON.stringify({ values:rows }) });
+}
+
+async function saveKV(tab, obj) {
+  const rows = [['sleutel','waarde'], ...Object.entries(obj)];
+  await api(`${SHEETS}/${S.sheetId}/values/${enc(`${tab}!A1:B${rows.length}`)}?valueInputOption=RAW`,
+    { method:'PUT', body:JSON.stringify({ values:rows }) });
+}
+
+async function load({ silent = false } = {}) {
+  if (!S.sheetId) return;
+  const q = ['Log!A2:K','Bewerkingen!A2:F','Baby!A1:E','Instellingen!A2:B'].map(r => 'ranges=' + enc(r)).join('&');
+  const [meta, data] = await Promise.all([
+    api(`${DRIVE}/${S.sheetId}?fields=name,capabilities(canEdit)`),
+    api(`${SHEETS}/${S.sheetId}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE`),
+  ]);
+  S.canEdit = !!meta.capabilities?.canEdit;
+  S.sheetName = meta.name;
+  const [logR, editR, babyR, setR] = data.valueRanges.map(v => v.values || []);
+
+  const byId = new Map();
+  for (const r of logR) {
+    const e = Object.fromEntries(LOG_COLS.map((c, i) => [c, r[i] ?? '']));
+    e.details = parseJSON(e.details);
+    e.babyId = e.babyId || 'b1';
+    if (e.id) byId.set(e.id, e);
+  }
+  editR.map(r => Object.fromEntries(EDIT_COLS.map((c, i) => [c, r[i] ?? ''])))
+    .sort((a, b) => String(a.tijdstip).localeCompare(String(b.tijdstip)))
+    .forEach(ed => {
+      const e = byId.get(ed.logId);
+      if (e && EDITABLE.includes(ed.veld)) e[ed.veld] = ed.veld === 'details' ? parseJSON(ed.waarde) : ed.waarde;
+    });
+
+  S.log = [...byId.values()].filter(e => e.status !== 'verwijderd').sort(byTimeDesc);
+  S.babies = parseBabies(babyR);
+  S.babyRows = Math.max(babyR.length - 1, 0);
+  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
+  S.set = { ...DEFAULT_SET, ...Object.fromEntries(setR.filter(r => r[0])) };
+  S.loaded = true; S.error = '';
+  if (!(silent && S.view === 'instellingen')) render();
+}
+
+// Leest zowel het nieuwe formaat (rij per baby) als het oude (sleutel/waarde)
+function parseBabies(rows) {
+  if (!rows.length) return [];
+  const [head, ...rest] = rows;
+  if (head[0] === 'sleutel') {
+    const kv = Object.fromEntries(rest.filter(r => r[0]));
+    return (kv.naam || kv.geboortemoment) ? [{ babyId:'b1', ...kv }] : [];
+  }
+  return rest.filter(r => r[0]).map(r => Object.fromEntries(BABY_COLS.map((c, i) => [c, r[i] ?? ''])));
+}
+
+// Schrijft alle baby's; lege rijen overschrijven eventuele oude rijen eronder
+async function saveBabies(list) {
+  const rows = [BABY_COLS, ...list.map(b => BABY_COLS.map(c => b[c] ?? ''))];
+  while (rows.length < S.babyRows + 1) rows.push(BABY_COLS.map(() => ''));
+  await api(`${SHEETS}/${S.sheetId}/values/${enc(`Baby!A1:E${rows.length}`)}?valueInputOption=RAW`,
+    { method:'PUT', body:JSON.stringify({ values:rows }) });
+  S.babies = list;
+  S.babyRows = list.length;
+}
+
+async function loadOrFail() {
+  try { await load(); }
+  catch (err) {
+    S.loaded = false;
+    S.error = /Unable to parse range/i.test(err.message)
+      ? 'Dit bestand is geen Kraamhulp-logboek. Maak een nieuw logboek of kies een ander bestand.'
+      : 'Het logboek kon niet worden geladen: ' + err.message;
+    render();
+  }
+}
+
+function setSheet(id) {
+  S.sheetId = id; S.loaded = false; S.error = '';
+  localStorage.setItem('kh.sheetId', id);
+}
+
+// ================== REGISTRATIES ==================
+async function addEntry(type, { waarde = '', details = {}, notitie = '', tijdstip = new Date().toISOString(), status = 'actief', babyId = S.babyId } = {}) {
+  if (!babyId) throw new Error('voeg eerst een baby toe');
+  const e = { id:uid(), tijdstip, babyId, type, waarde, eenheid:TYPES[type].eenheid,
+              details, notitie, door:myName(), aangemaakt:new Date().toISOString(), status };
+  await append('Log', [LOG_COLS.map(c => c === 'details' ? JSON.stringify(details) : e[c])]);
+  S.log.push(e); S.log.sort(byTimeDesc); render();
+  return e;
+}
+
+async function editEntry(e, changes) {
+  const now = new Date().toISOString(), door = myName();
+  const rows = Object.entries(changes).map(([veld, val]) =>
+    [uid(), e.id, veld, veld === 'details' ? JSON.stringify(val) : val, door, now]);
+  if (!rows.length) return;
+  await append('Bewerkingen', rows);
+  const cur = S.log.find(x => x.id === e.id) || e;
+  Object.assign(cur, changes);
+  if (changes.status === 'verwijderd') S.log = S.log.filter(x => x.id !== e.id);
+  S.log.sort(byTimeDesc); render();
+}
+
+async function quickSave(type, opts = {}) {
+  const e = await addEntry(type, opts);
+  toast(`${TYPES[type].icon} ${TYPES[type].label} opgeslagen${multi() ? ' voor ' + babyName(e.babyId) : ''}`,
+    { label:'Ongedaan maken', onClick:() => editEntry(e, { status:'verwijderd' }) });
+}
+
+// ================== TIMERS ==================
+const running = () => S.log.filter(e => e.status === 'lopend');
+const lastBorst = () => forBaby().find(e => e.type === 'borst' && e.details?.kant);
+
+async function startBorst(kant, babyId = S.babyId) {
+  await addEntry('borst', { details:{ kant }, status:'lopend', babyId });
+}
+async function stopTimer(e) {
+  const min = Math.max(1, Math.round((Date.now() - new Date(e.tijdstip)) / 60000));
+  await editEntry(e, { waarde:min, status:'actief' });
+  toast(`${TYPES[e.type].icon} ${TYPES[e.type].label} gestopt: ${min} min`);
+}
+
+// ================== BESCHRIJVINGEN & SIGNALEN ==================
+function describe(e) {
+  const d = e.details || {}, w = e.waarde;
+  switch (e.type) {
+    case 'borst':   return e.status === 'lopend' ? `Borst ${d.kant || ''} · loopt` : `Borst ${d.kant || ''} · ${w} min`;
+    case 'fles':    return `Fles ${w} ml${d.soort ? ' · ' + d.soort : ''}`;
+    case 'kolven':  return `Kolven ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})`;
+    case 'plas':    return 'Plasluier';
+    case 'poep':    return 'Poepluier' + [d.kleur, d.consistentie].filter(Boolean).map(x => ' · ' + x).join('');
+    case 'temp':    return `Temperatuur ${fmtNum(w)} °C`;
+    case 'gewicht': { const g = num(S.babies.find(b => b.babyId === e.babyId)?.geboortegewicht); return `Gewicht ${fmtNum(w, 0)} g` + (g ? ` (${pct(w, g)})` : ''); }
+    case 'notitie': return e.notitie;
+    default:        return e.type;
+  }
+}
+
+function signals(id = S.babyId) {
+  const out = [], s = S.set, now = Date.now();
+  const mine = forBaby(id);
+  const b = S.babies.find(x => x.babyId === id) || {};
+  const lastT = mine.find(e => e.type === 'temp');
+  if (lastT) {
+    const v = num(lastT.waarde);
+    if (v >= 38) out.push({ lvl:'danger', txt:`Temperatuur ${fmtNum(v)} °C (${ago(lastT.tijdstip)}). Koorts bij een pasgeborene: neem direct contact op met je verloskundige of huisarts.` });
+    else if (v < num(s.tempMin) || v > num(s.tempMax))
+      out.push({ lvl:'warn', txt:`Laatste temperatuur ${fmtNum(v)} °C valt buiten ${fmtNum(s.tempMin)}–${fmtNum(s.tempMax)} °C (${ago(lastT.tijdstip)}). Overleg bij twijfel met je kraamverzorgende of verloskundige.` });
+  }
+  const feeding = running().some(e => e.type === 'borst' && e.babyId === id);
+  const lastF = mine.find(e => (e.type === 'borst' || e.type === 'fles') && e.status === 'actief');
+  if (!feeding && lastF && (now - new Date(lastF.tijdstip)) / 36e5 > num(s.voedingUren))
+    out.push({ lvl:'info', txt:`Laatste voeding was ${ago(lastF.tijdstip)}.` });
+  const lastW = mine.find(e => e.type === 'gewicht');
+  const g = num(b.geboortegewicht);
+  if (lastW && !g) out.push({ lvl:'info', txt:'Vul het geboortegewicht in bij Instellingen om de gewichtsverandering te zien.' });
+  if (lastW && g) {
+    const verlies = (g - num(lastW.waarde)) / g * 100;
+    if (verlies > num(s.gewichtVerliesPct))
+      out.push({ lvl:'warn', txt:`Gewicht is ${fmtNum(verlies)}% lager dan het geboortegewicht. Bespreek dit met je kraamverzorgende of verloskundige.` });
+  }
+  return out;
+}
+
+function babyLine() {
+  const b = baby();
+  if (!S.loaded || !b.naam) return '';
+  if (!b.geboortemoment) return b.naam;
+  const ms = Date.now() - new Date(b.geboortemoment);
+  const d = Math.floor(ms / 864e5), u = Math.floor((ms % 864e5) / 36e5);
+  return `${b.naam} · ${d > 0 ? `${d} ${d === 1 ? 'dag' : 'dagen'}, ` : ''}${u} uur oud`;
+}
+
+function renderBabyBar() {
+  const bar = $('babybar');
+  bar.hidden = !(S.token && S.loaded && multi());
+  if (bar.hidden) return;
+  bar.replaceChildren(...S.babies.map(b => h('button',
+    { class:b.babyId === S.babyId ? 'active' : '', onclick:() => selectBaby(b.babyId) },
+    b.naam || 'Naamloos', signals(b.babyId).some(s => s.lvl !== 'info') ? ' ⚠️' : '')));
+}
+
+// ================== FORMULIEREN ==================
+const tijdField = (value = toLocalInput()) => ({ name:'tijdstip', label:'Tijdstip', type:'datetime', value });
+
+function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false }) {
+  const dlg = $('dlg'), inputs = {};
+  const rows = fields.map(f => {
+    let el;
+    if (f.type === 'select') el = h('select', {}, f.options.map(([v, l]) => h('option', { value:v }, l)));
+    else if (f.type === 'textarea') el = h('textarea', { rows:3 });
+    else el = h('input', { type:f.type === 'datetime' ? 'datetime-local' : 'text',
+                           inputmode:f.type === 'number' ? 'decimal' : null, placeholder:f.placeholder || null, autocomplete:'off' });
+    el.value = f.value ?? '';
+    inputs[f.name] = el;
+    return h('label', {}, f.label, el);
+  });
+  const form = h('form', { method:'dialog', onsubmit:async ev => {
+      ev.preventDefault();
+      const vals = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
+      const ok = await run(() => onSubmit(vals));
+      if (ok !== false) dlg.close();
+    } },
+    h('h2', {}, title, multi() && !noBaby ? h('span', { class:'badge' }, babyName(S.babyId)) : null),
+    intro ? h('p', { class:'muted' }, intro) : null,
+    actions.length ? h('div', { class:'row' }, actions.map(a =>
+      h('button', { type:'button', class:a.cls || '', onclick:async () => { dlg.close(); await run(a.onClick); } }, a.label))) : null,
+    rows.length ? h('div', { class:'fields' }, rows) : null,
+    h('div', { class:'row' },
+      onDelete ? h('button', { type:'button', class:'danger', onclick:async () => {
+        if (confirm('Deze registratie verwijderen?')) { dlg.close(); await run(onDelete); } } }, 'Verwijderen') : null,
+      h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Annuleren'),
+      rows.length ? h('button', { type:'submit' }, submit) : null));
+  dlg.replaceChildren(form);
+  dlg.showModal();
+  const focus = fields.find(f => f.focus);
+  if (focus) setTimeout(() => inputs[focus.name].focus(), 50);
+}
+
+function onQuick(type) {
+  switch (type) {
+    case 'plas': return run(() => quickSave('plas'));
+
+    case 'borst': {
+      const last = lastBorst();
+      return openForm({
+        title:'🤱 Borstvoeding',
+        intro:last ? `Vorige keer: ${last.details.kant} (${ago(last.tijdstip)})` : null,
+        actions:[{ label:'▶ Start links', onClick:() => startBorst('links') },
+                 { label:'▶ Start rechts', onClick:() => startBorst('rechts') }],
+        fields:[
+          { name:'kant', label:'Of achteraf invoeren: kant', type:'select',
+            options:[['links','Links'],['rechts','Rechts'],['beide','Beide']] },
+          { name:'min', label:'Duur (minuten)', type:'number' },
+          tijdField(),
+        ],
+        onSubmit:async v => {
+          const m = num(v.min);
+          if (!(m > 0 && m < 240)) return invalid('Vul een duur in minuten in.');
+          await addEntry('borst', { waarde:m, details:{ kant:v.kant }, tijdstip:fromLocalInput(v.tijdstip) });
+          toast('🤱 Borstvoeding opgeslagen');
+        },
+      });
+    }
+
+    case 'fles': return openForm({
+      title:'🍼 Flesvoeding',
+      fields:[
+        { name:'ml', label:'Hoeveelheid (ml)', type:'number', focus:true },
+        { name:'soort', label:'Soort', type:'select', options:[['afgekolfd','Afgekolfde melk'],['kunstvoeding','Kunstvoeding']] },
+        tijdField(),
+      ],
+      onSubmit:async v => {
+        const ml = num(v.ml);
+        if (!(ml > 0 && ml < 500)) return invalid('Vul de hoeveelheid in ml in.');
+        await addEntry('fles', { waarde:ml, details:{ soort:v.soort }, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('🍼 Fles opgeslagen');
+      },
+    });
+
+    case 'kolven': return openForm({
+      title:'🥛 Kolven',
+      fields:[
+        { name:'links', label:'Links (ml)', type:'number', focus:true },
+        { name:'rechts', label:'Rechts (ml)', type:'number' },
+        tijdField(),
+      ],
+      onSubmit:async v => {
+        const l = num(v.links) || 0, r = num(v.rechts) || 0;
+        if (!(l + r > 0)) return invalid('Vul minstens één hoeveelheid in.');
+        await addEntry('kolven', { waarde:l + r, details:{ links:l, rechts:r }, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('🥛 Kolven opgeslagen');
+      },
+    });
+
+    case 'poep': return openForm({
+      title:'💩 Poepluier',
+      fields:[
+        { name:'kleur', label:'Kleur (optioneel)', type:'select', options:[['',' – '],['zwart/groen (meconium)','Zwart/groen (meconium)'],
+          ['groenbruin (overgang)','Groenbruin (overgang)'],['geel','Geel'],['anders','Anders']] },
+        { name:'consistentie', label:'Consistentie (optioneel)', type:'select', options:[['',' – '],['kleverig','Kleverig'],
+          ['zacht/brijig','Zacht/brijig'],['waterig','Waterig'],['hard','Hard']] },
+        tijdField(),
+      ],
+      onSubmit:async v => {
+        const details = {};
+        if (v.kleur) details.kleur = v.kleur;
+        if (v.consistentie) details.consistentie = v.consistentie;
+        await addEntry('poep', { details, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('💩 Poepluier opgeslagen');
+      },
+    });
+
+    case 'temp': return openForm({
+      title:'🌡️ Temperatuur',
+      fields:[{ name:'c', label:'Temperatuur (°C)', type:'number', placeholder:'bijv. 36,8', focus:true }, tijdField()],
+      onSubmit:async v => {
+        const c = num(v.c);
+        if (!(c >= 34 && c <= 43)) return invalid('Controleer de temperatuur (bijv. 36,8).');
+        await addEntry('temp', { waarde:c, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('🌡️ Temperatuur opgeslagen');
+      },
+    });
+
+    case 'gewicht': return openForm({
+      title:'⚖️ Gewicht',
+      fields:[{ name:'g', label:'Gewicht (gram)', type:'number', placeholder:'bijv. 3420', focus:true }, tijdField()],
+      onSubmit:async v => {
+        const g = num(v.g);
+        if (g > 0 && g < 20) return invalid('Vul het gewicht in grammen in (bijv. 3420).');
+        if (!(g >= 500 && g <= 10000)) return invalid('Controleer het gewicht.');
+        await addEntry('gewicht', { waarde:g, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('⚖️ Gewicht opgeslagen');
+      },
+    });
+
+    case 'notitie': return openForm({
+      title:'📝 Notitie',
+      fields:[{ name:'tekst', label:'Notitie', type:'textarea', focus:true }, tijdField()],
+      onSubmit:async v => {
+        if (!v.tekst) return invalid('Schrijf eerst een notitie.');
+        await addEntry('notitie', { notitie:v.tekst, tijdstip:fromLocalInput(v.tijdstip) });
+        toast('📝 Notitie opgeslagen');
+      },
+    });
+  }
+}
+
+function openEdit(e) {
+  const hasValue = !['plas','poep','notitie'].includes(e.type);
+  const fields = [tijdField(toLocalInput(e.tijdstip))];
+  if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ',') });
+  fields.push({ name:'notitie', label:'Notitie', type:'textarea', value:e.notitie || '' });
+  openForm({
+    title:`${TYPES[e.type]?.icon || ''} Registratie bewerken`,
+    intro:`${describe(e)} · ingevoerd door ${e.door || 'onbekend'}`,
+    fields,
+    onDelete:() => editEntry(e, { status:'verwijderd' }),
+    onSubmit:async v => {
+      const changes = {};
+      const t = fromLocalInput(v.tijdstip);
+      if (toLocalInput(t) !== toLocalInput(e.tijdstip)) changes.tijdstip = t;
+      if (hasValue) {
+        const w = num(v.waarde);
+        if (!Number.isFinite(w)) return invalid('Vul een geldige waarde in.');
+        if (w !== num(e.waarde)) changes.waarde = w;
+      }
+      if (v.notitie !== (e.notitie || '')) {
+        if (e.type === 'notitie' && !v.notitie) return invalid('Een notitie mag niet leeg zijn.');
+        changes.notitie = v.notitie;
+      }
+      await editEntry(e, changes);
+      if (Object.keys(changes).length) toast('Wijziging opgeslagen');
+    },
+  });
+}
+
+// ================== WEERGAVEN ==================
+function entryRow(e) {
+  const warn = e.type === 'temp' && (num(e.waarde) < num(S.set.tempMin) || num(e.waarde) > num(S.set.tempMax));
+  return h('li', { class:warn ? 'warn' : '', onclick:S.canEdit && e.status !== 'lopend' ? () => openEdit(e) : null },
+    h('span', { class:'ico' }, TYPES[e.type]?.icon || '•'),
+    h('div', { class:'txt' }, h('div', {}, describe(e)),
+      e.notitie && e.type !== 'notitie' ? h('small', { class:'muted' }, e.notitie) : null),
+    h('small', { class:'meta' }, fmtTime(e.tijdstip), h('br'), e.door || ''));
+}
+
+function viewWelcome() {
+  return [card('Welkom bij Kraamhulp',
+    h('p', {}, 'Houd samen met je partner voedingen, luiers, temperatuur en gewicht van je baby bij.'),
+    h('p', { class:'muted' }, 'Je gegevens worden opgeslagen in een Google Sheet in je eigen Google Drive. Deze app heeft geen eigen server en kan alleen bij bestanden die je zelf aanmaakt of kiest.'),
+    h('button', { onclick:login, disabled:!S.tokenClient }, 'Inloggen met Google'))];
+}
+
+function viewSetup() {
+  if (S.sheetId && !S.error) return [card(null, h('p', { class:'muted' }, 'Logboek laden…'))];
+  return [card('Logboek koppelen',
+    S.error ? h('div', { class:'signal warn' }, S.error) : null,
+    h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
+    h('div', { class:'fields' },
+      h('button', { onclick:newSheet }, 'Nieuw logboek maken'),
+      h('button', { class:'secondary', onclick:openPicker }, 'Gedeeld logboek openen')),
+    h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner logt in en kiest "Gedeeld logboek openen".'))];
+}
+
+function viewToday() {
+  if (!S.babies.length) return [card('Nog geen baby',
+    h('p', {}, 'Voeg eerst een baby toe om te kunnen registreren.'),
+    S.canEdit ? h('button', { onclick:addBaby }, '+ Baby toevoegen') : null)];
+
+  const mine = forBaby();
+  const dayStart = new Date().setHours(0, 0, 0, 0);
+  const today = mine.filter(e => e.status === 'actief' && new Date(e.tijdstip) >= dayStart);
+  const of = (...t) => today.filter(e => t.includes(e.type));
+  const sum = arr => arr.reduce((s, e) => s + (num(e.waarde) || 0), 0);
+  const lastF = mine.find(e => e.type === 'borst' || e.type === 'fles');
+  const naam = multi() ? babyName(S.babyId) : '';
+  const out = [];
+
+  // Timers van alle baby's blijven zichtbaar (handig bij een tweeling)
+  for (const e of running()) {
+    const kant = e.details?.kant;
+    const wie = multi() ? `${babyName(e.babyId)} · ` : '';
+    out.push(card(null, h('div', { class:'timer' },
+      h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
+        h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00')),
+      S.canEdit ? h('div', { class:'row' },
+        h('button', { onclick:() => run(() => stopTimer(e)) }, '⏹ Stop'),
+        e.type === 'borst' ? h('button', { class:'secondary', onclick:() => run(async () => {
+          await stopTimer(e); await startBorst(kant === 'links' ? 'rechts' : 'links', e.babyId); }) }, '⇄ Wissel kant') : null,
+        h('button', { class:'link', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'Annuleren')) : null)));
+  }
+
+  const sig = signals();
+  if (sig.length) out.push(card(null, sig.map(s => h('div', { class:`signal ${s.lvl}` }, s.txt)),
+    h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
+
+  const stat = (k, v) => h('div', {}, h('small', { class:'muted' }, k), h('strong', {}, v));
+  out.push(card(naam ? `Vandaag · ${naam}` : 'Vandaag', h('div', { class:'stats' },
+    stat('Voedingen', of('borst','fles').length),
+    stat('Borst', `${sum(of('borst'))} min`),
+    stat('Fles', `${sum(of('fles'))} ml`),
+    stat('Plasluiers', of('plas').length),
+    stat('Poepluiers', of('poep').length),
+    stat('Laatste voeding', lastF ? (lastF.status === 'lopend' ? 'loopt nu' : ago(lastF.tijdstip)) : '–'))));
+
+  if (S.canEdit) {
+    out.push(card(naam ? `Registreren voor ${naam}` : null, h('div', { class:'quick' },
+      Object.entries(TYPES).map(([k, t]) => h('button', { onclick:() => onQuick(k) }, h('span', {}, t.icon), t.label)))));
+  } else {
+    out.push(card(null, h('span', { class:'badge' }, 'Alleen-lezen'),
+      h('p', { class:'muted' }, 'Je hebt leesrechten op dit logboek. Vraag de eigenaar om bewerkrechten als je zelf wilt registreren.')));
+  }
+
+  const recent = mine.filter(e => e.status === 'actief').slice(0, 6);
+  out.push(card('Laatste registraties',
+    recent.length ? h('ul', { class:'list' }, recent.map(entryRow)) : h('p', { class:'muted' }, 'Nog niets geregistreerd.')));
+  return out;
+}
+
+function viewTimeline() {
+  const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
+    h('option', { value:'' }, 'Alle registraties'),
+    Object.entries(TYPES).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
+  filter.value = S.filter;
+  const list = forBaby().filter(e => !S.filter || e.type === S.filter).slice(0, 400);
+  const groups = new Map();
+  for (const e of list) {
+    const k = new Date(e.tijdstip).toDateString();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  }
+  return [card(null, filter,
+    list.length ? [...groups.values()].map(g => [h('h3', {}, fmtDay(g[0].tijdstip)), h('ul', { class:'list' }, g.map(entryRow))])
+                : h('p', { class:'muted' }, 'Geen registraties gevonden.'))];
+}
+
+function kvForm(defs, onSave, readonly) {
+  const inputs = {};
+  return h('form', { class:'fields', onsubmit:ev => {
+      ev.preventDefault();
+      run(() => onSave(Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]))));
+    } },
+    defs.map(([k, label, type, val]) => {
+      const el = h('input', { type:type === 'decimal' ? 'text' : type, inputmode:type === 'decimal' ? 'decimal' : null, disabled:readonly });
+      el.value = val ?? '';
+      inputs[k] = el;
+      return h('label', {}, label, el);
+    }),
+    readonly ? null : h('button', { type:'submit' }, 'Opslaan'));
+}
+
+function viewSettings() {
+  const ro = !S.canEdit, b = baby(), s = S.set;
+  const nl = v => (v === '' || v == null) ? '' : String(v).replace('.', ',');
+
+  const babyForm = b.babyId ? kvForm([
+    ['naam', 'Naam', 'text', b.naam],
+    ['geboortemoment', 'Geboren op', 'datetime-local', b.geboortemoment ? toLocalInput(b.geboortemoment) : ''],
+    ['geboortegewicht', 'Geboortegewicht (gram)', 'decimal', nl(b.geboortegewicht)],
+    ['lengte', 'Lengte (cm)', 'decimal', nl(b.lengte)],
+  ], async v => {
+    if (!v.naam) return invalid('Vul een naam in.');
+    const obj = { babyId:b.babyId, naam:v.naam,
+                  geboortemoment:v.geboortemoment ? fromLocalInput(v.geboortemoment) : '',
+                  geboortegewicht:v.geboortegewicht ? num(v.geboortegewicht) : '', lengte:v.lengte ? num(v.lengte) : '' };
+    if (obj.geboortegewicht !== '' && !(obj.geboortegewicht >= 500 && obj.geboortegewicht <= 7000)) return invalid('Vul het geboortegewicht in grammen in.');
+    await saveBabies(S.babies.map(x => x.babyId === b.babyId ? obj : x));
+    render(); toast('Babyprofiel opgeslagen');
+  }, ro) : h('p', { class:'muted' }, 'Nog geen baby toegevoegd.');
+
+  const setForm = kvForm([
+    ['tempMin', 'Temperatuur ondergrens (°C)', 'decimal', nl(s.tempMin)],
+    ['tempMax', 'Temperatuur bovengrens (°C)', 'decimal', nl(s.tempMax)],
+    ['voedingUren', 'Melding na … uur zonder voeding', 'decimal', nl(s.voedingUren)],
+    ['gewichtVerliesPct', 'Melding bij gewichtsverlies boven … %', 'decimal', nl(s.gewichtVerliesPct)],
+  ], async v => {
+    const obj = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, num(x)]));
+    if (Object.values(obj).some(x => !Number.isFinite(x))) return invalid('Vul overal een getal in.');
+    if (obj.tempMin >= obj.tempMax) return invalid('De ondergrens moet lager zijn dan de bovengrens.');
+    await saveKV('Instellingen', obj); S.set = obj; render(); toast('Grenswaarden opgeslagen');
+  }, ro);
+
+  const nameInput = h('input', { type:'text' }); nameInput.value = localStorage.getItem('kh.naam') || '';
+  const themeSel = h('select', { onchange:ev => setTheme(ev.target.value) },
+    h('option', { value:'auto' }, 'Volg systeem'), h('option', { value:'licht' }, 'Licht'), h('option', { value:'dark' }, 'Donker (nachtmodus)'));
+  themeSel.value = localStorage.getItem('kh.theme') || 'auto';
+
+  return [
+    card(multi() ? `Babyprofiel · ${b.naam || ''}` : 'Babyprofiel', babyForm,
+      ro ? null : h('div', { class:'row', style:'margin-top:10px' },
+        h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
+        multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
+    card('Signaalgrenzen', h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
+    card('Jij en dit apparaat', h('div', { class:'fields' },
+      h('label', {}, 'Je naam (zichtbaar bij je registraties)', nameInput),
+      h('button', { class:'secondary', onclick:() => { const n = nameInput.value.trim(); if (n) { localStorage.setItem('kh.naam', n); toast('Naam opgeslagen'); } } }, 'Naam opslaan'),
+      h('label', {}, 'Weergave', themeSel))),
+    card('Logboek',
+      h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
+      h('p', { class:'muted' }, 'Delen: open de Sheet en gebruik de knop "Delen". Geef je partner de rol Bewerker en familie de rol Lezer. Deel nooit via "Iedereen met de link". Zij openen het logboek daarna in deze app via "Gedeeld logboek openen".'),
+      h('div', { class:'fields' },
+        h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
+        h('button', { class:'secondary', onclick:openPicker }, 'Ander logboek kiezen'),
+        h('button', { class:'secondary', onclick:() => { localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
+        h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
+    card('Over',
+      h('p', { class:'muted' }, 'Kraamhulp slaat niets op een eigen server op. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby en je weergavekeuze bewaard. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.')),
+  ];
+}
+
+function addBaby() {
+  openForm({
+    title:'👶 Baby toevoegen', noBaby:true, submit:'Toevoegen',
+    fields:[{ name:'naam', label:'Naam', type:'text', focus:true }],
+    onSubmit:async v => {
+      if (!v.naam) return invalid('Vul een naam in.');
+      const nb = { babyId:uid().slice(0, 8), naam:v.naam, geboortemoment:'', geboortegewicht:'', lengte:'' };
+      await saveBabies([...S.babies, nb]);
+      S.view = 'instellingen';
+      selectBaby(nb.babyId);
+      toast(`${v.naam} toegevoegd. Vul nu de rest van het profiel aan.`);
+    },
+  });
+}
+
+function removeBaby(b) {
+  const n = forBaby(b.babyId).length;
+  if (!confirm(`${b.naam || 'Deze baby'} verwijderen? De ${n} registratie(s) blijven in de Google Sheet staan, maar zijn niet meer zichtbaar in de app.`)) return;
+  run(async () => {
+    await saveBabies(S.babies.filter(x => x.babyId !== b.babyId));
+    selectBaby(S.babies[0].babyId);
+    toast('Baby verwijderd');
+  });
+}
+
+function render() {
+  const loggedIn = !!S.token;
+  $('btnLogin').hidden = loggedIn;
+  $('nav').hidden = !(loggedIn && S.sheetId && S.loaded);
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
+  $('babyline').textContent = babyLine();
+  renderBabyBar();
+  let nodes;
+  if (!loggedIn) nodes = viewWelcome();
+  else if (!S.sheetId || !S.loaded) nodes = viewSetup();
+  else nodes = { vandaag:viewToday, tijdlijn:viewTimeline, instellingen:viewSettings }[S.view]();
+  $('view').replaceChildren(...nodes.flat().filter(Boolean));
+  tick();
+}
+
+// ================== ACTIES ==================
+function login() {
+  return run(async () => {
+    await requestToken();
+    render();
+    if (S.sheetId) await loadOrFail();
+  });
+}
+function logout() {
+  if (S.token) google.accounts.oauth2.revoke(S.token, () => {});
+  S.token = null;
+  location.reload();
+}
+function newSheet() {
+  return run(async () => {
+    myName();
+    const id = await createSheet();
+    setSheet(id);
+    await loadOrFail();
+    S.view = 'instellingen'; render();
+    addBaby();
+  });
+}
+function openPicker() {
+  if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
+  if (!tokenValid()) return showExpired();
+  const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+  new google.picker.PickerBuilder()
+    .addView(view)
+    .setOAuthToken(S.token)
+    .setDeveloperKey(API_KEY)
+    .setAppId(APP_ID)
+    .setTitle('Kies het Kraamhulp-logboek')
+    .setCallback(data => {
+      if (data.action === google.picker.Action.PICKED) {
+        setSheet(data.docs[0].id);
+        S.view = 'vandaag';
+        render();
+        run(loadOrFail);
+      }
+    })
+    .build().setVisible(true);
+}
+function setTheme(t) {
+  localStorage.setItem('kh.theme', t);
+  document.documentElement.dataset.theme = t === 'licht' ? 'light' : t;
+}
+
+function tick() {
+  document.querySelectorAll('[data-start]').forEach(el => {
+    const s = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.start)) / 1000));
+    const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+    el.textContent = (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
+  });
+}
+
+// ================== START ==================
+setTheme(localStorage.getItem('kh.theme') || 'auto');
+$('btnLogin').onclick = login;
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); window.scrollTo(0, 0); });
+setInterval(tick, 1000);
+setInterval(() => {
+  if (!document.hidden && tokenValid() && S.loaded && !$('dlg').open) load({ silent:true }).catch(() => {});
+}, 45000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !S.loaded) return;
+  if (tokenValid()) load({ silent:true }).catch(() => {}); else showExpired();
+});
+render();
+</script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
+<script src="https://apis.google.com/js/api.js" async defer onload="gapiLoaded()"></script>
+</body>
+</html>
