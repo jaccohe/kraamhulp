@@ -112,6 +112,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
+const APP_VERSION = '1.3';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -193,8 +194,9 @@ function myName() {
 let toastTimer;
 function toast(msg, action) {
   const t = $('toast');
-  t.replaceChildren(...[h('span', {}, msg),
-    action ? h('button', { class:'link', onclick:() => { t.hidden = true; run(action.onClick); } }, action.label) : null].filter(Boolean));
+  const kids = [h('span', {}, msg == null ? '' : String(msg))];
+  if (action && action.label) kids.push(h('button', { class:'link', onclick:() => { t.hidden = true; run(action.onClick); } }, action.label));
+  t.replaceChildren(...kids);
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.hidden = true, 6000);
@@ -202,7 +204,7 @@ function toast(msg, action) {
 const invalid = msg => { toast(msg); return false; };
 async function run(fn) {
   try { return await fn(); }
-  catch (err) { console.error(err); toast('Mislukt: ' + (err.message || err)); return false; }
+  catch (err) { console.error(err); toast('Mislukt: ' + ((err && err.message) || (err != null ? String(err) : 'onbekende fout'))); return false; }
 }
 
 // ================== AUTH ==================
@@ -809,7 +811,7 @@ function viewSettings() {
         h('button', { class:'secondary', onclick:() => { localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     card('Over',
-      h('p', { class:'muted' }, 'Kraamhulp slaat niets op een eigen server op. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby en je weergavekeuze bewaard. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.')),
+      h('p', { class:'muted' }, 'Kraamhulp slaat niets op een eigen server op. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby en je weergavekeuze bewaard. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
   ];
 }
 
@@ -927,7 +929,13 @@ render();
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
 <script>
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) {
+  let reloaded = !navigator.serviceWorker.controller; // eerste installatie: niet herladen
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache:'none' })
+    .then(reg => { reg.update(); document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); }); })
+    .catch(() => {}));
+}
 </script>
 <script src="https://apis.google.com/js/api.js" async defer onload="gapiLoaded()"></script>
 </body>
