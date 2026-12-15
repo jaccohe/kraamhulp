@@ -1,5 +1,5 @@
 // Verhoog dit nummer bij elke nieuwe versie van de app
-const CACHE = 'kraamhulp-v1.9';
+const CACHE = 'kraamhulp-v1.11';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -29,4 +29,13 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))
   );
+});
+
+// Tik op een melding: open Kraamhulp (of breng het bestaande venster naar voren)
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type:'window', includeUncontrolled:true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });

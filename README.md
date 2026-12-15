@@ -13,7 +13,8 @@ The app itself is in Dutch.
 - **Vitamins**: tick off vitamin D and K each day, with a reminder in the evening
 - **Handover**: a summary of everything since a chosen moment (e.g. since your own last entry), to share with your partner via WhatsApp or similar
 - **Charts** of feedings, breast minutes, bottle ml, diapers and pumping per day (7, 14 or 30 days)
-- **Next feeding** estimate, with a reminder you can add to your phone's calendar
+- **Next feeding** estimate, with an alarm on iPhone (via a one-time Shortcuts setup) or a reminder in your phone's calendar
+- **Notifications** on the device when the next feeding is due and when vitamins haven't been ticked off by 19:00 (no server: they arrive while the app is open or still running in the background; on iPhone only when installed on the home screen)
 - **Printable overview** of the last days, with charts and growth curves, to save as PDF for the maternity nurse, midwife or consultatiebureau
 - **Today overview** with feedings, diapers and time since the last feeding
 - **Diaper check** for the first 6 weeks: wet and dirty diapers per day of life compared with a cautious minimum, with an alert when a day stayed below it

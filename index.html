@@ -227,7 +227,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.9';
+const APP_VERSION = '1.11';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -731,29 +731,68 @@ function nextFeedCard(naam) {
       h('div', {},
         nf.running ? [h('strong', {}, 'Voeding loopt nu'), h('span', { class:'muted' }, `gestart om ${hhmm(nf.last.tijdstip)}`)]
           : [h('strong', { 'data-due':nf.due }, due ? `Nu (${durTxt(left)} over tijd)` : `Rond ${hhmm(nf.due)}`),
-             h('span', { class:'muted', 'data-left':nf.due }, due ? `bedoeld rond ${hhmm(nf.due)}` : `over ${durTxt(left)}`)]),
-      nf.running ? null : h('button', { class:'secondary', onclick:() => openReminder(nf.due) }, '⏰ Herinnering')),
+             h('span', { class:'muted', 'data-left':due ? null : nf.due }, due ? `bedoeld rond ${hhmm(nf.due)}` : `over ${durTxt(left)}`)]),
+      nf.running ? null : h('button', { class:'secondary', onclick:() => openReminder(nf.due) }, isIOS() ? '⏰ Wekker' : '⏰ Herinnering')),
     h('p', { class:'muted', style:'margin:8px 0 0;font-size:.82rem' },
       `Laatste voeding om ${hhmm(nf.last.tijdstip)} + ${fmtNum(nf.uren)} uur (aan te passen bij Instellingen).` +
       (nf.avg ? ` Afgelopen 24 uur gemiddeld elke ${durTxt(nf.avg)}.` : '')));
 }
 
 // Herinnering via de agenda van de telefoon: werkt ook als de app dicht is
+// Wekker op iPhone: via een eigen opdracht in de app Opdrachten (Shortcuts), die we met een tijd starten.
+// Op Android kan een website de wekker niet openen; daar blijft de agenda-herinnering over.
+const WEKKER_OPDRACHT = 'Kraamhulp wekker';
 function openReminder(due) {
   const naam = multi() ? babyName(S.babyId) : (baby().naam || 'de baby');
+  const ios = isIOS();
+  let pref = 'agenda'; try { pref = localStorage.getItem('kh.herinnering') || (ios ? 'wekker' : 'agenda'); } catch {}
   openForm({
-    title:'⏰ Herinnering voor de voeding', noBaby:true, submit:'Zet in agenda',
-    intro:'Je telefoon maakt een afspraak met een melding in je agenda. Die melding komt ook als Kraamhulp dicht is.',
+    title:'⏰ Wekker of herinnering', noBaby:true, submit:'Zetten',
+    intro:ios ? 'Een wekker gaat ook af als je telefoon op stil staat. Een agenda-herinnering geeft alleen een melding.'
+              : 'Op Android kan een website geen wekker zetten. Je krijgt een afspraak met melding in je agenda; die komt ook als Kraamhulp dicht is.',
     fields:[
+      ...(ios ? [{ name:'hoe', label:'Hoe', type:'select', value:pref, options:[['wekker', '⏰ Wekker zetten (via Opdrachten)'], ['agenda', '📅 Herinnering in agenda']] }] : []),
       { name:'tijd', label:'Voeding om', type:'datetime', value:toLocalInput(new Date(due).toISOString()) },
-      { name:'voor', label:'Melding', type:'select', value:'0', options:[['0','Op het tijdstip zelf'],['10','10 minuten van tevoren'],['15','15 minuten van tevoren'],['30','30 minuten van tevoren']] },
+      { name:'voor', label:'Afgaan', type:'select', value:'0', options:[['0','Op het tijdstip zelf'],['10','10 minuten van tevoren'],['15','15 minuten van tevoren'],['30','30 minuten van tevoren']] },
     ],
     onSubmit:async v => {
       const t = new Date(fromLocalInput(v.tijd));
       if (isNaN(t)) return invalid('Kies een tijdstip.');
+      const hoe = v.hoe || 'agenda';
+      try { localStorage.setItem('kh.herinnering', hoe); } catch {}
+      if (hoe === 'wekker') {
+        const at = new Date(t.getTime() - Number(v.voor) * 6e4);
+        let klaar = false; try { klaar = localStorage.getItem('kh.wekkerKlaar') === '1'; } catch {}
+        if (klaar) { startWekker(at); return; }
+        setTimeout(() => wekkerUitleg(at), 50);   // eerst eenmalig de opdracht laten maken
+        return;
+      }
       downloadIcs(t, Number(v.voor), naam);
     },
   });
+}
+function startWekker(at) {
+  const tijd = at.toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit', hour12:false });
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(WEKKER_OPDRACHT)}&input=text&text=${encodeURIComponent(tijd)}`;
+  toast(`⏰ Wekker voor ${tijd} wordt gezet in Opdrachten`);
+}
+function wekkerUitleg(at) {
+  const dlg = $('dlg');
+  const stap = (n, ...t) => h('li', { style:'margin-bottom:8px' }, ...t);
+  dlg.replaceChildren(h('form', { method:'dialog', onsubmit:ev => ev.preventDefault() },
+    h('h2', {}, '⏰ Wekker instellen (eenmalig)'),
+    h('p', { class:'muted' }, 'Een website mag op de iPhone zelf geen wekker zetten. Met een kleine opdracht in de app Opdrachten kan het wel. Die maak je één keer:'),
+    h('ol', { style:'padding-left:20px;margin:0 0 10px;font-size:.92rem' },
+      stap(1, 'Open de app ', h('b', {}, 'Opdrachten'), ' en tik rechtsboven op ', h('b', {}, '+'), '.'),
+      stap(2, 'Tik op ', h('b', {}, 'Voeg taak toe'), ', zoek op ', h('b', {}, 'wekker'), ' en kies de taak om een wekker aan te maken (in het Engels: “Create Alarm”).'),
+      stap(3, 'Tik in die taak op de tijd en kies ', h('b', {}, 'Opdrachtinvoer'), ' (“Shortcut Input”). Vul als label bijvoorbeeld ', h('b', {}, 'Voeding'), ' in.'),
+      stap(4, 'Zet bij de taak de optie ', h('b', {}, 'Toon bij uitvoeren'), ' uit, als die er staat.'),
+      stap(5, 'Noem de opdracht precies ', h('b', {}, WEKKER_OPDRACHT), ' en tik op ', h('b', {}, 'Gereed'), '.')),
+    h('p', { class:'muted', style:'font-size:.82rem' }, 'De eerste keer vraagt je iPhone misschien om toestemming. Kies dan ', h('b', {}, 'Sta altijd toe'), '.'),
+    h('div', { class:'row' },
+      h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Later'),
+      h('button', { type:'button', onclick:() => { try { localStorage.setItem('kh.wekkerKlaar', '1'); } catch {} dlg.close(); startWekker(at); } }, 'Klaar, zet wekker'))));
+  dlg.showModal();
 }
 function downloadIcs(t, before, naam) {
   const z = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -1682,6 +1721,7 @@ function viewSettings() {
         h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
         multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
     card('Signaalgrenzen', h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
+    notifyCard(),
     card('Vitamines', h('p', { class:'muted' }, 'Afvinken op het scherm Vandaag. Volg altijd het advies van je verloskundige of consultatiebureau.'),
       kvForm([
         ['vitD', 'Vitamine D (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'ja'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
@@ -1801,11 +1841,83 @@ function setTheme(t) {
   document.documentElement.dataset.theme = t === 'licht' ? 'light' : t;
 }
 
+// ================== MELDINGEN (zonder server) ==================
+// Meldingen van het apparaat zelf. Ze komen zolang Kraamhulp open is of nog op de achtergrond draait.
+// Op iPhone alleen als de app op het beginscherm staat (iOS 16.4+).
+const lsFlag = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) === '1'; v ? localStorage.setItem(k, '1') : localStorage.removeItem(k); } catch { return false; } };
+const notifySupported = () => 'Notification' in window && 'serviceWorker' in navigator;
+const notifyAllowed = () => notifySupported() && Notification.permission === 'granted';
+async function showNote(title, body, tag) {
+  const opts = { body, tag, renotify:true, icon:'icons/icon-192.png', badge:'icons/icon-192.png', vibrate:[300, 150, 300] };
+  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) { await reg.showNotification(title, opts); return true; } } catch {}
+  try { new Notification(title, opts); return true; } catch { return false; }
+}
+async function enableNotify() {
+  if (!notifySupported()) return toast('Deze browser ondersteunt geen meldingen.');
+  const r = await Notification.requestPermission();
+  if (r !== 'granted') { toast('Meldingen zijn niet toegestaan. Je kunt dit aanpassen in de instellingen van je telefoon.'); render(); return; }
+  lsFlag('kh.notify', true); lsFlag('kh.notifyVit', true);
+  render();
+  showNote('🔔 Meldingen staan aan', 'Je krijgt een melding als de volgende voeding gepland staat.', 'kraamhulp-test');
+}
+let lastNoteCheck = 0;
+function checkNotes() {
+  if (!S.loaded || !notifyAllowed() || Date.now() - lastNoteCheck < 15000) return;
+  lastNoteCheck = Date.now();
+  for (const b of S.babies) {
+    const naam = multi() ? ` van ${b.naam || 'de baby'}` : '';
+    if (lsFlag('kh.notify')) {
+      const nf = nextFeed(b.babyId);
+      const key = 'kh.noted.' + b.babyId;
+      let seen = ''; try { seen = localStorage.getItem(key) || ''; } catch {}
+      // alleen melden in het eerste uur na het geplande tijdstip, en maar één keer per voeding
+      if (nf && !nf.running && Date.now() >= nf.due && Date.now() - nf.due < 36e5 && seen !== nf.last.id) {
+        try { localStorage.setItem(key, nf.last.id); } catch {}
+        if (document.hidden) showNote(`🍼 Tijd voor de voeding${naam}`, `Laatste voeding om ${hhmm(nf.last.tijdstip)} (${ago(nf.last.tijdstip)}).`, 'voeding-' + b.babyId);
+      }
+    }
+    if (lsFlag('kh.notifyVit') && new Date().getHours() >= 19) {
+      const key = `kh.notedVit.${b.babyId}.${new Date().toDateString()}`;
+      const open = vitsDue(b).filter(v => !vitGiven(b.babyId, v.soort));
+      if (open.length && !lsFlag(key)) {
+        lsFlag(key, true);
+        showNote(`💊 Vitamines${naam}`, `${open.map(v => v.label).join(' en ')} ${open.length > 1 ? 'zijn' : 'is'} vandaag nog niet afgevinkt.`, 'vitamine-' + b.babyId);
+      }
+    }
+  }
+}
+function notifyCard() {
+  const ios = isIOS(), standalone = isStandalone();
+  const intro = h('p', { class:'muted' }, 'Een melding van je telefoon als de volgende voeding gepland staat, en ’s avonds als vitamines nog niet zijn afgevinkt. Dit stel je per telefoon in.');
+  const limit = h('p', { class:'muted', style:'font-size:.82rem' }, 'Let op: de melding komt alleen als Kraamhulp open is of nog op de achtergrond draait. Is de app afgesloten of staat je telefoon lang op slot, dan komt hij niet. Gebruik voor ’s nachts de wekker (iPhone) of de agenda-herinnering (Android) bij Volgende voeding.');
+  if (ios && !standalone) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Op iPhone werken meldingen alleen als Kraamhulp op je beginscherm staat. Tik in Safari op de deelknop en kies Zet op beginscherm, en open de app daarna vanaf het beginscherm.'));
+  if (!notifySupported()) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Deze browser ondersteunt geen meldingen.'));
+  if (Notification.permission === 'denied') return card('🔔 Meldingen', intro, h('div', { class:'signal warn' },
+    'Meldingen zijn geblokkeerd voor Kraamhulp. Zet ze aan in de instellingen van je telefoon (bij de app of bij de website) en open Kraamhulp opnieuw.'));
+  if (!notifyAllowed() || !(lsFlag('kh.notify') || lsFlag('kh.notifyVit')))
+    return card('🔔 Meldingen', intro, h('button', { style:'width:100%', onclick:() => run(enableNotify) }, 'Meldingen aanzetten'), limit);
+  const toggle = (k, label) => {
+    const el = h('input', { type:'checkbox', style:'width:auto;margin:0 8px 0 0', onchange:ev => { lsFlag(k, ev.target.checked); } });
+    el.checked = lsFlag(k);
+    return h('label', { style:'display:flex;align-items:center;color:var(--text);font-size:.95rem' }, el, label);
+  };
+  return card('🔔 Meldingen', intro,
+    h('div', { class:'fields' },
+      toggle('kh.notify', 'Volgende voeding'),
+      toggle('kh.notifyVit', 'Vitamines nog niet gegeven (na 19:00)'),
+      h('button', { class:'secondary', onclick:() => showNote('🍼 Testmelding', 'Zo ziet een melding van Kraamhulp eruit.', 'kraamhulp-test') }, 'Testmelding sturen')),
+    limit);
+}
+
 function tick() {
   document.querySelectorAll('[data-left]').forEach(el => {
     const left = Number(el.dataset.left) - Date.now();
     if (left > 0) el.textContent = `over ${durTxt(left)}`;
-    else if (!el.dataset.flipped) { el.dataset.flipped = '1'; if (S.view === 'vandaag' && !$('dlg').open) render(); }
+    else if (!el.dataset.flipped) {
+      // tijd verstreken: één keer opnieuw tekenen, niet vanuit tick zelf (anders eindeloze lus)
+      el.dataset.flipped = '1';
+      if (S.view === 'vandaag' && !$('dlg').open && !S.flipPending) { S.flipPending = true; setTimeout(() => { S.flipPending = false; render(); }, 0); }
+    }
   });
   // Melding in de app zelf als de tijd verstreken is en de app open staat
   const nf = S.loaded && S.babyId ? nextFeed() : null;
@@ -1814,6 +1926,7 @@ function tick() {
     toast(`🍼 Tijd voor de volgende voeding${multi() ? ' van ' + babyName(S.babyId) : ''}`);
     try { navigator.vibrate?.([300, 150, 300]); } catch {}
   }
+  checkNotes();
   document.querySelectorAll('[data-start]').forEach(el => {
     const s = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.start)) / 1000));
     const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
