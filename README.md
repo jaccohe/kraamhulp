@@ -10,6 +10,9 @@ The app itself is in Dutch.
 
 - **Quick entry** for breastfeeding (with a timer and left/right side), bottle, wet and dirty diapers, temperature, weight, length and notes
 - **Pumping (kolven)** logged for the mother, separate from the babies
+- **Vitamins**: tick off vitamin D and K each day, with a reminder in the evening
+- **Handover**: a summary of everything since a chosen moment (e.g. since your own last entry), to share with your partner via WhatsApp or similar
+- **Printable overview** of the last days, to save as PDF for the maternity nurse, midwife or consultatiebureau
 - **Today overview** with feedings, diapers and time since the last feeding
 - **Diaper check** for the first 6 weeks: wet and dirty diapers per day of life compared with a cautious minimum, with an alert when a day stayed below it
 - **Timeline** of everything that was logged, with a filter per type, and a **daily overview** per day of life
@@ -45,6 +48,20 @@ The installed app opens fullscreen. After installing on iPhone you need to sign 
 ### Signing in
 
 Google gives web apps without a server a login that lasts one hour. Kraamhulp remembers it on your device and reconnects automatically when possible. If your browser blocks that, one tap on **Doorgaan met Google** is enough.
+
+### Vitamins
+
+The **Vandaag** screen shows a card to tick off vitamins for the selected baby, following the Dutch advice:
+
+- **Vitamin D:** 10 micrograms a day from day 8 ([Voedingscentrum](https://webshop.voedingscentrum.nl/wp-content/uploads/2018/09/Vitamine-D_2026.pdf)).
+- **Vitamin K:** 150 micrograms a day from day 8 up to 12 weeks for (partly) breastfed babies ([letter to parliament, 10 December 2025](https://zoek.officielebekendmakingen.nl/dossier/kst-32279-269.pdf)).
+
+Each one can be hidden under **Instellingen → Vitamines**, for example vitamin K for formula-fed babies. After 19:00 the app shows a reminder for vitamins that haven't been ticked off yet.
+
+### Handover and printable overview
+
+- **Handover:** tap **🔄 Overdracht** on the Vandaag screen to see feedings, diapers, the last breast side, temperature, vitamins, running timers and notes since your own last entry or the last 2–24 hours. Share it as text with one tap.
+- **Printable overview:** on the **Tijdlijn** screen, tap **📄 Overzicht afdrukken**, choose a period and save it as PDF from the print window. It contains a table per day of life, weight and length, temperatures, feedings, notes and pumping.
 
 ### Offline use
 
