@@ -2,7 +2,7 @@
 
 A simple, free web app for logging a newborn's care: feedings, diapers, temperature, weight, length and notes, plus pumping for the mother. It is made for the first weeks at home, works great on a phone and can be installed on your home screen like a normal app.
 
-**Live app:** https://jaccohe.github.io/kraamhulp/
+**Live app:** https://kraamhulp.online
 
 The app itself is in Dutch.
 
@@ -11,11 +11,13 @@ The app itself is in Dutch.
 - **Quick entry** for breastfeeding (with a timer and left/right side), bottle, wet and dirty diapers, temperature, weight, length and notes
 - **Pumping (kolven)** logged for the mother, separate from the babies
 - **Today overview** with feedings, diapers and time since the last feeding
-- **Timeline** of everything that was logged, with a filter per type
+- **Diaper check** for the first 6 weeks: wet and dirty diapers per day of life compared with a cautious minimum, with an alert when a day stayed below it
+- **Timeline** of everything that was logged, with a filter per type, and a **daily overview** per day of life
 - **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
 - **Alerts** for temperature, time since last feeding and weight loss after birth (thresholds adjustable in settings)
 - **Multiple babies** (e.g. twins) in one log
 - **Share one log** with a partner or maternity nurse; every entry shows who logged it
+- **Works offline**: entries are saved on the device and sent to Google Sheets automatically when there is a connection again
 - **Installable web app** with its own home screen icon; it opens offline and updates itself
 - Light, dark or automatic theme
 
@@ -23,7 +25,7 @@ The app itself is in Dutch.
 
 There is no server and no database. Everything is saved in a Google Sheet in **your own Google Drive**, and the app talks to Google directly from your browser. It only requests the `drive.file` permission, so it can only access the spreadsheet it created or that you pick. See the [privacy policy](privacy.html) and [terms](terms.html).
 
-On your device the app only keeps your display name, the link to your log, the selected baby, your theme choice and a short-lived login token.
+On your device the app keeps your display name, the link to your log, the selected baby, your theme choice, a short-lived login token and a copy of your log, so it works without internet. Entries made offline wait on the device until they can be sent. Signing out removes the copy.
 
 ## Using the app
 
@@ -44,6 +46,14 @@ The installed app opens fullscreen. After installing on iPhone you need to sign 
 
 Google gives web apps without a server a login that lasts one hour. Kraamhulp remembers it on your device and reconnects automatically when possible. If your browser blocks that, one tap on **Doorgaan met Google** is enough.
 
+### Offline use
+
+Without internet you can keep logging as usual. A label at the top shows how many entries are still waiting (⏳). They are sent automatically as soon as there is a connection again and you are signed in; tap the label to try right away. Don't sign out or unlink the log while entries are waiting, or they are lost (the app asks first).
+
+### Diaper check
+
+For the first 6 weeks, the **Vandaag** screen shows wet and dirty diapers for the current day of life (counted from the time of birth) against a cautious minimum, and the timeline has a **Per dag** view. A dirty diaper that is also wet counts as a wet diaper. Minimums used (breastfeeding): days 1–2 at least 1 wet and 1 dirty, day 3 at least 3 and 2, day 4 at least 4 and 2, from day 5 at least 5 and 2. With mostly bottle feeding, 1 dirty diaper a day is enough from day 5. Sources: [Medela](https://medela.com/020-articles/lactation-professionals/research/nl/1-krijg-mijn-baby-voldoende-moedermelk.pdf) and [Laurentius Ziekenhuis](https://www.laurentiusziekenhuisroermond.nl/files/35955/naar+huis+met+je+baby.pdf).
+
 ### Growth charts
 
 The **Groei** tab shows weight and length on top of the Dutch reference curves: the average (0 SD) and the spread (±1 and ±2 SD). About 95% of children are between −2 and +2 SD. What matters most is the trend: does the baby roughly follow the curves?
@@ -60,6 +70,7 @@ The **Groei** tab shows weight and length on top of the Dutch reference curves: 
 1. Create a public repository and upload all files from this repository, including the `icons` folder (see [Project structure](#project-structure)).
 2. Go to **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`, and save.
 3. After a minute the app is live at `https://YOURNAME.github.io/REPONAME/`.
+4. Optional, your own domain: enter it under **Settings → Pages → Custom domain**, point the domain's DNS to GitHub (see [GitHub's guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site)) and tick **Enforce HTTPS**. Then use your own domain instead of `YOURNAME.github.io` in the Google Cloud steps below.
 
 ### 2. Set up Google Cloud
 
