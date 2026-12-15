@@ -33,6 +33,29 @@
       --danger:#f08080; --danger-bg:#3d1f1f; --info-bg:#1e2a38;
     }
   }
+  /* Nachtmodus: alleen rood licht op zwart, grote knoppen */
+  [data-theme="nacht"] {
+    --bg:#000; --card:#0c0202; --text:#ff6a58; --muted:#a8392e; --line:#2a0805;
+    --accent:#c4261a; --accent-soft:#2a0705; --warn:#ff8a5c; --warn-bg:#260b04;
+    --danger:#ff6a58; --danger-bg:#300804; --info-bg:#170403; --s1:#c4261a; --s2:#7d170f;
+    color-scheme:dark;
+  }
+  [data-theme="nacht"] button { min-height:46px; }
+  [data-theme="nacht"] button:not(.secondary):not(.link):not(.danger) { background:#4a0b06; color:var(--text); border:1px solid #6e140c; }
+  [data-theme="nacht"] nav button, [data-theme="nacht"] #moon, [data-theme="nacht"] .seg button:not(.active), [data-theme="nacht"] #babybar button:not(.active) { background:none; border:0; }
+  [data-theme="nacht"] .seg button.active, [data-theme="nacht"] #babybar button.active { background:#4a0b06; }
+  [data-theme="nacht"] button.secondary, [data-theme="nacht"] button.link, [data-theme="nacht"] nav button,
+  [data-theme="nacht"] .seg button:not(.active), [data-theme="nacht"] #babybar button:not(.active), [data-theme="nacht"] .quick button { color:var(--text); }
+  [data-theme="nacht"] .quick { grid-template-columns:repeat(2,1fr); gap:10px; }
+  [data-theme="nacht"] .quick button { padding:20px 6px; font-size:1.05rem; border:1px solid var(--line); }
+  [data-theme="nacht"] .quick button span { font-size:2.2rem; }
+  [data-theme="nacht"] nav button { padding:12px 8px; }
+  [data-theme="nacht"] .quick span, [data-theme="nacht"] nav span, [data-theme="nacht"] .ico, [data-theme="nacht"] h1, [data-theme="nacht"] h2,
+  [data-theme="nacht"] .vit strong, [data-theme="nacht"] .diaper > span, [data-theme="nacht"] .signal, [data-theme="nacht"] #moon, [data-theme="nacht"] .ms-ico {
+    filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(.7); }
+  [data-theme="nacht"] #toast { background:#1a0402; color:var(--text); border:1px solid var(--line); }
+  [data-theme="nacht"] img { filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightness(.5); }
+  #moon { background:none; padding:4px 6px; font-size:1.25rem; line-height:1; margin-right:4px; min-height:0; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
   body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
@@ -205,6 +228,7 @@
 <header>
   <div><h1>👶 Kraamhulp</h1><div id="babyline" class="muted"></div></div>
   <button id="sync" hidden></button>
+  <button id="moon" title="Nachtmodus aan/uit" aria-label="Nachtmodus aan of uit">🌙</button>
   <button id="btnLogin" disabled>Inloggen</button>
   <div id="babybar" hidden></div>
 </header>
@@ -227,7 +251,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.15';
+const APP_VERSION = '1.16';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -247,6 +271,7 @@ const TYPES = {
   lengte:  { label:'Lengte',  icon:'📏', eenheid:'cm' },
   notitie: { label:'Notitie', icon:'📝', eenheid:'' },
   vitamine:{ label:'Vitamine', icon:'💊', eenheid:'' },
+  mijlpaal:{ label:'Mijlpaal', icon:'⭐', eenheid:'' },
 };
 
 // Nederlandse groeireferentie 0-2 jaar: TNO, Vijfde Landelijke Groeistudie (2009).
@@ -833,6 +858,7 @@ function describe(e) {
     case 'gewicht': { const g = num(S.babies.find(b => b.babyId === e.babyId)?.geboortegewicht); return `Gewicht ${fmtNum(w, 0)} g` + (g ? ` (${pct(w, g)})` : ''); }
     case 'lengte':  return `Lengte ${fmtNum(w)} cm`;
     case 'vitamine':return `Vitamine ${d.soort || ''} gegeven`;
+    case 'mijlpaal':return `${d.icon || '⭐'} ${d.label || 'Mijlpaal'}`;
     case 'notitie': return e.notitie;
     default:        return e.type;
   }
@@ -1054,7 +1080,7 @@ function onQuick(type) {
 }
 
 function openEdit(e) {
-  const hasValue = !['plas','poep','notitie','vitamine'].includes(e.type);
+  const hasValue = !['plas','poep','notitie','vitamine','mijlpaal'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
   if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ',') });
   fields.push({ name:'notitie', label:'Notitie', type:'textarea', value:e.notitie || '' });
@@ -1204,6 +1230,8 @@ function viewToday() {
     h('button', { class:'secondary', style:'margin-top:12px;width:100%', onclick:openHandover }, '🔄 Overdracht: wat is er gebeurd?')));
 
   const bb = baby();
+  const feest = mijlpaalCard(bb);
+  if (feest) out.push(feest);
   const due = vitsDue(bb);
   if (due.length) out.push(card(`Vitamines vandaag${naam ? ' · ' + naam : ''}`, due.map(v => {
     const e = vitGiven(bb.babyId, v.soort);
@@ -1225,7 +1253,7 @@ function viewToday() {
 
   if (S.canEdit) {
     out.push(card(naam ? `Registreren voor ${naam}` : null, h('div', { class:'quick' },
-      Object.entries(TYPES).filter(([k]) => k !== 'kolven' && k !== 'vitamine').map(([k, t]) => h('button', { onclick:() => onQuick(k) }, h('span', {}, t.icon), t.label)))));
+      Object.entries(TYPES).filter(([k]) => !['kolven', 'vitamine', 'mijlpaal'].includes(k)).map(([k, t]) => h('button', { onclick:() => onQuick(k) }, h('span', {}, t.icon), t.label)))));
     const kolf = S.log.filter(e => isMoeder(e) && e.status === 'actief');
     const kolfVandaag = kolf.filter(e => new Date(e.tijdstip) >= dayStart);
     out.push(card('Moeder', h('div', { class:'stats' },
@@ -1245,11 +1273,12 @@ function viewToday() {
 }
 
 function viewTimeline() {
-  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken']].map(([k, l]) =>
+  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
     h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
   const exp = h('button', { class:'secondary', style:'width:100%;margin-top:4px', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
   if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
   if (S.tlMode === 'grafiek') return [card(null, seg), ...viewStats()];
+  if (S.tlMode === 'mijlpaal') return [card(null, seg), ...viewMijlpalen()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
     Object.entries(TYPES).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
@@ -1442,6 +1471,97 @@ function viewGroei() {
   ];
 }
 
+// ================== MIJLPALEN ==================
+const MIJLPALEN = [
+  { id:'thuis', icon:'🏠', label:'Eerste nacht thuis' },
+  { id:'badje', icon:'🛁', label:'Eerste badje' },
+  { id:'navel', icon:'🌼', label:'Navelstreng eraf' },
+  { id:'wandeling', icon:'🚼', label:'Eerste wandeling' },
+  { id:'lach', icon:'😊', label:'Eerste lach' },
+  { id:'nacht', icon:'🌙', label:'Eerste lange nacht (5 uur of meer)' },
+  { id:'hoofd', icon:'💪', label:'Hoofdje even optillen' },
+  { id:'omrollen', icon:'🔄', label:'Eerste keer omgerold' },
+];
+// Automatisch herkende mijlpalen (niet opgeslagen, berekend uit de gegevens)
+function autoMijlpalen(b) {
+  const out = [];
+  if (!b.babyId) return out;
+  const born = b.geboortemoment ? new Date(b.geboortemoment).getTime() : null, g = num(b.geboortegewicht);
+  if (g && born) {
+    const hit = forBaby(b.babyId).filter(e => e.type === 'gewicht' && e.status === 'actief' && new Date(e.tijdstip).getTime() > born + 864e5)
+      .sort((a, c) => new Date(a.tijdstip) - new Date(c.tijdstip)).find(e => num(e.waarde) >= g);
+    if (hit) out.push({ auto:true, id:'gewicht', icon:'⚖️', label:'Terug op geboortegewicht', tijdstip:hit.tijdstip, notitie:`${fmtNum(hit.waarde, 0)} g (geboren met ${fmtNum(g, 0)} g)` });
+  }
+  if (born) for (const [d, label] of [[7, '1 week oud'], [42, '6 weken oud'], [91, '3 maanden oud'], [182, 'Half jaar oud']])
+    if (Date.now() >= born + d * 864e5) out.push({ auto:true, id:'leeftijd' + d, icon:'🎂', label, tijdstip:new Date(born + d * 864e5).toISOString() });
+  return out;
+}
+function mijlpalenVan(b) {
+  const saved = forBaby(b.babyId).filter(e => e.type === 'mijlpaal' && e.status === 'actief')
+    .map(e => ({ e, id:e.details?.id, icon:e.details?.icon || '⭐', label:e.details?.label || 'Mijlpaal', tijdstip:e.tijdstip, notitie:e.notitie, door:e.door }));
+  return [...saved, ...autoMijlpalen(b)].sort((a, c) => new Date(c.tijdstip) - new Date(a.tijdstip));
+}
+function addMijlpaal(m) {
+  openForm({
+    title:`${m ? m.icon + ' ' + m.label : '⭐ Eigen mijlpaal'}`, submit:'Vastleggen',
+    fields:[...(m ? [] : [{ name:'label', label:'Wat is er gebeurd?', type:'text', focus:true, placeholder:'bijv. eerste keer in bad met papa' }]),
+            tijdField(), { name:'notitie', label:'Notitie (optioneel)', type:'textarea' }],
+    onSubmit:async v => {
+      const label = m ? m.label : v.label;
+      if (!label) return invalid('Beschrijf de mijlpaal.');
+      await addEntry('mijlpaal', { details:{ id:m ? m.id : 'eigen', label, icon:m ? m.icon : '⭐' }, notitie:v.notitie, tijdstip:fromLocalInput(v.tijdstip) });
+      toast(`⭐ ${label} vastgelegd`);
+    },
+  });
+}
+function viewMijlpalen() {
+  const b = baby();
+  if (!b.babyId) return [card('Mijlpalen', h('p', { class:'muted' }, 'Voeg eerst een baby toe.'))];
+  const list = mijlpalenVan(b), born = b.geboortemoment ? new Date(b.geboortemoment).getTime() : null;
+  const done = new Set(list.map(m => m.id));
+  const when = m => { const t = new Date(m.tijdstip).getTime(); return fmtDay(m.tijdstip) + (born && t >= born ? ` · ${ageText((t - born) / YEAR_MS)} oud` : ''); };
+  const out = [card(multi() ? `⭐ Mijlpalen · ${b.naam}` : '⭐ Mijlpalen',
+    list.length ? h('ul', { class:'list' }, list.map(m => h('li', { onclick:m.e && S.canEdit ? () => openEdit(m.e) : null, style:m.e ? '' : 'cursor:default' },
+      h('span', { class:'ico ms-ico' }, m.icon),
+      h('div', { class:'txt' }, h('div', {}, h('strong', {}, m.label)), h('small', { class:'muted' }, when(m)),
+        m.notitie ? h('small', { class:'muted' }, m.notitie) : null),
+      h('small', { class:'meta' }, m.auto ? '✨ automatisch' : (m.door || '')))))
+    : h('p', { class:'muted' }, 'Nog geen mijlpalen. Leg hieronder de eerste vast!'))];
+  if (S.canEdit) out.push(card('Vastleggen',
+    h('div', { class:'quick' }, MIJLPALEN.filter(m => !done.has(m.id)).map(m => h('button', { onclick:() => addMijlpaal(m) }, h('span', {}, m.icon), m.label))),
+    h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => addMijlpaal(null) }, '✏️ Eigen mijlpaal'),
+    h('p', { class:'muted', style:'margin:10px 0 0;font-size:.82rem' }, '“Terug op geboortegewicht” en leeftijden (1 week, 6 weken, …) herkent de app zelf.')));
+  return out;
+}
+// Felicitatie op Vandaag: automatische mijlpaal of vastgelegde mijlpaal van de afgelopen 2 dagen
+function mijlpaalCard(b) {
+  const recent = mijlpalenVan(b).filter(m => (m.id === 'gewicht' || !m.auto) && Date.now() - new Date(m.tijdstip) < 2 * 864e5 && new Date(m.tijdstip) <= Date.now());
+  if (!recent.length) return null;
+  return card(null, recent.map(m => h('div', { class:'safe', style:'margin:4px 0' }, h('span', { class:'ms-ico' }, '🎉'),
+    h('div', {}, h('strong', {}, `${b.naam || 'Je baby'}: ${m.label.charAt(0).toLowerCase() + m.label.slice(1)}!`), h('p', { class:'muted', style:'margin:2px 0 0' }, m.notitie || fmtDay(m.tijdstip))))));
+}
+
+// ================== SNELKOPPELINGEN (lang drukken op het app-icoon) ==================
+let pendingActie = null;
+try {
+  const q = new URLSearchParams(location.search);
+  pendingActie = q.get('actie');
+  if (pendingActie) history.replaceState(null, '', location.pathname);
+} catch {}
+function runPendingActie() {
+  if (!pendingActie || !S.loaded || !S.babyId || !S.canEdit) return;
+  const a = pendingActie; pendingActie = null;
+  const voor = multi() ? ' voor ' + babyName(S.babyId) : '';
+  setTimeout(() => {
+    if (a === 'borst-links' || a === 'borst-rechts') {
+      const kant = a.slice(6);
+      if (running().some(e => e.type === 'borst' && e.babyId === S.babyId)) return toast('Er loopt al een borstvoeding' + voor);
+      run(async () => { await startBorst(kant); toast(`🤱 Borst ${kant} gestart${voor}`); });
+    } else if (a === 'plas') run(() => quickSave('plas'));
+    else if (a === 'fles') onQuick('fles');
+  }, 0);
+}
+
 // ================== OVERDRACHT ==================
 function handoverData(since) {
   const babies = S.babies.map(b => {
@@ -1590,6 +1710,8 @@ function printReport(days, wie) {
       [esc(dt(e.tijdstip)), esc(describe(e).replace(/ \(.*\)$/, '')), e.type === 'gewicht' && gb ? esc(pct(e.waarde, gb)) : '–']));
     html += '<h2>Temperatuur</h2>' + table(['Moment', 'Temperatuur'], inPer.filter(e => e.type === 'temp').map(e => [esc(dt(e.tijdstip)), `${esc(fmtNum(e.waarde))} °C`]));
     html += '<h2>Voedingen</h2>' + table(['Moment', 'Voeding', 'Door'], inPer.filter(e => e.type === 'borst' || e.type === 'fles').map(e => [esc(dt(e.tijdstip)), esc(describe(e)), esc(e.door)]));
+    const ms = mijlpalenVan(b).filter(m => new Date(m.tijdstip).getTime() >= from);
+    if (ms.length) html += '<h2>Mijlpalen</h2>' + table(['Moment', 'Mijlpaal', 'Notitie'], ms.map(m => [esc(dt(m.tijdstip)), esc(m.icon + ' ' + m.label), esc(m.notitie || '')]));
     html += '<h2>Notities</h2>' + table(['Moment', 'Notitie', 'Door'], inPer.filter(e => e.notitie).map(e => [esc(dt(e.tijdstip)), esc((e.type !== 'notitie' ? describe(e) + ': ' : '') + e.notitie), esc(e.door)]));
   }
   const kolf = S.log.filter(e => isMoeder(e) && e.status === 'actief' && inP(e));
@@ -1656,7 +1778,8 @@ function viewSettings() {
 
   const nameInput = h('input', { type:'text' }); nameInput.value = localStorage.getItem('kh.naam') || '';
   const themeSel = h('select', { onchange:ev => setTheme(ev.target.value) },
-    h('option', { value:'auto' }, 'Volg systeem'), h('option', { value:'licht' }, 'Licht'), h('option', { value:'dark' }, 'Donker (nachtmodus)'));
+    h('option', { value:'auto' }, 'Volg systeem'), h('option', { value:'licht' }, 'Licht'), h('option', { value:'dark' }, 'Donker'),
+    h('option', { value:'nacht' }, 'Nachtmodus (rood licht, grote knoppen)'), h('option', { value:'nachtauto' }, 'Nachtmodus automatisch tussen 22:00 en 7:00'));
   themeSel.value = localStorage.getItem('kh.theme') || 'auto';
 
   return [
@@ -1732,6 +1855,7 @@ function render() {
   else if (!S.sheetId || !S.loaded) nodes = viewSetup();
   else nodes = ({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)();
   $('view').replaceChildren(...nodes.flat().filter(Boolean));
+  runPendingActie();
   tick();
 }
 
@@ -1781,9 +1905,25 @@ function openPicker() {
     })
     .build().setVisible(true);
 }
+// Thema: gekozen stand, met 'nachtauto' = nachtmodus tussen 22:00 en 7:00.
+// De maan-knop bovenin schakelt tijdelijk (tot de app opnieuw opent) tussen nacht en dag.
+function themeApplied() {
+  let t = 'auto'; try { t = localStorage.getItem('kh.theme') || 'auto'; } catch {}
+  const dag = (t === 'nacht' || t === 'nachtauto') ? 'auto' : t === 'licht' ? 'light' : t;
+  if (S.nightOverride != null) return S.nightOverride ? 'nacht' : dag;
+  if (t === 'nachtauto') { const u = new Date().getHours(); return (u >= 22 || u < 7) ? 'nacht' : 'auto'; }
+  return t === 'nacht' ? 'nacht' : dag;
+}
+function applyTheme() {
+  const a = themeApplied();
+  if (document.documentElement.dataset.theme !== a) document.documentElement.dataset.theme = a;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', a === 'nacht' ? '#000000' : '#d9777f');
+  const m = $('moon'); if (m) { m.textContent = a === 'nacht' ? '☀️' : '🌙'; m.title = a === 'nacht' ? 'Nachtmodus uit' : 'Nachtmodus aan'; }
+}
 function setTheme(t) {
-  localStorage.setItem('kh.theme', t);
-  document.documentElement.dataset.theme = t === 'licht' ? 'light' : t;
+  try { localStorage.setItem('kh.theme', t); } catch {}
+  S.nightOverride = null;
+  applyTheme();
 }
 
 // ================== MELDINGEN (zonder server) ==================
@@ -1805,6 +1945,13 @@ async function enableNotify() {
   render();
   showNote('🔔 Meldingen staan aan', 'Je krijgt een melding als de volgende voeding gepland staat.', 'kraamhulp-test');
 }
+// Haal eerst de nieuwste gegevens op: misschien heeft je partner net een voeding geregistreerd
+async function feedNoteFresh(id, naam) {
+  if (navigator.onLine && tokenValid()) { try { await load({ silent:true }); } catch {} }
+  const nf = nextFeed(id);
+  if (!nf || nf.running || Date.now() < nf.due) return;
+  showNote(`🍼 Tijd voor de voeding${naam}`, `Laatste voeding om ${hhmm(nf.last.tijdstip)} (${ago(nf.last.tijdstip)}).`, 'voeding-' + id);
+}
 let lastNoteCheck = 0;
 function checkNotes() {
   // alleen in de geïnstalleerde app; in de browser nooit meldingen
@@ -1819,7 +1966,7 @@ function checkNotes() {
       // alleen melden in het eerste uur na het geplande tijdstip, en maar één keer per voeding
       if (nf && !nf.running && Date.now() >= nf.due && Date.now() - nf.due < 36e5 && seen !== nf.last.id) {
         try { localStorage.setItem(key, nf.last.id); } catch {}
-        if (document.hidden) showNote(`🍼 Tijd voor de voeding${naam}`, `Laatste voeding om ${hhmm(nf.last.tijdstip)} (${ago(nf.last.tijdstip)}).`, 'voeding-' + b.babyId);
+        if (document.hidden) feedNoteFresh(b.babyId, naam);
       }
     }
     if (lsFlag('kh.notifyVit') && new Date().getHours() >= 19) {
@@ -1885,7 +2032,9 @@ function tick() {
 }
 
 // ================== START ==================
-setTheme(localStorage.getItem('kh.theme') || 'auto');
+applyTheme();
+$('moon').onclick = () => { S.nightOverride = themeApplied() !== 'nacht'; applyTheme(); };
+setInterval(applyTheme, 60000);
 $('btnLogin').onclick = login;
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); window.scrollTo(0, 0); });
 setInterval(tick, 1000);

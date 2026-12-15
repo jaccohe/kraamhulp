@@ -25,6 +25,9 @@ The app itself is in Dutch.
 - **Share one log** with a partner or maternity nurse; every entry shows who logged it
 - **Works offline**: entries are saved on the device and sent to Google Sheets automatically when there is a connection again
 - **Installable web app** with its own home screen icon; it opens offline and updates itself
+- **Night mode**: only red light on black, with big buttons; on demand (🌙 at the top) or automatically between 22:00 and 7:00
+- **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts, Plasluier or Fles
+- **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
 - Light, dark or automatic theme
 
 ## How your data is stored

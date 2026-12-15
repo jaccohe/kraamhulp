@@ -10,8 +10,73 @@
   "background_color": "#fdf8f5",
   "theme_color": "#d9777f",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Borstvoeding links starten",
+      "short_name": "Borst links",
+      "url": "./?actie=borst-links",
+      "icons": [
+        {
+          "src": "icons/sc-borst-links.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Borstvoeding rechts starten",
+      "short_name": "Borst rechts",
+      "url": "./?actie=borst-rechts",
+      "icons": [
+        {
+          "src": "icons/sc-borst-rechts.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Plasluier registreren",
+      "short_name": "Plasluier",
+      "url": "./?actie=plas",
+      "icons": [
+        {
+          "src": "icons/sc-plas.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Fles registreren",
+      "short_name": "Fles",
+      "url": "./?actie=fles",
+      "icons": [
+        {
+          "src": "icons/sc-fles.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
