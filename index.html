@@ -227,7 +227,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.11';
+const APP_VERSION = '1.14';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -731,81 +731,12 @@ function nextFeedCard(naam) {
       h('div', {},
         nf.running ? [h('strong', {}, 'Voeding loopt nu'), h('span', { class:'muted' }, `gestart om ${hhmm(nf.last.tijdstip)}`)]
           : [h('strong', { 'data-due':nf.due }, due ? `Nu (${durTxt(left)} over tijd)` : `Rond ${hhmm(nf.due)}`),
-             h('span', { class:'muted', 'data-left':due ? null : nf.due }, due ? `bedoeld rond ${hhmm(nf.due)}` : `over ${durTxt(left)}`)]),
-      nf.running ? null : h('button', { class:'secondary', onclick:() => openReminder(nf.due) }, isIOS() ? '⏰ Wekker' : '⏰ Herinnering')),
+             h('span', { class:'muted', 'data-left':due ? null : nf.due }, due ? `bedoeld rond ${hhmm(nf.due)}` : `over ${durTxt(left)}`)])),
     h('p', { class:'muted', style:'margin:8px 0 0;font-size:.82rem' },
       `Laatste voeding om ${hhmm(nf.last.tijdstip)} + ${fmtNum(nf.uren)} uur (aan te passen bij Instellingen).` +
       (nf.avg ? ` Afgelopen 24 uur gemiddeld elke ${durTxt(nf.avg)}.` : '')));
 }
 
-// Herinnering via de agenda van de telefoon: werkt ook als de app dicht is
-// Wekker op iPhone: via een eigen opdracht in de app Opdrachten (Shortcuts), die we met een tijd starten.
-// Op Android kan een website de wekker niet openen; daar blijft de agenda-herinnering over.
-const WEKKER_OPDRACHT = 'Kraamhulp wekker';
-function openReminder(due) {
-  const naam = multi() ? babyName(S.babyId) : (baby().naam || 'de baby');
-  const ios = isIOS();
-  let pref = 'agenda'; try { pref = localStorage.getItem('kh.herinnering') || (ios ? 'wekker' : 'agenda'); } catch {}
-  openForm({
-    title:'⏰ Wekker of herinnering', noBaby:true, submit:'Zetten',
-    intro:ios ? 'Een wekker gaat ook af als je telefoon op stil staat. Een agenda-herinnering geeft alleen een melding.'
-              : 'Op Android kan een website geen wekker zetten. Je krijgt een afspraak met melding in je agenda; die komt ook als Kraamhulp dicht is.',
-    fields:[
-      ...(ios ? [{ name:'hoe', label:'Hoe', type:'select', value:pref, options:[['wekker', '⏰ Wekker zetten (via Opdrachten)'], ['agenda', '📅 Herinnering in agenda']] }] : []),
-      { name:'tijd', label:'Voeding om', type:'datetime', value:toLocalInput(new Date(due).toISOString()) },
-      { name:'voor', label:'Afgaan', type:'select', value:'0', options:[['0','Op het tijdstip zelf'],['10','10 minuten van tevoren'],['15','15 minuten van tevoren'],['30','30 minuten van tevoren']] },
-    ],
-    onSubmit:async v => {
-      const t = new Date(fromLocalInput(v.tijd));
-      if (isNaN(t)) return invalid('Kies een tijdstip.');
-      const hoe = v.hoe || 'agenda';
-      try { localStorage.setItem('kh.herinnering', hoe); } catch {}
-      if (hoe === 'wekker') {
-        const at = new Date(t.getTime() - Number(v.voor) * 6e4);
-        let klaar = false; try { klaar = localStorage.getItem('kh.wekkerKlaar') === '1'; } catch {}
-        if (klaar) { startWekker(at); return; }
-        setTimeout(() => wekkerUitleg(at), 50);   // eerst eenmalig de opdracht laten maken
-        return;
-      }
-      downloadIcs(t, Number(v.voor), naam);
-    },
-  });
-}
-function startWekker(at) {
-  const tijd = at.toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit', hour12:false });
-  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(WEKKER_OPDRACHT)}&input=text&text=${encodeURIComponent(tijd)}`;
-  toast(`⏰ Wekker voor ${tijd} wordt gezet in Opdrachten`);
-}
-function wekkerUitleg(at) {
-  const dlg = $('dlg');
-  const stap = (n, ...t) => h('li', { style:'margin-bottom:8px' }, ...t);
-  dlg.replaceChildren(h('form', { method:'dialog', onsubmit:ev => ev.preventDefault() },
-    h('h2', {}, '⏰ Wekker instellen (eenmalig)'),
-    h('p', { class:'muted' }, 'Een website mag op de iPhone zelf geen wekker zetten. Met een kleine opdracht in de app Opdrachten kan het wel. Die maak je één keer:'),
-    h('ol', { style:'padding-left:20px;margin:0 0 10px;font-size:.92rem' },
-      stap(1, 'Open de app ', h('b', {}, 'Opdrachten'), ' en tik rechtsboven op ', h('b', {}, '+'), '.'),
-      stap(2, 'Tik op ', h('b', {}, 'Voeg taak toe'), ', zoek op ', h('b', {}, 'wekker'), ' en kies de taak om een wekker aan te maken (in het Engels: “Create Alarm”).'),
-      stap(3, 'Tik in die taak op de tijd en kies ', h('b', {}, 'Opdrachtinvoer'), ' (“Shortcut Input”). Vul als label bijvoorbeeld ', h('b', {}, 'Voeding'), ' in.'),
-      stap(4, 'Zet bij de taak de optie ', h('b', {}, 'Toon bij uitvoeren'), ' uit, als die er staat.'),
-      stap(5, 'Noem de opdracht precies ', h('b', {}, WEKKER_OPDRACHT), ' en tik op ', h('b', {}, 'Gereed'), '.')),
-    h('p', { class:'muted', style:'font-size:.82rem' }, 'De eerste keer vraagt je iPhone misschien om toestemming. Kies dan ', h('b', {}, 'Sta altijd toe'), '.'),
-    h('div', { class:'row' },
-      h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Later'),
-      h('button', { type:'button', onclick:() => { try { localStorage.setItem('kh.wekkerKlaar', '1'); } catch {} dlg.close(); startWekker(at); } }, 'Klaar, zet wekker'))));
-  dlg.showModal();
-}
-function downloadIcs(t, before, naam) {
-  const z = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kraamhulp//NL', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    'BEGIN:VEVENT', `UID:${uid()}@kraamhulp`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(t)}`, `DTEND:${z(new Date(t.getTime() + 20 * 6e4))}`,
-    `SUMMARY:🍼 Voeding ${naam}`, 'DESCRIPTION:Herinnering uit Kraamhulp', 'BEGIN:VALARM', 'ACTION:DISPLAY',
-    `DESCRIPTION:Voeding ${naam}`, `TRIGGER:-PT${before}M`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-  const url = URL.createObjectURL(new Blob([ics], { type:'text/calendar;charset=utf-8' }));
-  const a = h('a', { href:url, download:'voeding.ics' });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  toast('Open het bestand om de herinnering aan je agenda toe te voegen');
-}
 
 // ================== STATISTIEKEN ==================
 function statDays(n) {
@@ -1163,24 +1094,37 @@ function entryRow(e) {
 
 // Android/Chrome: installatievraag bewaren zodat we een eigen knop kunnen tonen
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; if (!S.token) render(); });
-window.addEventListener('appinstalled', () => { installEvt = null; render(); });
+window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; lsFlag('kh.installed', false); if ((!S.token || S.view === 'instellingen') && !$('dlg').open) render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; lsFlag('kh.installed', true); render(); });
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// Kaart om Kraamhulp als app te installeren; null als hij al geïnstalleerd is.
+// inSettings: ook een uitleg tonen als de browser (nog) geen installatieknop aanbiedt.
+function installCard(inSettings) {
+  if (isStandalone()) return null;
+  if (lsFlag('kh.installed') && !installEvt) return inSettings ? card('📲 App installeren', h('p', { class:'muted' },
+    '✓ Kraamhulp is op dit apparaat geïnstalleerd. Open hem vanaf je beginscherm of uit je lijst met apps.')) : null;
+  const head = (title, ...txt) => h('div', { class:'safe' }, h('span', {}, '📲'), h('div', { style:'flex:1' }, h('strong', {}, title), h('p', { class:'muted' }, ...txt)));
+  const why = 'Dan opent hij als een gewone app, zonder adresbalk, en werken meldingen beter.';
+  if (installEvt) return card(inSettings ? '📲 App installeren' : null,
+    inSettings ? h('p', { class:'muted' }, why) : head('Zet Kraamhulp op je beginscherm', 'Dan opent hij als een gewone app, ook ’s nachts met één tik.'),
+    h('button', { class:inSettings ? '' : 'secondary', style:'width:100%;margin-top:10px', onclick:async () => {
+      installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null;
+      if (r?.outcome === 'accepted') { lsFlag('kh.installed', true); toast('Kraamhulp wordt geïnstalleerd'); } render(); } }, 'Installeren'));
+  if (isIOS()) return card(inSettings ? '📲 App installeren' : null,
+    inSettings ? h('p', { class:'muted' }, why + ' Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Open Kraamhulp daarna vanaf je beginscherm; je logt daar één keer opnieuw in.')
+               : head('Tip: zet Kraamhulp op je beginscherm', 'Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Log daarna in vanuit de app.'));
+  if (inSettings) return card('📲 App installeren', h('p', { class:'muted' }, why + ' Open het menu van je browser (meestal ⋮ rechtsboven) en kies ',
+    h('b', {}, 'App installeren'), ' of ', h('b', {}, 'Toevoegen aan startscherm'), '. Zie je dat niet, open Kraamhulp dan in Chrome (Android) of Safari (iPhone).'));
+  return null;
+}
 
 function viewWelcome() {
   const back = !!localStorage.getItem('kh.auth');
   const offline = !navigator.onLine;
   const feat = (icon, title, txt) => h('div', {}, h('span', {}, icon), h('strong', {}, title), h('small', {}, txt));
-  let install = null;
-  if (!isStandalone()) {
-    if (installEvt) install = card(null, h('div', { class:'safe' }, h('span', {}, '📲'),
-      h('div', { style:'flex:1' }, h('strong', {}, 'Zet Kraamhulp op je beginscherm'), h('p', { class:'muted' }, 'Dan opent hij als een gewone app, ook ’s nachts met één tik.'))),
-      h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; render(); } }, 'Installeren'));
-    else if (isIOS()) install = card(null, h('div', { class:'safe' }, h('span', {}, '📲'),
-      h('div', {}, h('strong', {}, 'Tip: zet Kraamhulp op je beginscherm'),
-        h('p', { class:'muted' }, 'Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Log daarna in vanuit de app.'))));
-  }
+  const install = installCard(false);
   return [
     h('section', { class:'hero fade' },
       h('img', { src:'icons/icon-192.png', alt:'', width:96, height:96 }),
@@ -1721,6 +1665,7 @@ function viewSettings() {
         h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
         multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
     card('Signaalgrenzen', h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
+    installCard(true),
     notifyCard(),
     card('Vitamines', h('p', { class:'muted' }, 'Afvinken op het scherm Vandaag. Volg altijd het advies van je verloskundige of consultatiebureau.'),
       kvForm([
@@ -1848,7 +1793,7 @@ const lsFlag = (k, v) => { try { if (v === undefined) return localStorage.getIte
 const notifySupported = () => 'Notification' in window && 'serviceWorker' in navigator;
 const notifyAllowed = () => notifySupported() && Notification.permission === 'granted';
 async function showNote(title, body, tag) {
-  const opts = { body, tag, renotify:true, icon:'icons/icon-192.png', badge:'icons/icon-192.png', vibrate:[300, 150, 300] };
+  const opts = { body, tag, renotify:true, icon:'icons/icon-192.png', badge:'icons/badge-96.png', vibrate:[300, 150, 300] };
   try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) { await reg.showNotification(title, opts); return true; } } catch {}
   try { new Notification(title, opts); return true; } catch { return false; }
 }
@@ -1889,7 +1834,7 @@ function checkNotes() {
 function notifyCard() {
   const ios = isIOS(), standalone = isStandalone();
   const intro = h('p', { class:'muted' }, 'Een melding van je telefoon als de volgende voeding gepland staat, en ’s avonds als vitamines nog niet zijn afgevinkt. Dit stel je per telefoon in.');
-  const limit = h('p', { class:'muted', style:'font-size:.82rem' }, 'Let op: de melding komt alleen als Kraamhulp open is of nog op de achtergrond draait. Is de app afgesloten of staat je telefoon lang op slot, dan komt hij niet. Gebruik voor ’s nachts de wekker (iPhone) of de agenda-herinnering (Android) bij Volgende voeding.');
+  const limit = h('p', { class:'muted', style:'font-size:.82rem' }, 'Let op: de melding komt alleen als Kraamhulp open is of nog op de achtergrond draait. Is de app afgesloten of staat je telefoon lang op slot, dan komt hij niet. Zet voor ’s nachts dus liever ook een wekker op je telefoon.');
   if (ios && !standalone) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Op iPhone werken meldingen alleen als Kraamhulp op je beginscherm staat. Tik in Safari op de deelknop en kies Zet op beginscherm, en open de app daarna vanaf het beginscherm.'));
   if (!notifySupported()) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Deze browser ondersteunt geen meldingen.'));
   if (Notification.permission === 'denied') return card('🔔 Meldingen', intro, h('div', { class:'signal warn' },

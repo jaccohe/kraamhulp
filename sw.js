@@ -1,6 +1,6 @@
 // Verhoog dit nummer bij elke nieuwe versie van de app
-const CACHE = 'kraamhulp-v1.11';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'kraamhulp-v1.14';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', e => {
   // Elk bestand apart opslaan: één ontbrekend bestand breekt de installatie niet meer
