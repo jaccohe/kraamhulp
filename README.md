@@ -12,7 +12,7 @@ The app itself is in Dutch.
 - **Pumping (kolven)** logged for the mother, separate from the babies
 - **Today overview** with feedings, diapers and time since the last feeding
 - **Timeline** of everything that was logged, with a filter per type
-- **Growth charts** for weight and length, compared with the Dutch average (TNO growth study), with SD scores and percentiles
+- **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
 - **Alerts** for temperature, time since last feeding and weight loss after birth (thresholds adjustable in settings)
 - **Multiple babies** (e.g. twins) in one log
 - **Share one log** with a partner or maternity nurse; every entry shows who logged it
@@ -29,7 +29,7 @@ On your device the app only keeps your display name, the link to your log, the s
 
 1. Open the link and sign in with Google.
 2. Let the app create a new log, or pick an existing one.
-3. Add a baby in **Instellingen** (Settings). Fill in the date of birth, birth weight, birth length and sex to get the growth charts.
+3. Add a baby in **Instellingen** (Settings). Fill in the date of birth, birth weight, birth length and sex to get the growth charts. For a premature baby, also choose the gestational age at birth.
 4. Start logging from the **Vandaag** (Today) screen.
 5. To collaborate, share the spreadsheet in Google Drive with the other person. They open the app, sign in and choose the shared log.
 
@@ -48,8 +48,8 @@ Google gives web apps without a server a login that lasts one hour. Kraamhulp re
 
 The **Groei** tab shows weight and length on top of the Dutch reference curves: the average (0 SD) and the spread (±1 and ±2 SD). About 95% of children are between −2 and +2 SD. What matters most is the trend: does the baby roughly follow the curves?
 
-- The reference curves start at 1 week (girls) or 2 weeks (boys). Earlier measurements are shown but not scored, because newborns normally lose some weight in the first days.
-- The curves are for babies born at term. Premature babies use different curves at the consultatiebureau.
+- **Born at term (37 weeks or more):** the curves of the Fifth Dutch Growth Study. They start at 1 week (girls) or 2 weeks (boys). Earlier measurements are shown but not scored, because newborns normally lose some weight in the first days.
+- **Born premature (25–36 weeks):** set the gestational age in the baby profile and the app switches to the TNO curves for exactly that gestational age. These start at birth and use the real (calendar) age, so you don't need to correct the age yourself. Babies born before 25 weeks use the 25-week curves.
 
 > **Not medical advice.** Alerts and charts are aids only. If you are worried about your baby's health, contact your maternity nurse, midwife, GP or consultatiebureau. In an emergency, call 112.
 
@@ -125,11 +125,15 @@ LICENSE                MIT license
 
 ## Growth reference data
 
-The growth charts use the reference values of the Fifth Dutch Growth Study (TNO, 2009):
+Babies born at term use the reference values of the Fifth Dutch Growth Study (TNO, 2009):
 
 > Schönbeck Y, Talma H, van Dommelen P, Bakker B, Buitendijk SE, HiraSing RA, van Buuren S (2011). *Increase in Prevalence of Overweight in Dutch Children and Adolescents: A Comparison of Nationwide Growth Studies in 1980, 1997 and 2009.* PLoS ONE 6(11): e27608. [doi:10.1371/journal.pone.0027608](https://doi.org/10.1371/journal.pone.0027608)
 
-The LMS values for ages 0–2 years were taken from [growthcharts/nlreferences](https://github.com/growthcharts/nlreferences).
+Premature babies (25–36 weeks) use the TNO references for preterm children:
+
+> Bocca-Tjeertes IFA, van Buuren S, Bos AF, Kerstens JM, ten Vergert EM, Reijneveld SA (2012). *Growth of Preterm and Full-term Children Aged 0-4 years: Integrating Median Growth and Variability in Growth Charts.* Journal of Pediatrics 161(3): 460–465.e1. [PubMed 22513269](https://pubmed.ncbi.nlm.nih.gov/22513269/)
+
+The values for ages 0–2 years were taken from [growthcharts/nlreferences](https://github.com/growthcharts/nlreferences).
 
 ## License
 
