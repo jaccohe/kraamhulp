@@ -227,7 +227,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.14';
+const APP_VERSION = '1.15';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -1807,7 +1807,8 @@ async function enableNotify() {
 }
 let lastNoteCheck = 0;
 function checkNotes() {
-  if (!S.loaded || !notifyAllowed() || Date.now() - lastNoteCheck < 15000) return;
+  // alleen in de geïnstalleerde app; in de browser nooit meldingen
+  if (!S.loaded || !isStandalone() || !notifyAllowed() || Date.now() - lastNoteCheck < 15000) return;
   lastNoteCheck = Date.now();
   for (const b of S.babies) {
     const naam = multi() ? ` van ${b.naam || 'de baby'}` : '';
@@ -1835,7 +1836,11 @@ function notifyCard() {
   const ios = isIOS(), standalone = isStandalone();
   const intro = h('p', { class:'muted' }, 'Een melding van je telefoon als de volgende voeding gepland staat, en ’s avonds als vitamines nog niet zijn afgevinkt. Dit stel je per telefoon in.');
   const limit = h('p', { class:'muted', style:'font-size:.82rem' }, 'Let op: de melding komt alleen als Kraamhulp open is of nog op de achtergrond draait. Is de app afgesloten of staat je telefoon lang op slot, dan komt hij niet. Zet voor ’s nachts dus liever ook een wekker op je telefoon.');
-  if (ios && !standalone) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Op iPhone werken meldingen alleen als Kraamhulp op je beginscherm staat. Tik in Safari op de deelknop en kies Zet op beginscherm, en open de app daarna vanaf het beginscherm.'));
+  if (!standalone) return card('🔔 Meldingen', intro, h('div', { class:'signal info' },
+    'Meldingen kun je alleen aanzetten in de geïnstalleerde app. ',
+    lsFlag('kh.installed') ? 'Open Kraamhulp vanaf je beginscherm en zet ze daar aan.'
+      : ios ? 'Zet Kraamhulp eerst op je beginscherm (zie App installeren hierboven) en open hem daarna vanaf je beginscherm.'
+      : 'Installeer Kraamhulp eerst (zie App installeren hierboven) en open hem daarna als app.'));
   if (!notifySupported()) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Deze browser ondersteunt geen meldingen.'));
   if (Notification.permission === 'denied') return card('🔔 Meldingen', intro, h('div', { class:'signal warn' },
     'Meldingen zijn geblokkeerd voor Kraamhulp. Zet ze aan in de instellingen van je telefoon (bij de app of bij de website) en open Kraamhulp opnieuw.'));
