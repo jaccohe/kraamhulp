@@ -109,7 +109,7 @@
 // ================== CONFIG (invullen) ==================
 const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleusercontent.com';
 const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je github.io-domein
-const APP_ID    = 'kraamhulp';   // Google Cloud-projectnummer
+const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -155,7 +155,10 @@ const byTimeDesc = (a, b) => String(b.tijdstip).localeCompare(String(a.tijdstip)
 const pct = (w, g) => { const p = (num(w) - g) / g * 100; return (p >= 0 ? '+' : '') + fmtNum(p, 1) + '%'; };
 
 const baby = () => S.babies.find(b => b.babyId === S.babyId) || {};
-const forBaby = (id = S.babyId) => S.log.filter(e => e.babyId === id);
+// Kolven hoort bij de moeder, niet bij een baby (ook oude kolven-registraties tellen als moeder)
+const isMoeder = e => e.type === 'kolven';
+const forBaby = (id = S.babyId) => S.log.filter(e => !isMoeder(e) && e.babyId === id);
+const forView = (id = S.babyId) => S.log.filter(e => isMoeder(e) || e.babyId === id);
 const babyName = id => S.babies.find(b => b.babyId === id)?.naam || 'Baby';
 const multi = () => S.babies.length > 1;
 function selectBaby(id) {
@@ -190,8 +193,8 @@ function myName() {
 let toastTimer;
 function toast(msg, action) {
   const t = $('toast');
-  t.replaceChildren(h('span', {}, msg),
-    action ? h('button', { class:'link', onclick:() => { t.hidden = true; run(action.onClick); } }, action.label) : null);
+  t.replaceChildren(...[h('span', {}, msg),
+    action ? h('button', { class:'link', onclick:() => { t.hidden = true; run(action.onClick); } }, action.label) : null].filter(Boolean));
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.hidden = true, 6000);
@@ -354,7 +357,7 @@ function setSheet(id) {
 }
 
 // ================== REGISTRATIES ==================
-async function addEntry(type, { waarde = '', details = {}, notitie = '', tijdstip = new Date().toISOString(), status = 'actief', babyId = S.babyId } = {}) {
+async function addEntry(type, { waarde = '', details = {}, notitie = '', tijdstip = new Date().toISOString(), status = 'actief', babyId = type === 'kolven' ? 'moeder' : S.babyId } = {}) {
   if (!babyId) throw new Error('voeg eerst een baby toe');
   const e = { id:uid(), tijdstip, babyId, type, waarde, eenheid:TYPES[type].eenheid,
               details, notitie, door:myName(), aangemaakt:new Date().toISOString(), status };
@@ -377,7 +380,7 @@ async function editEntry(e, changes) {
 
 async function quickSave(type, opts = {}) {
   const e = await addEntry(type, opts);
-  toast(`${TYPES[type].icon} ${TYPES[type].label} opgeslagen${multi() ? ' voor ' + babyName(e.babyId) : ''}`,
+  toast(`${TYPES[type].icon} ${TYPES[type].label} opgeslagen${multi() && !isMoeder(e) ? ' voor ' + babyName(e.babyId) : ''}`,
     { label:'Ongedaan maken', onClick:() => editEntry(e, { status:'verwijderd' }) });
 }
 
@@ -400,7 +403,7 @@ function describe(e) {
   switch (e.type) {
     case 'borst':   return e.status === 'lopend' ? `Borst ${d.kant || ''} · loopt` : `Borst ${d.kant || ''} · ${w} min`;
     case 'fles':    return `Fles ${w} ml${d.soort ? ' · ' + d.soort : ''}`;
-    case 'kolven':  return `Kolven ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})`;
+    case 'kolven':  return `Kolven moeder ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})`;
     case 'plas':    return 'Plasluier';
     case 'poep':    return 'Poepluier' + [d.kleur, d.consistentie].filter(Boolean).map(x => ' · ' + x).join('');
     case 'temp':    return `Temperatuur ${fmtNum(w)} °C`;
@@ -533,7 +536,7 @@ function onQuick(type) {
     });
 
     case 'kolven': return openForm({
-      title:'🥛 Kolven',
+      title:'🥛 Kolven', noBaby:true,
       fields:[
         { name:'links', label:'Links (ml)', type:'number', focus:true },
         { name:'rechts', label:'Rechts (ml)', type:'number' },
@@ -608,7 +611,7 @@ function openEdit(e) {
   openForm({
     title:`${TYPES[e.type]?.icon || ''} Registratie bewerken`,
     intro:`${describe(e)} · ingevoerd door ${e.door || 'onbekend'}`,
-    fields,
+    fields, noBaby:isMoeder(e),
     onDelete:() => editEntry(e, { status:'verwijderd' }),
     onSubmit:async v => {
       const changes = {};
@@ -700,13 +703,20 @@ function viewToday() {
 
   if (S.canEdit) {
     out.push(card(naam ? `Registreren voor ${naam}` : null, h('div', { class:'quick' },
-      Object.entries(TYPES).map(([k, t]) => h('button', { onclick:() => onQuick(k) }, h('span', {}, t.icon), t.label)))));
+      Object.entries(TYPES).filter(([k]) => k !== 'kolven').map(([k, t]) => h('button', { onclick:() => onQuick(k) }, h('span', {}, t.icon), t.label)))));
+    const kolf = S.log.filter(e => isMoeder(e) && e.status === 'actief');
+    const kolfVandaag = kolf.filter(e => new Date(e.tijdstip) >= dayStart);
+    out.push(card('Moeder', h('div', { class:'stats' },
+      stat('Gekolfd vandaag', `${sum(kolfVandaag)} ml`),
+      stat('Keer gekolfd', kolfVandaag.length),
+      stat('Laatst gekolfd', kolf.length ? ago(kolf[0].tijdstip) : '–')),
+      h('button', { class:'secondary', style:'margin-top:10px;width:100%', onclick:() => onQuick('kolven') }, '🥛 Kolven registreren')));
   } else {
     out.push(card(null, h('span', { class:'badge' }, 'Alleen-lezen'),
       h('p', { class:'muted' }, 'Je hebt leesrechten op dit logboek. Vraag de eigenaar om bewerkrechten als je zelf wilt registreren.')));
   }
 
-  const recent = mine.filter(e => e.status === 'actief').slice(0, 6);
+  const recent = forView().filter(e => e.status === 'actief').slice(0, 6);
   out.push(card('Laatste registraties',
     recent.length ? h('ul', { class:'list' }, recent.map(entryRow)) : h('p', { class:'muted' }, 'Nog niets geregistreerd.')));
   return out;
@@ -717,7 +727,7 @@ function viewTimeline() {
     h('option', { value:'' }, 'Alle registraties'),
     Object.entries(TYPES).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
   filter.value = S.filter;
-  const list = forBaby().filter(e => !S.filter || e.type === S.filter).slice(0, 400);
+  const list = forView().filter(e => !S.filter || e.type === S.filter).slice(0, 400);
   const groups = new Map();
   for (const e of list) {
     const k = new Date(e.tijdstip).toDateString();
