@@ -174,6 +174,31 @@
   .next { display:flex; justify-content:space-between; align-items:center; gap:10px; }
   .next strong { font-size:1.35rem; display:block; }
   .next.due strong { color:var(--warn); }
+  body.welcome header { display:none; }
+  body.welcome main { padding-top:max(22px, env(safe-area-inset-top)); }
+  .hero { text-align:center; padding:30px 18px 24px; border-radius:24px; margin-bottom:12px;
+          background:radial-gradient(120% 90% at 50% 0%, var(--accent-soft) 0%, var(--card) 70%); box-shadow:0 1px 3px #0000000d; }
+  .hero img { width:96px; height:96px; border-radius:26px; box-shadow:0 10px 28px #d9777f40; }
+  .hero h1 { font-size:2rem; margin:16px 0 6px; letter-spacing:-.02em; }
+  .hero p { margin:0 auto; max-width:30ch; color:var(--muted); font-size:1rem; line-height:1.45; }
+  .cta { display:block; width:100%; padding:15px; font-size:1.05rem; font-weight:600; border-radius:16px; margin-top:22px;
+         box-shadow:0 6px 18px #d9777f55; }
+  .cta:disabled { box-shadow:none; }
+  .cta-sub { margin:10px 0 0; font-size:.82rem; color:var(--muted); }
+  .feat { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+  .feat div { background:var(--card); border-radius:16px; padding:14px; box-shadow:0 1px 3px #0000000d; font-size:.88rem; line-height:1.35; }
+  .feat span { display:block; font-size:1.6rem; margin-bottom:6px; }
+  .feat strong { display:block; margin-bottom:2px; }
+  .feat small { color:var(--muted); }
+  .safe { display:flex; gap:12px; align-items:flex-start; }
+  .safe > span { font-size:1.5rem; }
+  .safe p { margin:2px 0 0; }
+  .links { text-align:center; font-size:.82rem; color:var(--muted); margin:6px 0 0; }
+  .links a { color:var(--muted); }
+  .fade { animation:fadeUp .5s ease both; }
+  .fade.d1 { animation-delay:.08s; } .fade.d2 { animation-delay:.16s; } .fade.d3 { animation-delay:.24s; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce) { .fade { animation:none; } }
 </style>
 </head>
 <body>
@@ -202,7 +227,7 @@ const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen P
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -1097,11 +1122,46 @@ function entryRow(e) {
     h('small', { class:'meta' }, fmtTime(e.tijdstip), h('br'), e.door || ''));
 }
 
+// Android/Chrome: installatievraag bewaren zodat we een eigen knop kunnen tonen
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; if (!S.token) render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; render(); });
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 function viewWelcome() {
-  return [card('Welkom bij Kraamhulp',
-    h('p', {}, 'Houd samen met je partner voedingen, luiers, temperatuur en gewicht van je baby bij.'),
-    h('p', { class:'muted' }, 'Je gegevens worden opgeslagen in een Google Sheet in je eigen Google Drive. Deze app heeft geen eigen server en kan alleen bij bestanden die je zelf aanmaakt of kiest.'),
-    h('button', { onclick:login, disabled:!S.tokenClient }, localStorage.getItem('kh.auth') ? 'Doorgaan met Google' : 'Inloggen met Google'))];
+  const back = !!localStorage.getItem('kh.auth');
+  const offline = !navigator.onLine;
+  const feat = (icon, title, txt) => h('div', {}, h('span', {}, icon), h('strong', {}, title), h('small', {}, txt));
+  let install = null;
+  if (!isStandalone()) {
+    if (installEvt) install = card(null, h('div', { class:'safe' }, h('span', {}, '📲'),
+      h('div', { style:'flex:1' }, h('strong', {}, 'Zet Kraamhulp op je beginscherm'), h('p', { class:'muted' }, 'Dan opent hij als een gewone app, ook ’s nachts met één tik.'))),
+      h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; render(); } }, 'Installeren'));
+    else if (isIOS()) install = card(null, h('div', { class:'safe' }, h('span', {}, '📲'),
+      h('div', {}, h('strong', {}, 'Tip: zet Kraamhulp op je beginscherm'),
+        h('p', { class:'muted' }, 'Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Log daarna in vanuit de app.'))));
+  }
+  return [
+    h('section', { class:'hero fade' },
+      h('img', { src:'icons/icon-192.png', alt:'', width:96, height:96 }),
+      h('h1', {}, 'Kraamhulp'),
+      h('p', {}, 'Samen de eerste weken bijhouden: voedingen, luiers en groei, overzichtelijk op je telefoon.'),
+      h('button', { class:'cta', onclick:login, disabled:!S.tokenClient || offline },
+        offline ? 'Geen internetverbinding' : !S.tokenClient ? 'Even geduld…' : back ? 'Doorgaan met Google' : 'Inloggen met Google'),
+      h('p', { class:'cta-sub' }, offline ? 'Verbind met internet om in te loggen.' : 'Gratis · geen account bij ons nodig · je gebruikt je eigen Google-account')),
+    h('div', { class:'feat fade d1' },
+      feat('🍼', 'Met één tik', 'Borst, fles, luiers en temperatuur'),
+      feat('👨‍👩‍👧', 'Samen', 'Met je partner en de kraamzorg'),
+      feat('📈', 'Groei', 'Naast het Nederlandse gemiddelde'),
+      feat('📴', 'Ook offline', 'Wordt later vanzelf verstuurd')),
+    h('section', { class:'card fade d2' }, h('div', { class:'safe' }, h('span', {}, '🔒'),
+      h('div', {}, h('strong', {}, 'Jouw gegevens blijven van jou'),
+        h('p', { class:'muted' }, 'Alles wordt bewaard in een Google Sheet in je eigen Google Drive. Kraamhulp heeft geen eigen server en kan alleen bij het logboek dat je zelf aanmaakt of kiest.')))),
+    install ? h('div', { class:'fade d3' }, install) : null,
+    h('p', { class:'links fade d3' }, h('a', { href:'privacy.html' }, 'Privacybeleid'), ' · ', h('a', { href:'terms.html' }, 'Voorwaarden'),
+      ' · geen medisch advies'),
+  ];
 }
 
 function viewSetup() {
@@ -1676,7 +1736,8 @@ function render() {
   const loggedIn = !!S.token || (S.loaded && !!S.sheetId);
   saveCache();
   renderSync();
-  $('btnLogin').hidden = loggedIn;
+  $('btnLogin').hidden = true;   // inloggen gaat via de knop op de startpagina
+  document.body.classList.toggle('welcome', !loggedIn);
   $('nav').hidden = !(loggedIn && S.sheetId && S.loaded);
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   $('babyline').textContent = babyLine();
@@ -1776,9 +1837,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', () => {
   S.sync.offline = false; renderSync(); flush();
+  if (!S.token && !S.loaded) render();
   if (tokenValid() && S.loaded) load({ silent:true }).catch(() => {});
 });
-window.addEventListener('offline', () => { S.sync.offline = true; renderSync(); });
+window.addEventListener('offline', () => { S.sync.offline = true; renderSync(); if (!S.token && !S.loaded) render(); });
 $('sync').onclick = () => { S.sync.error = ''; flush(); toast(navigator.onLine ? 'Bezig met versturen…' : 'Geen internet. Registraties worden verstuurd zodra er weer verbinding is.'); };
 restoreCache();   // laat meteen de laatst bekende gegevens zien, ook zonder internet
 render();
