@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#d9777f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kraamhulp">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Kraamhulp</title>
 <style>
   :root {
@@ -100,9 +107,9 @@
 
 <script>
 // ================== CONFIG (invullen) ==================
-const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleusercontent.com';
-const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je github.io-domein
-const APP_ID    = 'kraamhulp';   // Google Cloud-projectnummer
+const CLIENT_ID = 'JOUW_CLIENT_ID.apps.googleusercontent.com';
+const API_KEY   = 'JOUW_API_KEY';         // alleen Picker API, beperkt tot je github.io-domein
+const APP_ID    = 'JOUW_PROJECTNUMMER';   // Google Cloud-projectnummer
 
 // ================== CONSTANTEN ==================
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -200,23 +207,32 @@ window.gisLoaded = () => {
   S.tokenClient = google.accounts.oauth2.initTokenClient({ client_id:CLIENT_ID, scope:SCOPES, callback:() => {} });
   $('btnLogin').disabled = false;
   render();
+  if (S.token && S.sheetId) run(loadOrFail);
+  else if (localStorage.getItem('kh.auth')) {
+    // eerder ingelogd: probeer stilletjes opnieuw te verbinden (zonder keuzescherm)
+    requestToken('none').then(() => { render(); if (S.sheetId) return run(loadOrFail); }).catch(() => {});
+  }
 };
 window.gapiLoaded = () => gapi.load('picker', () => { S.pickerReady = true; });
 
-function requestToken() {
+function requestToken(prompt = '') {
   return new Promise((resolve, reject) => {
     S.tokenClient.callback = r => {
       if (r.error) return reject(new Error(r.error));
       S.token = r.access_token;
       S.exp = Date.now() + r.expires_in * 1000;
+      try { localStorage.setItem('kh.tok', JSON.stringify({ t:S.token, exp:S.exp })); localStorage.setItem('kh.auth', '1'); } catch {}
       $('banner').hidden = true;
       resolve();
     };
     S.tokenClient.error_callback = e => reject(new Error(e.message || 'Inloggen geannuleerd'));
-    S.tokenClient.requestAccessToken({ prompt:'' });
+    S.tokenClient.requestAccessToken({ prompt });
   });
 }
 const tokenValid = () => S.token && Date.now() < S.exp - 60000;
+// Herstel een nog geldig token na herladen van de pagina
+try { const s = JSON.parse(localStorage.getItem('kh.tok') || 'null'); if (s && Date.now() < s.exp - 60000) { S.token = s.t; S.exp = s.exp; } } catch {}
+const forgetToken = () => { S.token = null; try { localStorage.removeItem('kh.tok'); } catch {} };
 
 function showExpired() {
   const b = $('banner');
@@ -229,7 +245,7 @@ async function api(url, opts = {}) {
   if (!tokenValid()) { showExpired(); throw new Error('sessie verlopen'); }
   const res = await fetch(url, { ...opts,
     headers:{ Authorization:`Bearer ${S.token}`, 'Content-Type':'application/json', ...(opts.headers || {}) } });
-  if (res.status === 401) { S.token = null; showExpired(); throw new Error('sessie verlopen'); }
+  if (res.status === 401) { forgetToken(); showExpired(); throw new Error('sessie verlopen'); }
   if (!res.ok) { let m = res.status; try { m = (await res.json()).error.message; } catch {} throw new Error(m); }
   return res.status === 204 ? null : res.json();
 }
@@ -627,7 +643,7 @@ function viewWelcome() {
   return [card('Welkom bij Kraamhulp',
     h('p', {}, 'Houd samen met je partner voedingen, luiers, temperatuur en gewicht van je baby bij.'),
     h('p', { class:'muted' }, 'Je gegevens worden opgeslagen in een Google Sheet in je eigen Google Drive. Deze app heeft geen eigen server en kan alleen bij bestanden die je zelf aanmaakt of kiest.'),
-    h('button', { onclick:login, disabled:!S.tokenClient }, 'Inloggen met Google'))];
+    h('button', { onclick:login, disabled:!S.tokenClient }, localStorage.getItem('kh.auth') ? 'Doorgaan met Google' : 'Inloggen met Google'))];
 }
 
 function viewSetup() {
@@ -837,7 +853,8 @@ function login() {
 }
 function logout() {
   if (S.token) google.accounts.oauth2.revoke(S.token, () => {});
-  S.token = null;
+  forgetToken();
+  try { localStorage.removeItem('kh.auth'); } catch {}
   location.reload();
 }
 function newSheet() {
@@ -893,11 +910,15 @@ setInterval(() => {
 }, 45000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.loaded) return;
-  if (tokenValid()) load({ silent:true }).catch(() => {}); else showExpired();
+  if (tokenValid()) load({ silent:true }).catch(() => {});
+  else requestToken('none').then(() => load({ silent:true })).catch(() => showExpired());
 });
 render();
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
+<script>
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
 <script src="https://apis.google.com/js/api.js" async defer onload="gapiLoaded()"></script>
 </body>
 </html>
