@@ -221,6 +221,7 @@
   .legend i.l-acc { border-top:8px solid var(--accent); width:10px; border-radius:2px; }
   .bars .r-bg { fill:var(--bg); stroke:var(--line); }
   .bars .r-nu { stroke:var(--text); stroke-width:1.5; stroke-dasharray:2 2; }
+  .code { font-size:.78rem; font-weight:600; font-variant-numeric:tabular-nums; background:var(--accent-soft); padding:2px 7px; border-radius:6px; }
   .vit.due { background:var(--accent-soft); margin:0 -8px; padding:6px 8px; border-radius:10px; }
   ul.tips { margin:0; padding-left:18px; font-size:.9rem; line-height:1.45; } ul.tips li + li { margin-top:6px; }
   table.data { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:8px; }
@@ -734,8 +735,8 @@ function stopKolven(e) {
       const l = num(v.links) || 0, r = num(v.rechts) || 0;
       if (l < 0 || r < 0 || l + r > 1000) return invalid('Controleer de hoeveelheden.');
       await editEntry(e, { waarde:l + r, details:{ links:l, rechts:r, min }, status:'actief' });
-      if (v.bewaren && l + r > 0) await voorraadErbij(l + r, v.bewaren, e.tijdstip);
-      toast(v.bewaren && l + r > 0 ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
+      const p = v.bewaren && l + r > 0 ? await voorraadErbij(l + r, v.bewaren, e.tijdstip) : null;
+      toast(p ? `🥛 In de voorraad. ${zakje(p)}` : '🥛 Kolven opgeslagen');
     },
   });
 }
@@ -984,9 +985,20 @@ function voorraadStatus(e) {
 }
 const inVoorraad = () => forMoeder().filter(e => e.type === 'voorraad' && e.status === 'actief' && !e.details?.gebruikt && !e.details?.weg)
   .sort((a, b) => houdbaarTot(a) - houdbaarTot(b));
-async function voorraadErbij(ml, plek, tijdstip) {
-  return addEntry('voorraad', { waarde:ml, details:{ plek }, tijdstip });
+// Code per portie om op het zakje of flesje te schrijven: kolfdatum + volgnummer van die dag, bijv. "16-12 #2".
+// Het nummer wordt bij het opslaan vastgelegd; oudere porties zonder nummer krijgen er een op volgorde van tijd.
+const zelfdeDag = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const dagPorties = t => S.log.filter(e => e.type === 'voorraad' && e.status !== 'verwijderd' && zelfdeDag(e.tijdstip, t));
+function voorraadCode(e) {
+  const d = new Date(e.tijdstip);
+  const nr = num(e.details?.nr) || (dagPorties(e.tijdstip).sort((a, b) => String(a.tijdstip).localeCompare(String(b.tijdstip))).findIndex(x => x.id === e.id) + 1) || 1;
+  return `${d.getDate()}-${d.getMonth() + 1} #${nr}`;
 }
+async function voorraadErbij(ml, plek, tijdstip) {
+  const nr = dagPorties(tijdstip).reduce((m, e) => Math.max(m, num(e.details?.nr) || 0), dagPorties(tijdstip).length) + 1;
+  return addEntry('voorraad', { waarde:ml, details:{ plek, nr }, tijdstip });
+}
+const zakje = e => `Schrijf op het zakje: ${voorraadCode(e)} · ${fmtNum(e.waarde, 0)} ml`;
 async function voorraadAf(e, veld) {
   await editEntry(e, { details:{ ...(e.details || {}), [veld]:new Date().toISOString() } });
 }
@@ -999,7 +1011,7 @@ function voorraadCard() {
     const left = houdbaarTot(e) - now, over = left <= 0, bijna = !over && left < 12 * 36e5;
     const vries = !e.details?.ontdooid && e.details?.plek !== 'koelkast';
     return h('div', { class:'vit' },
-      h('div', {}, h('strong', {}, `${fmtNum(e.waarde, 0)} ml`), ' ', h('span', { class:'muted' }, voorraadPlek(e)),
+      h('div', {}, h('span', { class:'code' }, voorraadCode(e)), ' ', h('strong', {}, `${fmtNum(e.waarde, 0)} ml`), ' ', h('span', { class:'muted' }, voorraadPlek(e)),
         h('div', { class:over || bijna ? 'flag' : 'muted', style:'font-size:.82rem' },
           over ? `Over datum sinds ${shortDT(houdbaarTot(e))}: niet meer geven` : `Gekolfd ${shortDT(e.tijdstip)} · nog ${left > 48 * 36e5 ? Math.floor(left / 864e5) + ' dagen' : durTxt(left)}`)),
       S.canEdit ? h('div', { class:'row', style:'flex:0 0 auto;gap:4px' },
@@ -1011,7 +1023,9 @@ function voorraadCard() {
     h('p', { class:'line', style:'margin-bottom:4px' }, `🧊 ${fmtNum(tot('koel'), 0)} ml in de koelkast · ${fmtNum(tot('vries'), 0)} ml in de vriezer`),
     rows,
     h('details', { class:'note' }, h('summary', {}, 'Oudste bovenaan: geef die het eerst. Hoe lang houdbaar?'),
-      h('p', { style:'margin:6px 0 0' }, 'Volgens het Voedingscentrum: koelkast (4 °C, achterin) 3 dagen, vriezer met 3 of 4 sterren 6 maanden, vriesvak 2 weken, ontdooid 24 uur. Restjes na het voeden gooi je weg.')));
+      h('p', { style:'margin:6px 0 0' }, 'Volgens het Voedingscentrum: koelkast (4 °C, achterin) 3 dagen, vriezer met 3 of 4 sterren 6 maanden, vriesvak 2 weken, ontdooid 24 uur. Restjes na het voeden gooi je weg.'),
+      h('p', { style:'margin:6px 0 0' }, 'De sterren staan op je vriezer of vriesvak en zeggen hoe koud het wordt: 1 ster −6 °C, 2 sterren −12 °C, 3 sterren −18 °C. Met 4 sterren kun je ook zelf snel invriezen.'),
+      h('p', { style:'margin:6px 0 0' }, 'De code (kolfdatum en volgnummer van die dag) schrijf je samen met de ml op het zakje. Dan weet je welke portie het is.')));
 }
 
 // ================== VOLGENDE VOEDING ==================
@@ -1316,7 +1330,7 @@ function describe(e) {
     case 'medicijn':return `${e.babyId === 'moeder' ? 'Moeder: ' : ''}${d.naam || 'Medicijn'}${d.dosis ? ' ' + d.dosis : ''}`;
     case 'herstel': return 'Herstel moeder' + [d.temp && `${fmtNum(d.temp)} °C`, d.pijn !== undefined && d.pijn !== '' && `pijn ${d.pijn}/10`,
                       d.bloed && `bloedverlies ${d.bloed}`, d.stemming && `voelt zich ${d.stemming}`].filter(Boolean).map(x => ' · ' + x).join('');
-    case 'voorraad':return `Melkvoorraad ${w} ml · ${voorraadStatus(e)}`;
+    case 'voorraad':return `Melkvoorraad ${voorraadCode(e)} · ${w} ml · ${voorraadStatus(e)}`;
     case 'notitie': return e.notitie;
     default:        return e.type;
   }
@@ -1457,7 +1471,7 @@ function onQuick(type, opts = {}) {
           { name:'ml', label:'Hoeveelheid (ml)', type:'number', focus:!pick, value:pick ? String(pick.waarde) : '' },
           { name:'soort', label:'Soort', type:'select', options:[['afgekolfd','Afgekolfde melk'],['kunstvoeding','Kunstvoeding']] },
           ...(stock.length ? [{ name:'voorraad', label:'Uit de melkvoorraad', type:'select', value:pick ? pick.id : '',
-            options:[['', 'Niet uit de voorraad'], ...stock.map(e => [e.id, `${fmtNum(e.waarde, 0)} ml · ${voorraadPlek(e)} · gekolfd ${shortDT(e.tijdstip)}`])] }] : []),
+            options:[['', 'Niet uit de voorraad'], ...stock.map(e => [e.id, `${voorraadCode(e)} · ${fmtNum(e.waarde, 0)} ml · ${voorraadPlek(e)}`])] }] : []),
           tijdField(),
         ],
         onSubmit:async v => {
@@ -1492,8 +1506,8 @@ function onQuick(type, opts = {}) {
           if (!(l + r > 0)) return invalid('Vul minstens één hoeveelheid in.');
           const t = fromLocalInput(v.tijdstip);
           await addEntry('kolven', { waarde:l + r, details:{ links:l, rechts:r }, tijdstip:t });
-          if (v.bewaren) await voorraadErbij(l + r, v.bewaren, t);
-          toast(v.bewaren ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
+          const p = v.bewaren ? await voorraadErbij(l + r, v.bewaren, t) : null;
+          toast(p ? `🥛 In de voorraad. ${zakje(p)}` : '🥛 Kolven opgeslagen');
         },
       });
     }
@@ -1665,8 +1679,8 @@ function onQuick(type, opts = {}) {
       onSubmit:async v => {
         const ml = num(v.ml);
         if (!(ml > 0 && ml < 1000)) return invalid('Vul de hoeveelheid in ml in.');
-        await voorraadErbij(ml, v.plek, fromLocalInput(v.tijdstip));
-        toast('🧊 Toegevoegd aan de voorraad');
+        const p = await voorraadErbij(ml, v.plek, fromLocalInput(v.tijdstip));
+        toast(`🧊 In de voorraad. ${zakje(p)}`);
       },
     });
 

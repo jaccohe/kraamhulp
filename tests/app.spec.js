@@ -394,3 +394,18 @@ test('kolven met de timer en daarna ml per kant invullen', async ({ page }) => {
   await expect(moeder).toContainText('Vandaag 120 ml gekolfd (1×: links 50 · rechts 70)');
   expect(errors).toEqual([]);
 });
+
+test('elke portie in de melkvoorraad krijgt een code met datum en volgnummer', async ({ page }) => {
+  const errors = await openApp(page);
+  const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
+  const d = new Date(), code = n => `${d.getDate()}-${d.getMonth() + 1} #${n}`;
+  for (const ml of ['60', '80']) {
+    await moeder.getByRole('button', { name: /Voorraad/ }).click();
+    await dlg(page).getByLabel('Hoeveelheid (ml)').fill(ml);
+    await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  }
+  await expect(page.locator('#toast')).toContainText(`Schrijf op het zakje: ${code(2)} · 80 ml`);
+  const voorraad = page.locator('section.card', { has: page.locator('h2', { hasText: 'Melkvoorraad' }) });
+  await expect(voorraad.locator('.code')).toHaveText([code(1), code(2)]);
+  expect(errors).toEqual([]);
+});
