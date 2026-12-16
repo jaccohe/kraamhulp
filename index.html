@@ -645,7 +645,7 @@ async function loadOrFail() {
     S.error = /Unable to parse range/i.test(err.message)
       ? 'Dit bestand is geen Kraamhulp-logboek. Maak een nieuw logboek of kies een ander bestand.'
       : /not found|permission|^40[34]$/i.test(err.message)
-      ? 'Het logboek dat op dit apparaat gekoppeld was, is met dit Google-account niet te openen. Waarschijnlijk is het gemaakt met een ander account, of is het niet met dit account gedeeld. Kies hieronder een gedeeld logboek of maak een nieuw logboek. Je kunt ook uitloggen en inloggen met het andere account.'
+      ? 'Kraamhulp heeft met dit Google-account nog geen toegang tot het logboek. Is het logboek met dit account gedeeld? Tik dan op "Dit logboek openen" en kies het: dat hoeft maar één keer per account. Is het niet gedeeld, deel het dan eerst vanuit het account dat het logboek heeft gemaakt (Instellingen › Logboek › Logboek delen).'
       : 'Het logboek kon niet worden geladen: ' + err.message;
     S.lostSheet = /not found|permission|^40[34]$/i.test(err.message);
     render();
@@ -1464,8 +1464,9 @@ function viewSetup() {
     S.error ? h('div', { class:'signal warn' }, S.error) : null,
     S.error ? null : h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
     h('div', { class:'fields' },
-      h('button', { onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:openPicker }, 'Gedeeld logboek openen'),
+      S.lostSheet ? h('button', { onclick:() => openPicker(S.sheetId) }, 'Dit logboek openen') : null,
+      h('button', { class:S.lostSheet ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
+      h('button', { class:'secondary', onclick:() => openPicker() }, S.lostSheet ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
       S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
     h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner logt in en kiest "Gedeeld logboek openen".'))];
 }
@@ -2003,11 +2004,29 @@ function runPendingActie() {
 }
 
 // ================== LOGBOEK DELEN ==================
+// Uitnodiging via de link in de deelmail (?logboek=<id>): bewaren tot het logboek is geopend
+try {
+  const id = new URLSearchParams(location.search).get('logboek');
+  if (id && /^[\w-]{10,}$/.test(id)) { localStorage.setItem('kh.uitnodiging', id); history.replaceState(null, '', location.pathname); }
+} catch {}
+const uitnodiging = () => { try { return localStorage.getItem('kh.uitnodiging'); } catch { return null; } };
+function inviteCard() {
+  const id = uitnodiging();
+  if (!id) return null;
+  if (id === S.sheetId && S.loaded) { try { localStorage.removeItem('kh.uitnodiging'); } catch {} return null; }
+  return h('section', { class:'card' }, h('h2', {}, '👥 Uitnodiging'),
+    h('p', { style:'margin:0 0 10px' }, 'Er is een logboek met je gedeeld. Tik op de knop en kies het logboek: dan staat het op dit apparaat klaar.'),
+    h('div', { class:'fields' },
+      h('button', { onclick:() => openPicker(id) }, 'Logboek openen'),
+      h('button', { class:'link', onclick:() => { try { localStorage.removeItem('kh.uitnodiging'); } catch {} render(); } }, 'Niet nu')));
+}
+
 // Deelt de Google Sheet met een e-mailadres via de Drive API (alleen deze ene Sheet, nooit "iedereen met de link").
 // Eerder gebruikte adressen worden op dit apparaat onthouden, zodat je ze de volgende keer kunt kiezen.
 const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bekijken (bijv. familie)' };
 async function shareSheet(email, role) {
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc('Je kunt dit logboek openen in Kraamhulp: log in en kies "Gedeeld logboek openen".')}`,
+  const link = `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Log in met dit Google-account en tik op "Logboek openen".`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
@@ -2036,7 +2055,7 @@ function openShare() {
       if (ok !== false) { mail.value = ''; lijst(); }
     } },
     h('h2', {}, 'Logboek delen'),
-    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Daarna logt diegene in Kraamhulp in met dat adres en kiest "Gedeeld logboek openen".'),
+    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google met een link die het logboek direct in Kraamhulp opent.'),
     h('div', { class:'fields' },
       h('label', {}, 'E-mailadres (Google-account)', mail,
         h('datalist', { id:'dl-deel' }, lsGet('kh.deelAdressen', []).map(x => h('option', { value:x })))),
@@ -2312,7 +2331,7 @@ function viewSettings() {
       h('div', { class:'fields' },
         ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
-        h('button', { class:'secondary', onclick:openPicker }, 'Ander logboek kiezen'),
+        h('button', { class:'secondary', onclick:() => openPicker() }, 'Ander logboek kiezen'),
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
@@ -2357,8 +2376,8 @@ function render() {
   renderBabyBar();
   let nodes;
   if (!loggedIn) nodes = viewWelcome();
-  else if (!S.sheetId || !S.loaded) nodes = viewSetup();
-  else nodes = ({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)();
+  else if (!S.sheetId || !S.loaded) { const inv = inviteCard(); nodes = inv && !S.sheetId ? [inv] : [inv, ...viewSetup()]; }
+  else nodes = [inviteCard(), ...({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)()];
   $('view').replaceChildren(...nodes.flat().filter(Boolean));
   runPendingActie();
   tick();
@@ -2392,10 +2411,14 @@ function newSheet() {
     addBaby();
   });
 }
-function openPicker() {
+// fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
+// Met de rechten van Kraamhulp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
+// één keer zelf kiezen; delen alleen is niet genoeg.
+function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
   if (!tokenValid()) return showExpired();
   const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+  if (typeof fileId === 'string') view.setFileIds(fileId);
   new google.picker.PickerBuilder()
     .addView(view)
     .setOAuthToken(S.token)
@@ -2405,6 +2428,7 @@ function openPicker() {
     .setCallback(data => {
       if (data.action === google.picker.Action.PICKED) {
         setSheet(data.docs[0].id);
+        try { localStorage.removeItem('kh.uitnodiging'); } catch {}
         S.view = 'vandaag';
         render();
         run(loadOrFail);
