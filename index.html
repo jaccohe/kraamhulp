@@ -2002,6 +2002,52 @@ function runPendingActie() {
   }, 0);
 }
 
+// ================== LOGBOEK DELEN ==================
+// Deelt de Google Sheet met een e-mailadres via de Drive API (alleen deze ene Sheet, nooit "iedereen met de link").
+// Eerder gebruikte adressen worden op dit apparaat onthouden, zodat je ze de volgende keer kunt kiezen.
+const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bekijken (bijv. familie)' };
+async function shareSheet(email, role) {
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc('Je kunt dit logboek openen in Kraamhulp: log in en kies "Gedeeld logboek openen".')}`,
+    { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
+  const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
+  lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
+}
+async function sharedWith() {
+  try {
+    const r = await api(`${DRIVE}/${S.sheetId}/permissions?fields=permissions(emailAddress,role,type,displayName)`);
+    return (r.permissions || []).filter(p => p.type === 'user');
+  } catch (err) { console.warn('delen: lijst niet op te halen', err); return null; }
+}
+function openShare() {
+  const dlg = $('dlg');
+  const mail = h('input', { type:'email', inputmode:'email', autocomplete:'email', placeholder:'naam@voorbeeld.nl', list:'dl-deel' });
+  const role = h('select', {}, Object.entries(ROLLEN).map(([v, l]) => h('option', { value:v }, l)));
+  const wie = h('div', { class:'muted', style:'font-size:.85rem' }, 'Gedeeld met: laden…');
+  const lijst = async () => {
+    const ps = await sharedWith();
+    wie.replaceChildren(...(ps == null || !ps.length ? [] : ['Gedeeld met:', h('ul', { style:'margin:4px 0 0;padding-left:18px' }, ps.map(p =>
+      h('li', {}, `${p.displayName || p.emailAddress || ''}${p.emailAddress && p.displayName ? ' (' + p.emailAddress + ')' : ''} · ${p.role === 'owner' ? 'eigenaar' : p.role === 'writer' ? 'kan registreren' : 'alleen bekijken'}`)))]));
+  };
+  dlg.replaceChildren(h('form', { method:'dialog', onsubmit:async ev => {
+      ev.preventDefault();
+      const email = mail.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Vul een geldig e-mailadres in');
+      const ok = await run(async () => { await shareSheet(email, role.value); toast(`Gedeeld met ${email}`); });
+      if (ok !== false) { mail.value = ''; lijst(); }
+    } },
+    h('h2', {}, 'Logboek delen'),
+    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Daarna logt diegene in Kraamhulp in met dat adres en kiest "Gedeeld logboek openen".'),
+    h('div', { class:'fields' },
+      h('label', {}, 'E-mailadres (Google-account)', mail,
+        h('datalist', { id:'dl-deel' }, lsGet('kh.deelAdressen', []).map(x => h('option', { value:x })))),
+      h('label', {}, 'Mag', role)),
+    wie,
+    h('div', { class:'row' }, h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Sluiten'), h('button', { type:'submit' }, 'Delen'))));
+  dlg.showModal();
+  setTimeout(() => mail.focus(), 50);
+  lijst();
+}
+
 // ================== OVERDRACHT ==================
 function handoverData(since) {
   const babies = S.babies.map(b => {
@@ -2262,8 +2308,9 @@ function viewSettings() {
       h('label', {}, 'Weergave', themeSel))),
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
-      h('p', { class:'muted' }, 'Delen: open de Sheet en gebruik de knop "Delen". Geef je partner de rol Bewerker en familie de rol Lezer. Deel nooit via "Iedereen met de link". Zij openen het logboek daarna in deze app via "Gedeeld logboek openen".'),
+      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Zij openen het daarna in deze app via "Gedeeld logboek openen".'),
       h('div', { class:'fields' },
+        ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
         h('button', { class:'secondary', onclick:openPicker }, 'Ander logboek kiezen'),
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),

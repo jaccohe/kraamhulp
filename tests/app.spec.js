@@ -261,3 +261,27 @@ test('logboek van een ander account geeft een duidelijke melding met keuzes', as
   await expect(page.getByRole('button', { name: 'Uitloggen en ander account kiezen' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('logboek delen met alleen een e-mailadres', async ({ page }) => {
+  const posts = [];
+  // de rest van Google is onbereikbaar (de app werkt dan met de kopie op het apparaat)
+  await page.route(/googleapis\.com/, route => route.abort());
+  await page.route(/googleapis\.com\/drive\/v3\/files\/test-logboek\/permissions/, async route => {
+    if (route.request().method() === 'POST') { posts.push({ url: route.request().url(), body: route.request().postDataJSON() }); return route.fulfill({ json: { id: 'p1' } }); }
+    return route.fulfill({ json: { permissions: [{ type: 'user', role: 'owner', emailAddress: 'ik@voorbeeld.nl', displayName: 'Ik' }] } });
+  });
+  const storage = seedLog();
+  storage['kh.tok'] = JSON.stringify({ t: 'nep-token', exp: Date.now() + 36e5 });
+  const errors = await openApp(page, storage);
+  await page.evaluate(() => { S.view = 'instellingen'; render(); });
+  await page.locator('summary', { hasText: 'Logboek' }).click();
+  await page.getByRole('button', { name: /Logboek delen/ }).click();
+  await expect(dlg(page)).toContainText('eigenaar');
+  await dlg(page).getByLabel(/E-mailadres/).fill('partner@voorbeeld.nl');
+  await dlg(page).getByRole('button', { name: 'Delen' }).click();
+  await expect(page.locator('#toast')).toContainText('Gedeeld met partner@voorbeeld.nl');
+  expect(posts).toHaveLength(1);
+  expect(posts[0].body).toEqual({ type: 'user', role: 'writer', emailAddress: 'partner@voorbeeld.nl' });
+  expect(posts[0].url).toContain('sendNotificationEmail=true');
+  expect(errors).toEqual([]);
+});
