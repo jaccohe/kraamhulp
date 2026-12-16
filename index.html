@@ -173,6 +173,8 @@
   .flag { color:var(--warn); font-weight:600; }
   .vit { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; }
   .vit + .vit { border-top:1px solid var(--line); }
+  .vitwie { font-size:.8rem; font-weight:600; color:var(--muted); margin-top:8px; }
+  .vitwie:first-of-type { margin-top:0; }
   .vit .done { color:var(--muted); font-size:.88rem; }
   .ho h3 { text-transform:none; font-size:.95rem; color:var(--text); margin:14px 0 6px; }
   .ho ul { margin:0; padding-left:0; list-style:none; }
@@ -1066,7 +1068,8 @@ function babyLine() {
 
 function renderBabyBar() {
   const bar = $('babybar');
-  bar.hidden = !(S.token && S.loaded && multi());
+  // ook zonder (verlopen) inlog wisselen: de app werkt offline verder
+  bar.hidden = !(S.loaded && S.sheetId && multi());
   if (bar.hidden) return;
   bar.replaceChildren(...S.babies.map(b => h('button',
     { class:b.babyId === S.babyId ? 'active' : '', onclick:() => selectBaby(b.babyId) },
@@ -1580,16 +1583,22 @@ function viewToday() {
     luiers,
     sigLine(sig.filter(x => x.lvl !== 'danger'))));
 
-  // Vitamines: één regel per vitamine; klaar is klaar
-  const due = vitsDue(bb);
-  if (due.length) out.push(card(null, cardHead(`Vitamines${naam ? ' · ' + naam : ''}`), due.map(v => {
-    const e = vitGiven(bb.babyId, v.soort);
+  // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
+  // zodat je ze zonder wisselen per baby kunt afvinken
+  const vitRow = (b, v, wie) => {
+    const e = vitGiven(b.babyId, v.soort);
     return h('div', { class:'vit' },
       h('div', {}, `💊 ${v.label} `, h('span', { class:'muted', style:'font-size:.82rem' }, v.dose)),
       e ? h('div', { class:'done', style:'text-align:right' }, `✓ ${fmtTime(e.tijdstip)}`,
             S.canEdit ? h('button', { class:'link', style:'padding:0 0 0 8px;font-weight:normal', title:'Ongedaan maken', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'ongedaan maken') : null)
-        : S.canEdit ? h('button', { class:'secondary', style:'padding:7px 14px', onclick:() => run(async () => { await addEntry('vitamine', { details:{ soort:v.soort } }); toast(`💊 ${v.label} afgevinkt${naam ? ' voor ' + naam : ''}`); }) }, 'Gegeven') : h('span', { class:'muted' }, 'nog niet'));
-  })));
+        : S.canEdit ? h('button', { class:'secondary', style:'padding:7px 14px', 'aria-label':`${v.label} gegeven${wie ? ' aan ' + wie : ''}`,
+            onclick:() => run(async () => { await addEntry('vitamine', { details:{ soort:v.soort }, babyId:b.babyId }); toast(`💊 ${v.label} afgevinkt${wie ? ' voor ' + wie : ''}`); }) }, 'Gegeven')
+        : h('span', { class:'muted' }, 'nog niet'));
+  };
+  const vitBabies = (multi() ? S.babies : [bb]).map(b => ({ b, due:vitsDue(b) })).filter(x => x.due.length);
+  if (vitBabies.length) out.push(card(null, cardHead('Vitamines'), vitBabies.map(({ b, due }) => [
+    multi() ? h('div', { class:'vitwie' }, b.naam || 'Baby') : null,
+    due.map(v => vitRow(b, v, multi() ? b.naam || 'Baby' : ''))])));
 
   if (S.canEdit) {
     const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');

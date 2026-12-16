@@ -221,3 +221,22 @@ test('hoofdomtrek registreren en de grafieken hoofdomtrek en gewicht naar lengte
   await expect(wfh.locator('.kpi')).toContainText('SD');
   expect(errors).toEqual([]);
 });
+
+test('vitamines per baby afvinken bij een tweeling, ook zonder inlog wisselen', async ({ page }) => {
+  const DAG = 864e5, geb = new Date(Date.now() - 10 * DAG).toISOString();
+  const storage = seedLog({ dagenOud: 10 });
+  const cache = JSON.parse(storage['kh.cache.test-logboek']);
+  cache.babies.push({ babyId: 'b2', naam: 'Sem', geboortemoment: geb, geboortegewicht: 3200, lengte: 49, geslacht: 'm', zwangerschap: '' });
+  cache.babyRows = 2;
+  storage['kh.cache.test-logboek'] = JSON.stringify(cache);
+  const errors = await openApp(page, storage);
+  await page.getByRole('button', { name: 'Vitamine D gegeven aan Sem' }).click();
+  await expect(page.locator('#toast')).toContainText('afgevinkt voor Sem');
+  const q = await queued(page);
+  expect(q[0].rows[0][2]).toBe('b2');
+  expect(q[0].rows[0][3]).toBe('vitamine');
+  await expect(page.getByRole('button', { name: 'Vitamine D gegeven aan Noor' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vitamine D gegeven aan Sem' })).toHaveCount(0);
+  await expect(page.locator('#babybar')).toBeVisible();
+  expect(errors).toEqual([]);
+});
