@@ -102,6 +102,11 @@
   .signal.info { background:var(--info-bg); }
   .signal.warn { background:var(--warn-bg); }
   .signal.danger { background:var(--danger-bg); color:var(--danger); font-weight:600; }
+  button.sigline { display:flex; align-items:center; gap:8px; width:100%; margin-top:12px; padding:8px 12px; background:var(--bg); color:var(--text);
+                   border:1px solid var(--line); border-radius:12px; font-size:.85rem; text-align:left; }
+  button.sigline .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+  button.sigline.warn .dot { background:var(--warn); }
+  button.sigline .go { margin-left:auto; color:var(--accent); font-weight:600; }
   .timer { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
   .timer .big { font-size:2rem; font-variant-numeric:tabular-nums; font-weight:600; }
   ul.list { list-style:none; margin:0; padding:0; }
@@ -795,7 +800,7 @@ function medSignals(id) {
     seen.add(k);
     const next = medNext(e);
     if (next && next > Date.now() && Date.now() - new Date(e.tijdstip) < 2 * 864e5)
-      out.push({ lvl:'info', txt:`💉 ${e.details.naam}: laatste dosis om ${hhmm(e.tijdstip)}, volgende niet vóór ${hhmm(next)}${new Date(next).toDateString() !== new Date().toDateString() ? ' (morgen)' : ''}.` });
+      out.push({ lvl:'info', med:true, txt:`💉 ${e.details.naam}: laatste dosis om ${hhmm(e.tijdstip)}, volgende niet vóór ${hhmm(next)}${new Date(next).toDateString() !== new Date().toDateString() ? ' (morgen)' : ''}.` });
   }
   return out;
 }
@@ -1451,6 +1456,23 @@ function openMore() {
   dlg.showModal();
 }
 
+// Signalen (behalve koorts) als één kleine regel; de volledige tekst opent in een venster
+function openSignals(list) {
+  const dlg = $('dlg');
+  dlg.replaceChildren(h('form', { method:'dialog' },
+    h('h2', {}, 'Aandachtspunten'), list.map(x => h('div', { class:`signal ${x.lvl}` }, x.txt)),
+    h('p', { class:'note' }, 'Signalen zijn een hulpmiddel en geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'),
+    h('div', { class:'row' }, h('button', { type:'submit', class:'secondary' }, 'Sluiten'))));
+  dlg.showModal();
+}
+function sigLine(list) {
+  if (!list.length) return null;
+  const warn = list.some(x => x.lvl !== 'info');
+  return h('button', { type:'button', class:'sigline' + (warn ? ' warn' : ''), onclick:() => openSignals(list) },
+    h('span', { class:'dot' }), list.length === 1 ? '1 aandachtspunt' : `${list.length} aandachtspunten`, h('span', { class:'go' }, 'Bekijken'));
+}
+const fullSig = list => list.map(x => h('div', { class:`signal ${x.lvl}` }, x.txt));
+
 function viewToday() {
   if (!S.babies.length) return [card('Nog geen baby',
     h('p', {}, 'Voeg eerst een baby toe om te kunnen registreren.'),
@@ -1481,9 +1503,10 @@ function viewToday() {
   }
 
   // Signalen; wat elders op dit scherm al staat (volgende voeding, vitamines) laten we hier weg
+  // alleen koorts staat groot bovenaan; de rest is een kleine regel in de kaart Vandaag
   const sig = signals().filter(x => !x.dup);
-  if (sig.length) out.push(card(null, sig.map(s => h('div', { class:`signal ${s.lvl}` }, s.txt)),
-    h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
+  const sigDanger = sig.filter(x => x.lvl === 'danger');
+  if (sigDanger.length) out.push(card(null, fullSig(sigDanger), h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
 
   const feest = mijlpaalCard(bb);
   if (feest) out.push(feest);
@@ -1530,7 +1553,8 @@ function viewToday() {
       stat('Luiers', `${of('plas').length} · ${of('poep').length}`, 'plas · poep'),
       stat('Slaap', sleeping() ? 'slaapt nu' : of('slaap').length ? dur(sum(of('slaap')) * 6e4) : '–')),
     extra.length ? h('p', { class:'note' }, extra.join(' · ')) : null,
-    luiers));
+    luiers,
+    sigLine(sig.filter(x => x.lvl !== 'danger'))));
 
   // Vitamines: één regel per vitamine; klaar is klaar
   const due = vitsDue(bb);
@@ -1548,13 +1572,15 @@ function viewToday() {
     const kolfVandaag = kolf.filter(e => new Date(e.tijdstip) >= dayStart);
     const hs = lastHerstel(), msig = moederSignals();
     out.push(card('Moeder',
-      msig.length ? msig.map(x => h('div', { class:`signal ${x.lvl}` }, x.txt)) : null,
+      fullSig(msig.filter(x => x.lvl === 'danger')),
+      msig.filter(x => x.med).map(x => h('p', { class:'line' }, x.txt)),
       kolf.length ? h('p', { class:'line' }, `🥛 Vandaag ${sum(kolfVandaag)} ml gekolfd (${kolfVandaag.length}×) · laatst ${ago(kolf[0].tijdstip)}`) : null,
       hs ? h('p', { class:'line' }, `❤️‍🩹 Herstel ${ago(hs.tijdstip)}: ${describe(hs).replace(/^Herstel moeder · ?/, '') || hs.notitie || '–'}`) : null,
       !kolf.length && !hs && !msig.length ? h('p', { class:'line muted' }, 'Kolven, herstel en medicijnen van de moeder.') : null,
       h('div', { class:'chips' },
         [['kolven', '🥛', 'Kolven'], ['herstel', '❤️‍🩹', 'Herstel'], ['medicijn', '💉', 'Medicijn'], ['voorraad', '🧊', 'Voorraad']].map(([k, i, l]) =>
-          h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`)))));
+          h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`))),
+      sigLine(msig.filter(x => x.lvl !== 'danger' && !x.med))));
     const vc = voorraadCard();
     if (vc) out.push(vc);
   }

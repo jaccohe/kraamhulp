@@ -176,3 +176,22 @@ test('instellingen zijn ingeklapt en blijven open als je terugkomt', async ({ pa
   await expect(grenzen()).toHaveAttribute('open', '');
   expect(errors).toEqual([]);
 });
+
+test('een waarschuwing is een kleine regel die je kunt openen; koorts blijft groot', async ({ page }) => {
+  const errors = await openApp(page);
+  for (let i = 0; i < 2; i++) {
+    await quick(page, 'Spugen').click();
+    await dlg(page).getByLabel('Hoeveel?').selectOption('met kracht');
+    await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  }
+  await expect(page.locator('main > section .signal')).toHaveCount(0);
+  await page.getByRole('button', { name: /aandachtspunt/ }).click();
+  await expect(dlg(page)).toContainText('met kracht gespuugd');
+  await dlg(page).getByRole('button', { name: 'Sluiten' }).click();
+
+  await quick(page, 'Temp.').click();
+  await dlg(page).getByLabel(/Temperatuur/).fill('38,2');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('main .signal.danger')).toContainText('38,2 °C');
+  expect(errors).toEqual([]);
+});
