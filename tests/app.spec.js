@@ -318,6 +318,7 @@ test('gekolfde melk per kant op Vandaag en in de grafiek', async ({ page }) => {
 
 test('eigen herinnering: aanmaken, aan de beurt, afvinken en herhalen', async ({ page }) => {
   const errors = await openApp(page);
+  await page.evaluate(() => { S.set.toonSlaap = 'ja'; S.set.toonHer = 'ja'; render(); });
   const kaart = () => page.locator('section.card', { has: page.locator('h2', { hasText: 'Herinneringen' }) });
   await kaart().getByRole('button', { name: '+ Nieuw' }).click();
   await dlg(page).getByLabel('Waaraan?').fill('Kolven');
@@ -347,6 +348,7 @@ test('slaapvoorspelling na een slaapje en het ritme met patroon en dagplan', asy
   const errors = await openApp(page, seedLog({ dagenOud: 20, log: [
     { id: 's1', tijdstip: sliep, babyId: 'b1', type: 'slaap', waarde: 90, eenheid: 'min', details: {}, notitie: '', door: 'Testouder', aangemaakt: sliep, status: 'actief' },
   ] }));
+  await page.evaluate(() => { S.set.toonSlaap = 'ja'; S.set.toonHer = 'ja'; render(); });
   const slaap = page.locator('section.card', { has: page.locator('h2', { hasText: /^Slaap$/ }) });
   // wakker sinds 30 min, wakkertijd bij 0–6 weken is 45–60 min
   await expect(slaap).toContainText('Wakker sinds');
@@ -359,5 +361,18 @@ test('slaapvoorspelling na een slaapje en het ritme met patroon en dagplan', asy
   await expect(plan).toContainText('07:00');
   await expect(plan).toContainText('Bedritueel');
   await expect(plan).toContainText('voed je op verzoek');
+  expect(errors).toEqual([]);
+});
+
+test('slaap, ritme en herinneringen staan standaard uit en zijn aan te zetten', async ({ page }) => {
+  const errors = await openApp(page);
+  await expect(page.locator('h2', { hasText: 'Herinneringen' })).toHaveCount(0);
+  await expect(page.locator('h2', { hasText: /^Slaap$/ })).toHaveCount(0);
+  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await expect(page.getByRole('button', { name: 'Ritme' })).toHaveCount(0);
+  await page.locator('#nav button[data-view="instellingen"]').click();
+  await page.locator('summary', { hasText: 'Onderdelen' }).click();
+  await expect(page.getByLabel(/Slaapvoorspelling en ritme/)).toHaveValue('nee');
+  await expect(page.getByLabel(/Eigen herinneringen/)).toHaveValue('nee');
   expect(errors).toEqual([]);
 });

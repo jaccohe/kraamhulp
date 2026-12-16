@@ -294,7 +294,9 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee' };   // vitamines staan standaard uit; aan te zetten bij Instellingen
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee' };
+// Extra onderdelen staan standaard uit, zodat de app rustig blijft; aan te zetten bij Instellingen → Onderdelen
+const aan = k => String(S.set[k] ?? 'nee') === 'ja';   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
   borst:   { label:'Borst',   icon:'🤱', eenheid:'min' },
   fles:    { label:'Fles',    icon:'🍼', eenheid:'ml' },
@@ -833,7 +835,7 @@ function medSignals(id) {
 // Eigen herinneringen (bijv. "kolven" of "medicijn geven"), eenmalig of herhalend. Ze staan in het logboek, zodat
 // je partner ze ook ziet; "alleen voor mij" toont ze alleen op het apparaat met jouw naam.
 // details: { tekst, om (ISO, eerstvolgende keer), herhaal (uren, optioneel), alleen (naam, optioneel), klaar (ISO als afgerond) }
-const herinneringen = () => S.log.filter(e => e.type === 'herinnering' && e.status === 'actief' && !e.details?.klaar
+const herinneringen = () => !aan('toonHer') ? [] : S.log.filter(e => e.type === 'herinnering' && e.status === 'actief' && !e.details?.klaar
   && (!e.details?.alleen || e.details.alleen === localStorage.getItem('kh.naam')))
   .sort((a, b) => new Date(a.details.om) - new Date(b.details.om));
 const herDue = () => herinneringen().filter(e => new Date(e.details.om).getTime() <= Date.now());
@@ -1358,6 +1360,7 @@ function renderBabyBar() {
 const tijdField = (value = toLocalInput(), label = 'Tijdstip') => ({ name:'tijdstip', label, type:'datetime', value });
 
 function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false }) {
+  fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
     let el;
@@ -1570,7 +1573,7 @@ function onQuick(type, opts = {}) {
           { name:'naam', label:'Medicijn', type:'text', list:medNames(), placeholder:'bijv. paracetamol', focus:true },
           { name:'dosis', label:'Dosis (optioneel)', type:'text', placeholder:'bijv. 500 mg of 2,5 ml' },
           { name:'interval', label:'Minimaal aantal uur tot de volgende dosis (optioneel)', type:'number', placeholder:'leeg = vorige keer gebruiken' },
-          { name:'herinner', label:'Herinnering als de volgende dosis mag?', type:'select', options:[['', 'Nee'], ['ja', 'Ja (alleen met een aantal uur)']] },
+          aan('toonHer') ? { name:'herinner', label:'Herinnering als de volgende dosis mag?', type:'select', options:[['', 'Nee'], ['ja', 'Ja (alleen met een aantal uur)']] } : null,
           tijdField(),
         ],
         onSubmit:async v => {
@@ -1840,7 +1843,7 @@ function viewToday() {
       h('p', { class:'note' }, `Elke ${fmtNum(nf.uren)} uur (aan te passen bij Instellingen)` + (nf.avg ? ` · afgelopen 24 uur gemiddeld elke ${durTxt(nf.avg)}` : '') + '.')));
   }
 
-  const sc = slaapCard(naam);
+  const sc = aan('toonSlaap') ? slaapCard(naam) : null;
   if (sc) out.push(sc);
 
   if (S.canEdit) {
@@ -1908,7 +1911,7 @@ function viewToday() {
     const vc = voorraadCard();
     if (vc) out.push(vc);
   }
-  if (!herNu) out.push(herinneringCard());
+  if (!herNu && aan('toonHer')) out.push(herinneringCard());
 
   const recent = forView().filter(e => e.status === 'actief' && e.type !== 'herinnering').slice(0, 4);
   out.push(card(null, cardHead('Laatste registraties', recent.length ? h('button', { class:'link', onclick:() => goTo('tijdlijn', 'lijst') }, 'Alles bekijken') : null),
@@ -1917,13 +1920,13 @@ function viewToday() {
 }
 
 function viewTimeline() {
-  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ['ritme', 'Ritme'], ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
+  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ...(aan('toonSlaap') ? [['ritme', 'Ritme']] : []), ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
     h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
   const exp = h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
   if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
   if (S.tlMode === 'grafiek') return [card(null, seg), ...viewStats()];
   if (S.tlMode === 'mijlpaal') return [card(null, seg), ...viewMijlpalen()];
-  if (S.tlMode === 'ritme') return [card(null, seg), ...viewRitme()];
+  if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
     Object.entries(TYPES).filter(([k]) => k !== 'herinnering').map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
@@ -2609,6 +2612,14 @@ function viewSettings() {
         const all = { ...S.set, vitD:v.vitD, vitK:v.vitK };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Vitamine-instellingen opgeslagen');
       }, ro)),
+    fold('Onderdelen', false, h('p', { class:'muted' }, 'Zet extra onderdelen aan als je ze wilt gebruiken. Uit is rustiger. Dit geldt voor iedereen die het logboek gebruikt.'),
+      kvForm([
+        ['toonSlaap', 'Slaapvoorspelling en ritme (kaart Slaap op Vandaag, tabblad Ritme in Tijdlijn)', 'select', String(s.toonSlaap ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+        ['toonHer', 'Eigen herinneringen (kaart op Vandaag)', 'select', String(s.toonHer ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+      ], async v => {
+        const all = { ...S.set, toonSlaap:v.toonSlaap, toonHer:v.toonHer };
+        await saveKV('Instellingen', all); S.set = all; render(); toast('Onderdelen opgeslagen');
+      }, ro)),
     fold('Jij en dit apparaat', false, h('div', { class:'fields' },
       h('label', {}, 'Je naam (zichtbaar bij je registraties)', nameInput),
       h('button', { class:'secondary', onclick:() => { const n = nameInput.value.trim(); if (n) { localStorage.setItem('kh.naam', n); toast('Naam opgeslagen'); } } }, 'Naam opslaan'),
@@ -2840,7 +2851,7 @@ function notifyCard() {
     h('div', { class:'fields' },
       toggle('kh.notify', 'Volgende voeding'),
       toggle('kh.notifyVit', 'Vitamines nog niet gegeven (na 19:00)'),
-      toggle('kh.notifyHerUit', 'Eigen herinneringen', true),
+      aan('toonHer') ? toggle('kh.notifyHerUit', 'Eigen herinneringen', true) : null,
       h('button', { class:'secondary', onclick:() => showNote('🍼 Testmelding', 'Zo ziet een melding van Kraamhulp eruit.', 'kraamhulp-test') }, 'Testmelding sturen')),
     limit);
 }

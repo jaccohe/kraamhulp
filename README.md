@@ -13,6 +13,7 @@ The app itself is in Dutch.
 - **Spitting up** with how much, and a warning when the baby spat up forcefully several times in a day
 - **Medicines** for a baby or the mother, with dose and an optional minimum interval: the app shows when the next dose is allowed and asks for confirmation if you log one too early
 - **Pumping (kolven)** logged for the mother per side (left/right), separate from the babies, with left and right shown apart on Today and in the chart
+- **Optional parts** (off by default, under Instellingen → Onderdelen): reminders, and sleep prediction with rhythm
 - **Reminders**: your own reminders (e.g. pumping or a medicine), once or repeating, for everyone sharing the log or only for you; optionally a reminder when the next medicine dose is allowed
 - **Sleep prediction**: when the baby will probably be tired again, based on the wake window for the (corrected) age and on the baby's own logged sleep
 - **Rhythm (Ritme)**: a 7-day pattern of sleep and feedings, daytime vs. night sleep, and a day plan (feed – awake – sleep) from your chosen start of day to bedtime, compared with what really happened
