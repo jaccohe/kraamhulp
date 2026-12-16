@@ -1,8 +1,15 @@
 {
+  "id": "./",
   "name": "Kraamhulp",
   "short_name": "Kraamhulp",
-  "description": "Houd voedingen, luiers, temperatuur en gewicht van je baby bij.",
+  "description": "Houd voedingen, luiers, slaap, temperatuur en gewicht van je baby bij, samen met je partner en de kraamzorg.",
   "lang": "nl",
+  "dir": "ltr",
+  "categories": [
+    "health",
+    "lifestyle",
+    "medical"
+  ],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -77,6 +84,29 @@
           "type": "image/png"
         }
       ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/vandaag.png",
+      "sizes": "824x1830",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Vandaag: volgende voeding, tellingen en snelle knoppen"
+    },
+    {
+      "src": "screenshots/grafieken.png",
+      "sizes": "824x1830",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Grafieken van voedingen, luiers en slaap per dag"
+    },
+    {
+      "src": "screenshots/nacht.png",
+      "sizes": "824x1830",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Nachtmodus met rood licht en grote knoppen"
     }
   ]
 }

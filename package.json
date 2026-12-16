@@ -1,0 +1,11 @@
+{
+  "name": "kraamhulp",
+  "private": true,
+  "description": "Ontwikkelhulpmiddelen voor Kraamhulp (alleen voor tests, de app zelf heeft geen build nodig)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
