@@ -228,6 +228,7 @@ test('vitamines per baby afvinken bij een tweeling, ook zonder inlog wisselen', 
   const cache = JSON.parse(storage['kh.cache.test-logboek']);
   cache.babies.push({ babyId: 'b2', naam: 'Sem', geboortemoment: geb, geboortegewicht: 3200, lengte: 49, geslacht: 'm', zwangerschap: '' });
   cache.babyRows = 2;
+  cache.set = { vitD: 'ja', vitK: 'ja' };
   storage['kh.cache.test-logboek'] = JSON.stringify(cache);
   const errors = await openApp(page, storage);
   await page.getByRole('button', { name: 'Vitamine D gegeven aan Sem' }).click();
@@ -238,5 +239,25 @@ test('vitamines per baby afvinken bij een tweeling, ook zonder inlog wisselen', 
   await expect(page.getByRole('button', { name: 'Vitamine D gegeven aan Noor' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vitamine D gegeven aan Sem' })).toHaveCount(0);
   await expect(page.locator('#babybar')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('vitamines staan standaard uit', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 10 }));
+  await expect(quick(page, 'Plas')).toBeVisible();
+  await expect(page.locator('section.card', { has: page.locator('h2', { hasText: 'Vitamines' }) })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('logboek van een ander account geeft een duidelijke melding met keuzes', async ({ page }) => {
+  await page.route(/googleapis\.com/, route => route.fulfill({ status: 404, contentType: 'application/json',
+    body: JSON.stringify({ error: { message: 'File not found: test-logboek.' } }) }));
+  const storage = seedLog();
+  storage['kh.tok'] = JSON.stringify({ t: 'nep-token', exp: Date.now() + 36e5 });
+  const errors = await openApp(page, storage);
+  await page.evaluate(() => loadOrFail());
+  await expect(page.locator('main')).toContainText('met dit Google-account niet te openen');
+  await expect(page.getByRole('button', { name: 'Gedeeld logboek openen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Uitloggen en ander account kiezen' })).toBeVisible();
   expect(errors).toEqual([]);
 });

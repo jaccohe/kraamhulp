@@ -289,7 +289,7 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'ja', vitK:'ja' };
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee' };   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
   borst:   { label:'Borst',   icon:'🤱', eenheid:'min' },
   fles:    { label:'Fles',    icon:'🍼', eenheid:'ml' },
@@ -609,7 +609,7 @@ async function load({ silent = false } = {}) {
   if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
   S.set = { ...DEFAULT_SET, ...Object.fromEntries(setR.filter(r => r[0])) };
   applyPending();
-  S.loaded = true; S.error = ''; S.sync.offline = false;
+  S.loaded = true; S.error = ''; S.lostSheet = false; S.sync.offline = false;
   saveCache();
   flush();
   if (!(silent && S.view === 'instellingen')) render();
@@ -644,13 +644,16 @@ async function loadOrFail() {
     S.loaded = false;
     S.error = /Unable to parse range/i.test(err.message)
       ? 'Dit bestand is geen Kraamhulp-logboek. Maak een nieuw logboek of kies een ander bestand.'
+      : /not found|permission|^40[34]$/i.test(err.message)
+      ? 'Het logboek dat op dit apparaat gekoppeld was, is met dit Google-account niet te openen. Waarschijnlijk is het gemaakt met een ander account, of is het niet met dit account gedeeld. Kies hieronder een gedeeld logboek of maak een nieuw logboek. Je kunt ook uitloggen en inloggen met het andere account.'
       : 'Het logboek kon niet worden geladen: ' + err.message;
+    S.lostSheet = /not found|permission|^40[34]$/i.test(err.message);
     render();
   }
 }
 
 function setSheet(id) {
-  S.sheetId = id; S.loaded = false; S.error = '';
+  S.sheetId = id; S.loaded = false; S.error = ''; S.lostSheet = false;
   localStorage.setItem('kh.sheetId', id);
 }
 
@@ -791,7 +794,7 @@ const VITS = [
 ];
 function vitsDue(b) {
   const d = b.geboortemoment ? lifeDay(b, Date.now()) : null;
-  return VITS.filter(v => String(S.set[v.key] ?? 'ja') !== 'nee' && (d == null || (d >= v.from && d <= v.to)));
+  return VITS.filter(v => String(S.set[v.key] ?? 'nee') === 'ja' && (d == null || (d >= v.from && d <= v.to)));
 }
 const todayStart = () => new Date().setHours(0, 0, 0, 0);
 const vitGiven = (id, soort) => forBaby(id).find(e => e.type === 'vitamine' && e.status === 'actief' && e.details?.soort === soort && new Date(e.tijdstip) >= todayStart());
@@ -1459,10 +1462,11 @@ function viewSetup() {
   if (S.sheetId && !S.error) return [card(null, h('p', { class:'muted' }, 'Logboek laden…'))];
   return [card('Logboek koppelen',
     S.error ? h('div', { class:'signal warn' }, S.error) : null,
-    h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
+    S.error ? null : h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
     h('div', { class:'fields' },
       h('button', { onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:openPicker }, 'Gedeeld logboek openen')),
+      h('button', { class:'secondary', onclick:openPicker }, 'Gedeeld logboek openen'),
+      S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
     h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner logt in en kiest "Gedeeld logboek openen".'))];
 }
 
@@ -2246,8 +2250,8 @@ function viewSettings() {
     asFold(notifyCard()),
     fold('Vitamines', false, h('p', { class:'muted' }, 'Afvinken op het scherm Vandaag. Volg altijd het advies van je verloskundige of consultatiebureau.'),
       kvForm([
-        ['vitD', 'Vitamine D (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'ja'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
-        ['vitK', 'Vitamine K-druppels (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'ja'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
+        ['vitD', 'Vitamine D (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+        ['vitK', 'Vitamine K-druppels (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
       ], async v => {
         const all = { ...S.set, vitD:v.vitD, vitK:v.vitK };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Vitamine-instellingen opgeslagen');
@@ -2324,6 +2328,8 @@ function login() {
 function logout() {
   if (!confirmLoseQueue('Toch uitloggen?')) return;
   if (S.sheetId) clearLocal(S.sheetId);
+  // ook de koppeling vergeten: een ander Google-account kan dit logboek meestal niet openen
+  try { localStorage.removeItem('kh.sheetId'); } catch {}
   if (S.token) google.accounts.oauth2.revoke(S.token, () => {});
   forgetToken();
   try { localStorage.removeItem('kh.auth'); } catch {}
