@@ -173,6 +173,8 @@
   .flag { color:var(--warn); font-weight:600; }
   .vit { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; }
   .vit + .vit { border-top:1px solid var(--line); }
+  .vitwie { font-size:.8rem; font-weight:600; color:var(--muted); margin-top:8px; }
+  .vitwie:first-of-type { margin-top:0; }
   .vit .done { color:var(--muted); font-size:.88rem; }
   .ho h3 { text-transform:none; font-size:.95rem; color:var(--text); margin:14px 0 6px; }
   .ho ul { margin:0; padding-left:0; list-style:none; }
@@ -287,7 +289,7 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'ja', vitK:'ja' };
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee' };   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
   borst:   { label:'Borst',   icon:'🤱', eenheid:'min' },
   fles:    { label:'Fles',    icon:'🍼', eenheid:'ml' },
@@ -607,7 +609,7 @@ async function load({ silent = false } = {}) {
   if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
   S.set = { ...DEFAULT_SET, ...Object.fromEntries(setR.filter(r => r[0])) };
   applyPending();
-  S.loaded = true; S.error = ''; S.sync.offline = false;
+  S.loaded = true; S.error = ''; S.lostSheet = false; S.sync.offline = false;
   saveCache();
   flush();
   if (!(silent && S.view === 'instellingen')) render();
@@ -642,13 +644,16 @@ async function loadOrFail() {
     S.loaded = false;
     S.error = /Unable to parse range/i.test(err.message)
       ? 'Dit bestand is geen Kraamhulp-logboek. Maak een nieuw logboek of kies een ander bestand.'
+      : /not found|permission|^40[34]$/i.test(err.message)
+      ? 'Het logboek dat op dit apparaat gekoppeld was, is met dit Google-account niet te openen. Waarschijnlijk is het gemaakt met een ander account, of is het niet met dit account gedeeld. Kies hieronder een gedeeld logboek of maak een nieuw logboek. Je kunt ook uitloggen en inloggen met het andere account.'
       : 'Het logboek kon niet worden geladen: ' + err.message;
+    S.lostSheet = /not found|permission|^40[34]$/i.test(err.message);
     render();
   }
 }
 
 function setSheet(id) {
-  S.sheetId = id; S.loaded = false; S.error = '';
+  S.sheetId = id; S.loaded = false; S.error = ''; S.lostSheet = false;
   localStorage.setItem('kh.sheetId', id);
 }
 
@@ -789,7 +794,7 @@ const VITS = [
 ];
 function vitsDue(b) {
   const d = b.geboortemoment ? lifeDay(b, Date.now()) : null;
-  return VITS.filter(v => String(S.set[v.key] ?? 'ja') !== 'nee' && (d == null || (d >= v.from && d <= v.to)));
+  return VITS.filter(v => String(S.set[v.key] ?? 'nee') === 'ja' && (d == null || (d >= v.from && d <= v.to)));
 }
 const todayStart = () => new Date().setHours(0, 0, 0, 0);
 const vitGiven = (id, soort) => forBaby(id).find(e => e.type === 'vitamine' && e.status === 'actief' && e.details?.soort === soort && new Date(e.tijdstip) >= todayStart());
@@ -1066,7 +1071,8 @@ function babyLine() {
 
 function renderBabyBar() {
   const bar = $('babybar');
-  bar.hidden = !(S.token && S.loaded && multi());
+  // ook zonder (verlopen) inlog wisselen: de app werkt offline verder
+  bar.hidden = !(S.loaded && S.sheetId && multi());
   if (bar.hidden) return;
   bar.replaceChildren(...S.babies.map(b => h('button',
     { class:b.babyId === S.babyId ? 'active' : '', onclick:() => selectBaby(b.babyId) },
@@ -1456,10 +1462,11 @@ function viewSetup() {
   if (S.sheetId && !S.error) return [card(null, h('p', { class:'muted' }, 'Logboek laden…'))];
   return [card('Logboek koppelen',
     S.error ? h('div', { class:'signal warn' }, S.error) : null,
-    h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
+    S.error ? null : h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
     h('div', { class:'fields' },
       h('button', { onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:openPicker }, 'Gedeeld logboek openen')),
+      h('button', { class:'secondary', onclick:openPicker }, 'Gedeeld logboek openen'),
+      S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
     h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner logt in en kiest "Gedeeld logboek openen".'))];
 }
 
@@ -1580,16 +1587,22 @@ function viewToday() {
     luiers,
     sigLine(sig.filter(x => x.lvl !== 'danger'))));
 
-  // Vitamines: één regel per vitamine; klaar is klaar
-  const due = vitsDue(bb);
-  if (due.length) out.push(card(null, cardHead(`Vitamines${naam ? ' · ' + naam : ''}`), due.map(v => {
-    const e = vitGiven(bb.babyId, v.soort);
+  // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
+  // zodat je ze zonder wisselen per baby kunt afvinken
+  const vitRow = (b, v, wie) => {
+    const e = vitGiven(b.babyId, v.soort);
     return h('div', { class:'vit' },
       h('div', {}, `💊 ${v.label} `, h('span', { class:'muted', style:'font-size:.82rem' }, v.dose)),
       e ? h('div', { class:'done', style:'text-align:right' }, `✓ ${fmtTime(e.tijdstip)}`,
             S.canEdit ? h('button', { class:'link', style:'padding:0 0 0 8px;font-weight:normal', title:'Ongedaan maken', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'ongedaan maken') : null)
-        : S.canEdit ? h('button', { class:'secondary', style:'padding:7px 14px', onclick:() => run(async () => { await addEntry('vitamine', { details:{ soort:v.soort } }); toast(`💊 ${v.label} afgevinkt${naam ? ' voor ' + naam : ''}`); }) }, 'Gegeven') : h('span', { class:'muted' }, 'nog niet'));
-  })));
+        : S.canEdit ? h('button', { class:'secondary', style:'padding:7px 14px', 'aria-label':`${v.label} gegeven${wie ? ' aan ' + wie : ''}`,
+            onclick:() => run(async () => { await addEntry('vitamine', { details:{ soort:v.soort }, babyId:b.babyId }); toast(`💊 ${v.label} afgevinkt${wie ? ' voor ' + wie : ''}`); }) }, 'Gegeven')
+        : h('span', { class:'muted' }, 'nog niet'));
+  };
+  const vitBabies = (multi() ? S.babies : [bb]).map(b => ({ b, due:vitsDue(b) })).filter(x => x.due.length);
+  if (vitBabies.length) out.push(card(null, cardHead('Vitamines'), vitBabies.map(({ b, due }) => [
+    multi() ? h('div', { class:'vitwie' }, b.naam || 'Baby') : null,
+    due.map(v => vitRow(b, v, multi() ? b.naam || 'Baby' : ''))])));
 
   if (S.canEdit) {
     const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
@@ -1989,6 +2002,52 @@ function runPendingActie() {
   }, 0);
 }
 
+// ================== LOGBOEK DELEN ==================
+// Deelt de Google Sheet met een e-mailadres via de Drive API (alleen deze ene Sheet, nooit "iedereen met de link").
+// Eerder gebruikte adressen worden op dit apparaat onthouden, zodat je ze de volgende keer kunt kiezen.
+const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bekijken (bijv. familie)' };
+async function shareSheet(email, role) {
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc('Je kunt dit logboek openen in Kraamhulp: log in en kies "Gedeeld logboek openen".')}`,
+    { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
+  const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
+  lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
+}
+async function sharedWith() {
+  try {
+    const r = await api(`${DRIVE}/${S.sheetId}/permissions?fields=permissions(emailAddress,role,type,displayName)`);
+    return (r.permissions || []).filter(p => p.type === 'user');
+  } catch (err) { console.warn('delen: lijst niet op te halen', err); return null; }
+}
+function openShare() {
+  const dlg = $('dlg');
+  const mail = h('input', { type:'email', inputmode:'email', autocomplete:'email', placeholder:'naam@voorbeeld.nl', list:'dl-deel' });
+  const role = h('select', {}, Object.entries(ROLLEN).map(([v, l]) => h('option', { value:v }, l)));
+  const wie = h('div', { class:'muted', style:'font-size:.85rem' }, 'Gedeeld met: laden…');
+  const lijst = async () => {
+    const ps = await sharedWith();
+    wie.replaceChildren(...(ps == null || !ps.length ? [] : ['Gedeeld met:', h('ul', { style:'margin:4px 0 0;padding-left:18px' }, ps.map(p =>
+      h('li', {}, `${p.displayName || p.emailAddress || ''}${p.emailAddress && p.displayName ? ' (' + p.emailAddress + ')' : ''} · ${p.role === 'owner' ? 'eigenaar' : p.role === 'writer' ? 'kan registreren' : 'alleen bekijken'}`)))]));
+  };
+  dlg.replaceChildren(h('form', { method:'dialog', onsubmit:async ev => {
+      ev.preventDefault();
+      const email = mail.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Vul een geldig e-mailadres in');
+      const ok = await run(async () => { await shareSheet(email, role.value); toast(`Gedeeld met ${email}`); });
+      if (ok !== false) { mail.value = ''; lijst(); }
+    } },
+    h('h2', {}, 'Logboek delen'),
+    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Daarna logt diegene in Kraamhulp in met dat adres en kiest "Gedeeld logboek openen".'),
+    h('div', { class:'fields' },
+      h('label', {}, 'E-mailadres (Google-account)', mail,
+        h('datalist', { id:'dl-deel' }, lsGet('kh.deelAdressen', []).map(x => h('option', { value:x })))),
+      h('label', {}, 'Mag', role)),
+    wie,
+    h('div', { class:'row' }, h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Sluiten'), h('button', { type:'submit' }, 'Delen'))));
+  dlg.showModal();
+  setTimeout(() => mail.focus(), 50);
+  lijst();
+}
+
 // ================== OVERDRACHT ==================
 function handoverData(since) {
   const babies = S.babies.map(b => {
@@ -2237,8 +2296,8 @@ function viewSettings() {
     asFold(notifyCard()),
     fold('Vitamines', false, h('p', { class:'muted' }, 'Afvinken op het scherm Vandaag. Volg altijd het advies van je verloskundige of consultatiebureau.'),
       kvForm([
-        ['vitD', 'Vitamine D (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'ja'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
-        ['vitK', 'Vitamine K-druppels (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'ja'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
+        ['vitD', 'Vitamine D (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+        ['vitK', 'Vitamine K-druppels (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
       ], async v => {
         const all = { ...S.set, vitD:v.vitD, vitK:v.vitK };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Vitamine-instellingen opgeslagen');
@@ -2249,8 +2308,9 @@ function viewSettings() {
       h('label', {}, 'Weergave', themeSel))),
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
-      h('p', { class:'muted' }, 'Delen: open de Sheet en gebruik de knop "Delen". Geef je partner de rol Bewerker en familie de rol Lezer. Deel nooit via "Iedereen met de link". Zij openen het logboek daarna in deze app via "Gedeeld logboek openen".'),
+      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Zij openen het daarna in deze app via "Gedeeld logboek openen".'),
       h('div', { class:'fields' },
+        ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
         h('button', { class:'secondary', onclick:openPicker }, 'Ander logboek kiezen'),
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
@@ -2315,6 +2375,8 @@ function login() {
 function logout() {
   if (!confirmLoseQueue('Toch uitloggen?')) return;
   if (S.sheetId) clearLocal(S.sheetId);
+  // ook de koppeling vergeten: een ander Google-account kan dit logboek meestal niet openen
+  try { localStorage.removeItem('kh.sheetId'); } catch {}
   if (S.token) google.accounts.oauth2.revoke(S.token, () => {});
   forgetToken();
   try { localStorage.removeItem('kh.auth'); } catch {}
