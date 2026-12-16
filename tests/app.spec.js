@@ -284,5 +284,19 @@ test('logboek delen met alleen een e-mailadres', async ({ page }) => {
   expect(posts).toHaveLength(1);
   expect(posts[0].body).toEqual({ type: 'user', role: 'writer', emailAddress: 'partner@voorbeeld.nl' });
   expect(posts[0].url).toContain('sendNotificationEmail=true');
+  expect(decodeURIComponent(posts[0].url)).toContain('index.html?logboek=test-logboek');
   expect(errors).toEqual([]);
+});
+
+test('link uit de deelmail toont een uitnodiging om het logboek te openen', async ({ page }) => {
+  await page.route(/accounts\.google\.com|apis\.google\.com/, route => route.abort());
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.clear();
+    localStorage.setItem('kh.tok', JSON.stringify({ t: 'nep-token', exp: Date.now() + 36e5 })); } });
+  await page.goto('/index.html?logboek=1Rk_abcdefghijKLMNOP');
+  await expect(page.locator('section.card', { hasText: 'Uitnodiging' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Logboek openen', exact: true })).toBeVisible();
+  expect(page.url()).not.toContain('logboek=');
+  expect(await page.evaluate(() => localStorage.getItem('kh.uitnodiging'))).toBe('1Rk_abcdefghijKLMNOP');
+  await page.getByRole('button', { name: 'Niet nu' }).click();
+  await expect(page.locator('section.card', { hasText: 'Uitnodiging' })).toHaveCount(0);
 });

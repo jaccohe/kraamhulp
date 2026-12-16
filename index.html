@@ -2004,11 +2004,29 @@ function runPendingActie() {
 }
 
 // ================== LOGBOEK DELEN ==================
+// Uitnodiging via de link in de deelmail (?logboek=<id>): bewaren tot het logboek is geopend
+try {
+  const id = new URLSearchParams(location.search).get('logboek');
+  if (id && /^[\w-]{10,}$/.test(id)) { localStorage.setItem('kh.uitnodiging', id); history.replaceState(null, '', location.pathname); }
+} catch {}
+const uitnodiging = () => { try { return localStorage.getItem('kh.uitnodiging'); } catch { return null; } };
+function inviteCard() {
+  const id = uitnodiging();
+  if (!id) return null;
+  if (id === S.sheetId && S.loaded) { try { localStorage.removeItem('kh.uitnodiging'); } catch {} return null; }
+  return h('section', { class:'card' }, h('h2', {}, '👥 Uitnodiging'),
+    h('p', { style:'margin:0 0 10px' }, 'Er is een logboek met je gedeeld. Tik op de knop en kies het logboek: dan staat het op dit apparaat klaar.'),
+    h('div', { class:'fields' },
+      h('button', { onclick:() => openPicker(id) }, 'Logboek openen'),
+      h('button', { class:'link', onclick:() => { try { localStorage.removeItem('kh.uitnodiging'); } catch {} render(); } }, 'Niet nu')));
+}
+
 // Deelt de Google Sheet met een e-mailadres via de Drive API (alleen deze ene Sheet, nooit "iedereen met de link").
 // Eerder gebruikte adressen worden op dit apparaat onthouden, zodat je ze de volgende keer kunt kiezen.
 const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bekijken (bijv. familie)' };
 async function shareSheet(email, role) {
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc('Je kunt dit logboek openen in Kraamhulp: log in en kies "Gedeeld logboek openen".')}`,
+  const link = `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Log in met dit Google-account en tik op "Logboek openen".`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
@@ -2037,7 +2055,7 @@ function openShare() {
       if (ok !== false) { mail.value = ''; lijst(); }
     } },
     h('h2', {}, 'Logboek delen'),
-    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Daarna logt diegene in Kraamhulp in met dat adres en kiest "Gedeeld logboek openen".'),
+    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google met een link die het logboek direct in Kraamhulp opent.'),
     h('div', { class:'fields' },
       h('label', {}, 'E-mailadres (Google-account)', mail,
         h('datalist', { id:'dl-deel' }, lsGet('kh.deelAdressen', []).map(x => h('option', { value:x })))),
@@ -2358,8 +2376,8 @@ function render() {
   renderBabyBar();
   let nodes;
   if (!loggedIn) nodes = viewWelcome();
-  else if (!S.sheetId || !S.loaded) nodes = viewSetup();
-  else nodes = ({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)();
+  else if (!S.sheetId || !S.loaded) { const inv = inviteCard(); nodes = inv && !S.sheetId ? [inv] : [inv, ...viewSetup()]; }
+  else nodes = [inviteCard(), ...({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)()];
   $('view').replaceChildren(...nodes.flat().filter(Boolean));
   runPendingActie();
   tick();
@@ -2410,6 +2428,7 @@ function openPicker(fileId) {
     .setCallback(data => {
       if (data.action === google.picker.Action.PICKED) {
         setSheet(data.docs[0].id);
+        try { localStorage.removeItem('kh.uitnodiging'); } catch {}
         S.view = 'vandaag';
         render();
         run(loadOrFail);
