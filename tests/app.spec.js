@@ -374,21 +374,17 @@ test('slaap, ritme en herinneringen staan standaard uit en zijn aan te zetten', 
   await page.locator('summary', { hasText: 'Onderdelen' }).click();
   await expect(page.getByLabel(/Slaapvoorspelling en ritme/)).toHaveValue('nee');
   await expect(page.getByLabel(/Eigen herinneringen/)).toHaveValue('nee');
-  await expect(page.getByLabel(/Kolftimer/)).toHaveValue('nee');
   expect(errors).toEqual([]);
 });
 
-test('kolven met timer per kant, wisselen en daarna ml per kant invullen', async ({ page }) => {
+test('kolven met de timer en daarna ml per kant invullen', async ({ page }) => {
   const errors = await openApp(page);
-  await page.evaluate(() => { S.set.toonKolfTimer = 'ja'; render(); });
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Kolven/ }).click();
-  await dlg(page).getByRole('button', { name: '▶ Links' }).click();
-  await expect(page.locator('#toast')).toContainText('Kolven links gestart');
+  await dlg(page).getByRole('button', { name: '⏱ Timer starten' }).click();
+  await expect(page.locator('#toast')).toContainText('Kolftimer gestart');
   const timer = page.locator('section.card', { has: page.locator('.timer') });
-  await expect(timer).toContainText('Moeder · 🥛 Kolven links');
-  await timer.getByRole('button', { name: '⇄ Wissel kant' }).click();
-  await expect(timer).toContainText('Kolven rechts');
+  await expect(timer).toContainText('Moeder · 🥛 Kolven');
   await timer.getByRole('button', { name: '⏹ Klaar' }).click();
   await dlg(page).getByLabel('Links (ml)').fill('50');
   await dlg(page).getByLabel('Rechts (ml)').fill('70');
@@ -396,10 +392,5 @@ test('kolven met timer per kant, wisselen en daarna ml per kant invullen', async
   await expect(page.locator('#toast')).toContainText('Kolven opgeslagen');
   await expect(timer).toHaveCount(0);
   await expect(moeder).toContainText('Vandaag 120 ml gekolfd (1×: links 50 · rechts 70)');
-  // grafiek per kant
-  await page.locator('#nav button[data-view="tijdlijn"]').click();
-  await page.getByRole('button', { name: 'Grafieken' }).click();
-  const kaart = page.locator('section.card', { has: page.locator('h2', { hasText: 'Gekolfd door moeder' }) });
-  await expect(kaart.locator('.readout')).toContainText('L 50 ml · R 70 ml');
   expect(errors).toEqual([]);
 });

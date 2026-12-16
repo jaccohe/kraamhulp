@@ -294,7 +294,7 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee', toonKolfTimer:'nee' };
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee' };
 // Extra onderdelen staan standaard uit, zodat de app rustig blijft; aan te zetten bij Instellingen → Onderdelen
 const aan = k => String(S.set[k] ?? 'nee') === 'ja';   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
@@ -713,49 +713,27 @@ async function stopTimer(e) {
 }
 
 const kolfKant = (list, k) => list.reduce((a, e) => a + (num(e.details?.[k]) || 0), 0);
-// Kolven met een timer: één registratie per kolfsessie. Bij "wissel kant" tellen we de minuten per kant op;
-// bij "beide" (dubbel kolven) lopen beide kanten tegelijk. Bij Klaar vul je de ml per kant in.
+// Kolven met een timer (optioneel): start, en bij Klaar vul je de ml per kant in
 const kolving = () => running().find(e => e.type === 'kolven');
-const kantTxt = k => k === 'beide' ? 'beide kanten' : k || '';
-const lastKolf = () => forMoeder().find(e => e.type === 'kolven' && e.status === 'actief');
-// Minuten per kant tot nu (of tot het moment t)
-function kolfMin(e, t = Date.now()) {
-  const d = e.details || {}, seg = Math.max(0, t - new Date(d.sinds || e.tijdstip)) / 6e4;
-  let l = num(d.minLinks) || 0, r = num(d.minRechts) || 0;
-  if (e.status === 'lopend') { if (d.kant !== 'rechts') l += seg; if (d.kant !== 'links') r += seg; }
-  return { links:Math.round(l), rechts:Math.round(r), ruwL:l, ruwR:r, totaal:Math.max(1, Math.round((t - new Date(e.tijdstip)) / 6e4)) };
-}
-async function startKolven(kant) {
+async function startKolven() {
   if (kolving()) return toast('Er loopt al een kolftimer');
-  await addEntry('kolven', { status:'lopend', details:{ kant, sinds:new Date().toISOString() } });
-  toast(`🥛 Kolven ${kantTxt(kant)} gestart`);
-}
-async function wisselKolfKant(e) {
-  const d = e.details || {}, m = kolfMin(e), nu = new Date().toISOString();
-  const kant = d.kant === 'links' ? 'rechts' : 'links';
-  // tijdens het kolven niet afronden, anders gaat een korte eerste kant verloren
-  await editEntry(e, { details:{ ...d, kant, sinds:nu, gehad:[...new Set([...(d.gehad || []), d.kant])], minLinks:Math.round(m.ruwL * 100) / 100, minRechts:Math.round(m.ruwR * 100) / 100 } });
-  toast(`🥛 Nu ${kant}`);
+  await addEntry('kolven', { status:'lopend' });
+  toast('🥛 Kolftimer gestart');
 }
 function stopKolven(e) {
-  const t = Date.now(), m = kolfMin(e, t), d = e.details || {};
-  const gebruikt = k => (k === 'links' ? m.ruwL : m.ruwR) > 0 || d.kant === k || d.kant === 'beide' || (d.gehad || []).includes(k);
-  const minTxt = ['links', 'rechts'].filter(k => m[k] > 0).map(k => `${k} ${m[k]} min`).join(' · ');
+  const min = Math.max(1, Math.round((Date.now() - new Date(e.tijdstip)) / 6e4));
   return openForm({
-    title:'🥛 Kolven klaar', noBaby:true, submit:'Opslaan',
-    intro:`${dur(m.totaal * 6e4)} gekolfd${minTxt ? ` (${minTxt})` : ''}. Hoeveel melk kwam er per kant?`,
+    title:'🥛 Kolven klaar', noBaby:true,
+    intro:`${dur(min * 6e4)} gekolfd. Hoeveel melk kwam er?`,
     fields:[
-      gebruikt('links') ? { name:'links', label:'Links (ml)', type:'number', focus:true } : null,
-      gebruikt('rechts') ? { name:'rechts', label:'Rechts (ml)', type:'number', focus:!gebruikt('links') } : null,
+      { name:'links', label:'Links (ml)', type:'number', focus:true },
+      { name:'rechts', label:'Rechts (ml)', type:'number' },
       bewaarField(),
-    ].filter(Boolean),
+    ],
     onSubmit:async v => {
       const l = num(v.links) || 0, r = num(v.rechts) || 0;
-      if (!(l + r >= 0) || l < 0 || r < 0 || l + r > 1000) return invalid('Controleer de hoeveelheden.');
-      const details = { links:l, rechts:r, min:m.totaal };
-      if (m.links) details.minLinks = m.links;
-      if (m.rechts) details.minRechts = m.rechts;
-      await editEntry(e, { waarde:l + r, details, status:'actief' });
+      if (l < 0 || r < 0 || l + r > 1000) return invalid('Controleer de hoeveelheden.');
+      await editEntry(e, { waarde:l + r, details:{ links:l, rechts:r, min }, status:'actief' });
       if (v.bewaren && l + r > 0) await voorraadErbij(l + r, v.bewaren, e.tijdstip);
       toast(v.bewaren && l + r > 0 ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
     },
@@ -1323,7 +1301,7 @@ function describe(e) {
   switch (e.type) {
     case 'borst':   return e.status === 'lopend' ? `Borst ${d.kant || ''} · loopt` : `Borst ${d.kant || ''} · ${w} min`;
     case 'fles':    return `Fles ${w} ml${d.soort ? ' · ' + d.soort : ''}`;
-    case 'kolven':  return e.status === 'lopend' ? `Kolven ${kantTxt(d.kant)} · loopt`
+    case 'kolven':  return e.status === 'lopend' ? 'Kolven · loopt'
                       : `Kolven moeder ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})${d.min ? ` · ${d.min} min` : ''}`;
     case 'plas':    return 'Plasluier';
     case 'poep':    return 'Poepluier' + [d.nat === 'ja' ? 'ook nat' : '', d.kleur, d.consistentie].filter(Boolean).map(x => ' · ' + x).join('');
@@ -1497,32 +1475,23 @@ function onQuick(type, opts = {}) {
       const lopend = kolving();
       if (lopend) return openForm({
         title:'🥛 Kolven', noBaby:true,
-        intro:`Kolven ${kantTxt(lopend.details?.kant)} sinds ${fmtTime(lopend.tijdstip)} (${dur(Date.now() - new Date(lopend.tijdstip))}).`,
-        actions:[{ label:'⏹ Klaar', onClick:() => stopKolven(lopend) },
-                 ...(lopend.details?.kant !== 'beide' ? [{ label:'⇄ Wissel kant', cls:'secondary', onClick:() => wisselKolfKant(lopend) }] : [])],
+        intro:`Kolven sinds ${fmtTime(lopend.tijdstip)} (${dur(Date.now() - new Date(lopend.tijdstip))}).`,
+        actions:[{ label:'⏹ Klaar', onClick:() => stopKolven(lopend) }]
       });
-      const last = lastKolf(), d = last?.details || {};
-      const tip = last ? `Vorige keer ${ago(last.tijdstip)}: ${fmtNum(last.waarde || 0, 0)} ml (links ${fmtNum(d.links || 0, 0)} · rechts ${fmtNum(d.rechts || 0, 0)})${d.min ? ` in ${d.min} min` : ''}.` : null;
       return openForm({
         title:'🥛 Kolven', noBaby:true,
-        intro:aan('toonKolfTimer') ? tip : null,
-        actions:aan('toonKolfTimer') ? [{ label:'▶ Links', onClick:() => startKolven('links') },
-                 { label:'▶ Rechts', onClick:() => startKolven('rechts') },
-                 { label:'▶ Beide', onClick:() => startKolven('beide') }] : [],
+        actions:[{ label:'⏱ Timer starten', cls:'secondary', onClick:() => startKolven() }],
         fields:[
-          { name:'links', label:aan('toonKolfTimer') ? 'Of achteraf invoeren: links (ml)' : 'Links (ml)', type:'number' },
+          { name:'links', label:'Links (ml)', type:'number' },
           { name:'rechts', label:'Rechts (ml)', type:'number' },
-          aan('toonKolfTimer') ? { name:'min', label:'Duur (minuten, optioneel)', type:'number' } : null,
           bewaarField(),
           tijdField(),
         ],
         onSubmit:async v => {
-          const l = num(v.links) || 0, r = num(v.rechts) || 0, m = num(v.min);
+          const l = num(v.links) || 0, r = num(v.rechts) || 0;
           if (!(l + r > 0)) return invalid('Vul minstens één hoeveelheid in.');
-          if (v.min && !(m > 0 && m < 240)) return invalid('Vul de duur in minuten in.');
-          const t = fromLocalInput(v.tijdstip), details = { links:l, rechts:r };
-          if (m > 0) details.min = m;
-          await addEntry('kolven', { waarde:l + r, details, tijdstip:t });
+          const t = fromLocalInput(v.tijdstip);
+          await addEntry('kolven', { waarde:l + r, details:{ links:l, rechts:r }, tijdstip:t });
           if (v.bewaren) await voorraadErbij(l + r, v.bewaren, t);
           toast(v.bewaren ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
         },
@@ -1873,16 +1842,13 @@ function viewToday() {
   for (const e of running()) {
     const kant = e.details?.kant, kolf = e.type === 'kolven';
     const wie = kolf ? 'Moeder · ' : multi() ? `${babyName(e.babyId)} · ` : '';
-    const perKant = kolf && kant !== 'beide' && (num(e.details?.minLinks) || num(e.details?.minRechts));
     out.push(card(null, h('div', { class:'timer' },
-      h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kolf ? kantTxt(kant) : kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
-        h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00'),
-        perKant ? h('div', { class:'muted' }, `Eerder: links ${Math.round(num(e.details.minLinks) || 0)} min · rechts ${Math.round(num(e.details.minRechts) || 0)} min`) : null),
+      h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kolf ? '' : kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
+        h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00')),
       S.canEdit ? h('div', { class:'row' },
         h('button', { onclick:() => kolf ? stopKolven(e) : run(() => stopTimer(e)) }, e.type === 'slaap' ? '⏰ Wakker' : kolf ? '⏹ Klaar' : '⏹ Stop'),
         e.type === 'borst' ? h('button', { class:'secondary', onclick:() => run(async () => {
           await stopTimer(e); await startBorst(kant === 'links' ? 'rechts' : 'links', e.babyId); }) }, '⇄ Wissel kant') : null,
-        kolf && kant !== 'beide' ? h('button', { class:'secondary', onclick:() => run(() => wisselKolfKant(e)) }, '⇄ Wissel kant') : null,
         h('button', { class:'link', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'Annuleren')) : null)));
   }
 
@@ -2467,7 +2433,7 @@ function handoverLines(d) {
   const M = [];
   if (d.kolf.length) M.push(`🥛 ${d.kolf.length}× gekolfd, samen ${sumVal(d.kolf)} ml (links ${kolfKant(d.kolf, 'links')} · rechts ${kolfKant(d.kolf, 'rechts')})`);
   const kl = kolving();
-  if (kl) M.push(`▶️ Loopt nu: kolven ${kantTxt(kl.details?.kant)} sinds ${fmtTime(kl.tijdstip)}`);
+  if (kl) M.push(`▶️ Loopt nu: kolven sinds ${fmtTime(kl.tijdstip)}`);
   for (const e of d.moeder) M.push(`${TYPES[e.type].icon} ${fmtTime(e.tijdstip)} ${describe(e).replace(/^(Moeder: |Herstel moeder · ?)/, '')}${e.notitie ? ' · ' + e.notitie : ''}`);
   if (d.voorraad.length) M.push(`🧊 Voorraad: ${sumVal(d.voorraad)} ml in ${d.voorraad.length} portie${d.voorraad.length === 1 ? '' : 's'}, eerst geven: ${fmtNum(d.voorraad[0].waarde, 0)} ml (${voorraadPlek(d.voorraad[0])})`);
   if (M.length) out.push({ title:'Moeder', lines:M });
@@ -2688,9 +2654,8 @@ function viewSettings() {
       kvForm([
         ['toonSlaap', 'Slaapvoorspelling en ritme (kaart Slaap op Vandaag, tabblad Ritme in Tijdlijn)', 'select', String(s.toonSlaap ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['toonHer', 'Eigen herinneringen (kaart op Vandaag)', 'select', String(s.toonHer ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
-        ['toonKolfTimer', 'Kolftimer (per kant, met wisselen)', 'select', String(s.toonKolfTimer ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
       ], async v => {
-        const all = { ...S.set, toonSlaap:v.toonSlaap, toonHer:v.toonHer, toonKolfTimer:v.toonKolfTimer };
+        const all = { ...S.set, toonSlaap:v.toonSlaap, toonHer:v.toonHer };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Onderdelen opgeslagen');
       }, ro)),
     fold('Jij en dit apparaat', false, h('div', { class:'fields' },
