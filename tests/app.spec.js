@@ -256,8 +256,9 @@ test('logboek van een ander account geeft een duidelijke melding met keuzes', as
   storage['kh.tok'] = JSON.stringify({ t: 'nep-token', exp: Date.now() + 36e5 });
   const errors = await openApp(page, storage);
   await page.evaluate(() => loadOrFail());
-  await expect(page.locator('main')).toContainText('met dit Google-account niet te openen');
-  await expect(page.getByRole('button', { name: 'Gedeeld logboek openen' })).toBeVisible();
+  await expect(page.locator('main')).toContainText('nog geen toegang tot het logboek');
+  await expect(page.getByRole('button', { name: 'Dit logboek openen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ander gedeeld logboek kiezen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Uitloggen en ander account kiezen' })).toBeVisible();
   expect(errors).toEqual([]);
 });
