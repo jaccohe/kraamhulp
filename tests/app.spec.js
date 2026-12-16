@@ -195,3 +195,27 @@ test('een waarschuwing is een kleine regel die je kunt openen; koorts blijft gro
   await expect(page.locator('main .signal.danger')).toContainText('38,2 °C');
   expect(errors).toEqual([]);
 });
+
+test('hoofdomtrek registreren en de grafieken hoofdomtrek en gewicht naar lengte', async ({ page }) => {
+  const t = new Date(Date.now() - 36e5).toISOString();
+  const e = (id, type, waarde) => ({ id, tijdstip: t, babyId: 'b1', type, waarde, eenheid: '', details: {}, notitie: '',
+    door: 'Testouder', aangemaakt: t, status: 'actief' });
+  const errors = await openApp(page, seedLog({ dagenOud: 20, log: [e('w1', 'gewicht', 3900), e('l1', 'lengte', 53)] }));
+  await page.getByRole('button', { name: /Meer registreren/ }).click();
+  await dlg(page).getByRole('button', { name: /Hoofdomtrek/ }).click();
+  await dlg(page).getByLabel('Hoofdomtrek (cm)').fill('36,8');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Hoofdomtrek opgeslagen');
+
+  await page.locator('#nav button[data-view="groei"]').click();
+  await page.getByRole('button', { name: 'Hoofd', exact: true }).click();
+  const hoofd = page.locator('section.card', { has: page.locator('h2', { hasText: 'Hoofdomtrek' }) });
+  await expect(hoofd).toContainText('36,8 cm');
+  await expect(hoofd.locator('.kpi')).toContainText('SD');
+  await page.getByRole('button', { name: 'Gewicht/lengte', exact: true }).click();
+  const wfh = page.locator('section.card', { has: page.locator('h2', { hasText: 'Gewicht naar lengte' }) });
+  await expect(wfh.locator('.kpi')).toContainText('3.900 g');
+  await expect(wfh.locator('.kpi')).toContainText('bij 53 cm');
+  await expect(wfh.locator('.kpi')).toContainText('SD');
+  expect(errors).toEqual([]);
+});
