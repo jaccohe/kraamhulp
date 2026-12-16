@@ -149,6 +149,8 @@
   .chart .g-baby { stroke:var(--accent); stroke-width:2.4; fill:none; stroke-linejoin:round; }
   .chart .g-dot { fill:var(--accent); stroke:var(--card); stroke-width:1.5; }
   .chart .g-lbl { fill:var(--muted); font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
+  .ginfo { margin-top:12px; padding:12px; border-radius:12px; background:var(--bg); font-size:.86rem; line-height:1.45; }
+  .ginfo p { margin:0; } .ginfo p + p { margin-top:8px; } .ginfo .muted { font-size:.8rem; }
   .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.78rem; color:var(--muted); margin:8px 0 2px; }
   .legend i { display:inline-block; width:18px; height:0; vertical-align:middle; margin-right:5px; border-top:2px solid var(--muted); }
   .legend i.l-baby { border-top:3px solid var(--accent); }
@@ -1808,7 +1810,7 @@ function growthCard(b, kind, range) {
     return h('tr', {}, h('td', {}, p.birth ? 'Geboorte' : fmtShort(p.t)), h('td', {}, p.birth ? '0' : ageText(p.x)),
       h('td', {}, K.fmt(p.y)), h('td', {}, z == null ? '–' : fmtZ(z)));
   });
-  return card(K.title, kpi, growthSvg(ref, pts, ageAxis(range), K), legend(b, ref),
+  return card(K.title, kpi, growthSvg(ref, pts, ageAxis(range), K), legend(b, ref), chartInfo(b, kind, ref, pts, zOf),
     rows.length ? h('table', { class:'meas' },
       h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Leeftijd'), h('th', {}, K.naam), h('th', {}, 'SD')), rows) : null,
     S.canEdit ? h('button', { class:'secondary', style:'margin-top:10px;width:100%', onclick:() => onQuick(K.type) },
@@ -1828,10 +1830,45 @@ function wfhCard(b) {
     return h('tr', {}, h('td', {}, p.birth ? 'Geboorte' : fmtShort(p.t)), h('td', {}, `${fmtNum(p.x, 1)} cm`), h('td', {}, K.fmt(p.y)), h('td', {}, z == null ? '–' : fmtZ(z)));
   });
   return card('⚖️ Gewicht naar lengte', kpi,
-    h('p', { class:'muted', style:'margin:0 0 6px;font-size:.85rem' }, 'Past het gewicht bij hoe lang je baby is? Hier telt de lengte, niet de leeftijd.'),
-    growthSvg(ref, pts, lengthAxis(ref, pts), K), legend(b, ref),
+    growthSvg(ref, pts, lengthAxis(ref, pts), K), legend(b, ref), chartInfo(b, 'wfh', ref, pts, zOf),
     rows.length ? h('table', { class:'meas' },
       h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Lengte'), h('th', {}, 'Gewicht'), h('th', {}, 'SD')), rows) : null);
+}
+
+// Uitleg die direct onder een groeigrafiek staat: wat je ziet, hoe het gaat, en de bron
+const INFO = {
+  wgt:'Elke stip is een weging. De eerste dagen valt een baby wat af; na ongeveer 2 weken is het geboortegewicht meestal terug.',
+  hgt:'Elke stip is een lengtemeting. Een paar millimeter verschil tussen metingen is normaal.',
+  hdc:'Elke stip is een meting om het breedste deel van het hoofd, net boven de wenkbrauwen en de oren.',
+  wfh:'Onderaan staat de lengte, niet de leeftijd: past het gewicht bij hoe lang je baby is?',
+};
+function bronText(graf, ref) {
+  if (ref.prem) return graf === 'wfh' ? 'TNO-groeidiagram gewicht naar lengte voor te vroeg geboren kinderen (Bocca-Tjeertes e.a., 2012).'
+    : `TNO-groeidiagrammen voor te vroeg geboren kinderen (Bocca-Tjeertes e.a., 2012), voor ${ref.weeks} weken zwangerschap. De leeftijd is de echte leeftijd vanaf de geboorte; je hoeft niet zelf te corrigeren.`;
+  if (graf === 'hdc') return 'TNO-groeidiagram hoofdomtrek, Vierde Landelijke Groeistudie (1997), op tijd geboren kinderen.';
+  if (graf === 'wfh') return 'TNO-groeidiagram gewicht naar lengte, liggend gemeten (0–2 jaar), Vierde Landelijke Groeistudie (1997). De lijnen beginnen bij 50 cm.';
+  return 'TNO-groeidiagrammen, Vijfde Landelijke Groeistudie (2009), op tijd geboren kinderen. Te vroeg geboren? Vul de zwangerschapsduur in bij het babyprofiel.';
+}
+// Hoe gaat het: vergelijkt de eerste en de laatste meting die een SD-score hebben
+function trendText(b, pts, zOf, graf) {
+  // bij gewicht pas vanaf 2 weken: het afvallen en aankomen in de eerste dagen is geen groeitrend
+  const zs = pts.filter(p => graf !== 'wgt' || p.x >= 14 / 365.25).map(p => ({ p, z:zOf(p) })).filter(x => x.z != null);
+  const naam = b.naam || 'Je baby';
+  if (!zs.length) return 'Nog geen meting die met de lijnen te vergelijken is.';
+  const last = zs[zs.length - 1];
+  const nu = `${naam} zit nu op ${fmtZ(last.z)} SD (${pctText(last.z)}): ${zText(last.z)}.`;
+  if (zs.length < 2) return nu + ' Met meer metingen zie je hier of de groei meegaat met de lijnen.';
+  const d = last.z - zs[0].z, sinds = zs[0].p.birth ? 'de geboorte' : fmtShort(zs[0].p.t);
+  const trend = Math.abs(d) < 0.5 ? 'Sinds ' + sinds + ' groeit ' + naam + ' ongeveer mee met de lijnen.'
+    : d > 0 ? `Sinds ${sinds} is ${naam} ${fmtNum(d, 1)} SD gestegen ten opzichte van de lijnen.`
+    : `Sinds ${sinds} is ${naam} ${fmtNum(-d, 1)} SD gedaald ten opzichte van de lijnen.`;
+  return nu + ' ' + trend + (Math.abs(d) >= 1 ? ' Een verschuiving van 1 SD of meer is iets om bij het consultatiebureau te laten zien.' : '');
+}
+function chartInfo(b, graf, ref, pts, zOf) {
+  return h('div', { class:'ginfo' },
+    h('p', {}, h('b', {}, 'Wat zie je? '), INFO[graf], ' De grijze lijn is het gemiddelde; in het gekleurde vlak zit 95% van de baby’s.'),
+    h('p', {}, h('b', {}, 'Hoe gaat het? '), trendText(b, pts, zOf, graf)),
+    h('p', { class:'muted' }, 'Een hulpmiddel, geen medisch oordeel. Bron: ', bronText(graf, ref)));
 }
 
 const GRAFIEKEN = { wgt:'Gewicht', hgt:'Lengte', hdc:'Hoofd', wfh:'Gewicht/lengte' };
@@ -1855,18 +1892,8 @@ function viewGroei() {
       graf !== 'wfh' ? segOf(Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.label])), range, k => { S.groeiRange = k; }) : null,
       h('p', { style:'margin:0 0 6px' }, 'Lijnen voor: ', h('span', { class:'badge' }, ref.label),
         S.canEdit ? h('button', { class:'link', style:'padding:2px 6px', onclick:() => goTo('instellingen') }, 'wijzigen') : null),
-      ref.prem && parseInt(b.zwangerschap, 10) < 25 && graf !== 'wfh' ? h('p', { class:'muted', style:'margin:0 0 6px' }, 'Voor minder dan 25 weken zijn er geen aparte lijnen; de app gebruikt de lijnen voor 25 weken.') : null,
-      h('p', { class:'muted', style:'margin:0' }, 'Het gekleurde vlak is waar de meeste baby’s zitten. Het gaat vooral om de lijn: groeit je baby ongeveer mee met de curves?')),
+      ref.prem && parseInt(b.zwangerschap, 10) < 25 && graf !== 'wfh' ? h('p', { class:'muted', style:'margin:0' }, 'Voor minder dan 25 weken zijn er geen aparte lijnen; de app gebruikt de lijnen voor 25 weken.') : null),
     graf === 'wfh' ? wfhCard(b) : growthCard(b, graf, range),
-    card('Over deze grafieken',
-      h('p', { class:'muted' }, ref.prem
-        ? (graf === 'wfh' ? 'Referentie: TNO-groeidiagram gewicht naar lengte voor te vroeg geboren kinderen (Bocca-Tjeertes e.a., 2012).'
-          : `Referentie: TNO-groeidiagrammen voor te vroeg geboren kinderen (Bocca-Tjeertes e.a., 2012), voor baby’s geboren na ${ref.weeks} weken zwangerschap. De leeftijd is de echte leeftijd vanaf de geboorte; met de lijnen voor de juiste zwangerschapsduur hoef je niet zelf te corrigeren.`)
-        : graf === 'hdc' ? 'Referentie: TNO-groeidiagram hoofdomtrek, Vierde Landelijke Groeistudie (1997), voor op tijd geboren kinderen. De hoofdomtrek wordt gemeten om het breedste deel van het hoofd, boven de wenkbrauwen en oren.'
-        : graf === 'wfh' ? 'Referentie: TNO-groeidiagram gewicht naar lengte (liggend gemeten, 0–2 jaar), Vierde Landelijke Groeistudie (1997). De lijnen beginnen bij 50 cm. Elk punt is een weging met een lengte die binnen 3 dagen ervoor of erna is gemeten.'
-        : 'Referentie: TNO-groeidiagrammen, Vijfde Landelijke Groeistudie (2009), voor op tijd geboren kinderen. De lijnen beginnen bij 1–2 weken: in de eerste dagen valt een baby normaal eerst wat af. Is je baby te vroeg geboren? Vul dan de zwangerschapsduur in bij het babyprofiel.'),
-      h('p', { class:'muted' }, '0 SD is het gemiddelde; tussen −2 en +2 SD zit ongeveer 95% van de kinderen. P50 betekent dat de helft van de baby’s eronder zit.'),
-      h('p', { class:'muted' }, 'Dit is een hulpmiddel, geen medisch oordeel. Het consultatiebureau of de jeugdarts beoordeelt de groei.')),
   ];
 }
 

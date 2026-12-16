@@ -212,6 +212,8 @@ test('hoofdomtrek registreren en de grafieken hoofdomtrek en gewicht naar lengte
   const hoofd = page.locator('section.card', { has: page.locator('h2', { hasText: 'Hoofdomtrek' }) });
   await expect(hoofd).toContainText('36,8 cm');
   await expect(hoofd.locator('.kpi')).toContainText('SD');
+  await expect(hoofd.locator('.ginfo')).toContainText('Wat zie je?');
+  await expect(hoofd.locator('.ginfo')).toContainText('Hoe gaat het?');
   await page.getByRole('button', { name: 'Gewicht/lengte', exact: true }).click();
   const wfh = page.locator('section.card', { has: page.locator('h2', { hasText: 'Gewicht naar lengte' }) });
   await expect(wfh.locator('.kpi')).toContainText('3.900 g');
