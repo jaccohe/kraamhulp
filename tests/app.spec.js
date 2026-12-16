@@ -300,3 +300,54 @@ test('link uit de deelmail toont een uitnodiging om het logboek te openen', asyn
   await page.getByRole('button', { name: 'Niet nu' }).click();
   await expect(page.locator('section.card', { hasText: 'Uitnodiging' })).toHaveCount(0);
 });
+
+test('kolven met timer per kant, wisselen en daarna ml per kant invullen', async ({ page }) => {
+  const errors = await openApp(page);
+  const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
+  await moeder.getByRole('button', { name: /Kolven/ }).click();
+  await dlg(page).getByRole('button', { name: '▶ Links' }).click();
+  await expect(page.locator('#toast')).toContainText('Kolven links gestart');
+  const timer = page.locator('section.card', { has: page.locator('.timer') });
+  await expect(timer).toContainText('Moeder · 🥛 Kolven links');
+  await timer.getByRole('button', { name: '⇄ Wissel kant' }).click();
+  await expect(timer).toContainText('Kolven rechts');
+  await timer.getByRole('button', { name: '⏹ Klaar' }).click();
+  await dlg(page).getByLabel('Links (ml)').fill('50');
+  await dlg(page).getByLabel('Rechts (ml)').fill('70');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Kolven opgeslagen');
+  await expect(timer).toHaveCount(0);
+  await expect(moeder).toContainText('Vandaag 120 ml gekolfd (1×: links 50 · rechts 70)');
+  // grafiek per kant
+  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await page.getByRole('button', { name: 'Grafieken' }).click();
+  const kaart = page.locator('section.card', { has: page.locator('h2', { hasText: 'Gekolfd door moeder' }) });
+  await expect(kaart.locator('.readout')).toContainText('L 50 ml · R 70 ml');
+  expect(errors).toEqual([]);
+});
+
+test('eigen herinnering: aanmaken, aan de beurt, afvinken en herhalen', async ({ page }) => {
+  const errors = await openApp(page);
+  const kaart = () => page.locator('section.card', { has: page.locator('h2', { hasText: 'Herinneringen' }) });
+  await kaart().getByRole('button', { name: '+ Nieuw' }).click();
+  await dlg(page).getByLabel('Waaraan?').fill('Kolven');
+  await dlg(page).getByLabel('Wanneer?').selectOption('1');
+  await dlg(page).getByLabel('Herhalen').selectOption('3');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Herinnering om');
+  await expect(kaart()).toContainText('Kolven');
+  await expect(kaart()).toContainText('elke 3 uur');
+  // de herinnering staat in het logboek, maar niet in de tijdlijn
+  const q = await queued(page);
+  expect(q[0].rows[0][3]).toBe('herinnering');
+  // een herinnering die al aan de beurt is, staat bovenaan met Gedaan
+  await page.evaluate(() => { const e = S.log.find(x => x.type === 'herinnering'); e.details.om = new Date(Date.now() - 6e4).toISOString(); render(); });
+  await expect(page.locator('#toast')).toContainText('⏰ Kolven');
+  await expect(kaart()).toContainText('Nu (gepland');
+  await kaart().getByRole('button', { name: 'Gedaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Volgende keer');
+  await expect(kaart()).not.toContainText('Nu (gepland');
+  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await expect(page.locator('main')).toContainText('Geen registraties gevonden');
+  expect(errors).toEqual([]);
+});
