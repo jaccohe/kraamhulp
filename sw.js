@@ -1,6 +1,6 @@
 // Versienummer van de app. Wordt bij een wijziging op main automatisch opgehoogd (.github/workflows/versie.yml);
 // met de hand ophogen mag ook, dan slaat de workflow over.
-const CACHE = 'kraamhulp-v1.17';
+const CACHE = 'kraamhulp-v1.18';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', e => {
