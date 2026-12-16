@@ -152,3 +152,46 @@ test('overdracht en afdrukoverzicht tonen de nieuwe registraties', async ({ page
   await expect(print).toContainText("<b>'s avonds</b>");
   expect(errors).toEqual([]);
 });
+
+test('minder gebruikte registraties staan achter Meer', async ({ page }) => {
+  const errors = await openApp(page);
+  await expect(quick(page, 'Medicijn')).toHaveCount(0);
+  await page.getByRole('button', { name: /Meer registreren/ }).click();
+  await dlg(page).getByRole('button', { name: /Gewicht/ }).click();
+  await expect(dlg(page).locator('h2')).toContainText('Gewicht');
+  await dlg(page).getByRole('button', { name: 'Annuleren' }).click();
+  expect(errors).toEqual([]);
+});
+
+test('instellingen zijn ingeklapt en blijven open als je terugkomt', async ({ page }) => {
+  const errors = await openApp(page);
+  const naar = v => page.locator(`#nav button[data-view="${v}"]`).click();
+  const grenzen = () => page.locator('details', { has: page.locator('summary', { hasText: 'Signaalgrenzen' }) });
+  await naar('instellingen');
+  await expect(grenzen().getByRole('button', { name: 'Opslaan' })).toBeHidden();
+  await grenzen().locator('summary').click();
+  await expect(grenzen().getByRole('button', { name: 'Opslaan' })).toBeVisible();
+  await naar('vandaag');
+  await naar('instellingen');
+  await expect(grenzen()).toHaveAttribute('open', '');
+  expect(errors).toEqual([]);
+});
+
+test('een waarschuwing is een kleine regel die je kunt openen; koorts blijft groot', async ({ page }) => {
+  const errors = await openApp(page);
+  for (let i = 0; i < 2; i++) {
+    await quick(page, 'Spugen').click();
+    await dlg(page).getByLabel('Hoeveel?').selectOption('met kracht');
+    await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  }
+  await expect(page.locator('main > section .signal')).toHaveCount(0);
+  await page.getByRole('button', { name: /aandachtspunt/ }).click();
+  await expect(dlg(page)).toContainText('met kracht gespuugd');
+  await dlg(page).getByRole('button', { name: 'Sluiten' }).click();
+
+  await quick(page, 'Temp.').click();
+  await dlg(page).getByLabel(/Temperatuur/).fill('38,2');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('main .signal.danger')).toContainText('38,2 °C');
+  expect(errors).toEqual([]);
+});
