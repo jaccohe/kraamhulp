@@ -1,0 +1,65 @@
+# Verhoogt automatisch het versienummer (CACHE in sw.js en APP_VERSION in index.html)
+# als de app is gewijzigd zonder dat het nummer met de hand is opgehoogd.
+# Zo laden geïnstalleerde apps altijd de nieuwe versie en blijft de offline kopie actueel.
+name: Versie ophogen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - privacy.html
+      - terms.html
+      - manifest.webmanifest
+      - icons/**
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: versie
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Is het nummer al opgehoogd?
+        id: check
+        run: |
+          before="${{ github.event.before }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff "$before" HEAD -- sw.js | grep -q "^+const CACHE"; then
+            echo "Versie is al met de hand opgehoogd."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Versie ophogen en committen
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          cur=$(grep -oP "kraamhulp-v\K[0-9]+\.[0-9]+" sw.js)
+          major=${cur%%.*}; minor=${cur#*.}
+          next="$major.$((minor + 1))"
+          sed -i "s/kraamhulp-v$cur'/kraamhulp-v$next'/" sw.js
+          sed -i "s/const APP_VERSION = '[0-9.]*'/const APP_VERSION = '$next'/" index.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Versie $next"
+          git push
+          echo "Versie $cur -> $next"
+
+      - name: GitHub Pages opnieuw laten bouwen
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Een push door deze workflow start niet altijd zelf een Pages-build; vraag er daarom een aan.
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages-build aanvragen lukte niet; de volgende push neemt de nieuwe versie mee."

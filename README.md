@@ -9,7 +9,12 @@ The app itself is in Dutch.
 ## Features
 
 - **Quick entry** for breastfeeding (with a timer and left/right side), bottle, wet and dirty diapers, temperature, weight, length and notes
+- **Sleep** with a start/stop timer (or entered afterwards), shown on the Today screen, in the daily overview and as a chart of hours per day
+- **Spitting up** with how much, and a warning when the baby spat up forcefully several times in a day
+- **Medicines** for a baby or the mother, with dose and an optional minimum interval: the app shows when the next dose is allowed and asks for confirmation if you log one too early
 - **Pumping (kolven)** logged for the mother, separate from the babies
+- **Mother's recovery**: temperature, pain (0–10), blood loss and mood, with alerts for fever, heavy blood loss and feeling low
+- **Milk stock**: pumped milk in the fridge, freezer or freezer compartment, oldest first, with the shelf life from the Voedingscentrum (fridge 3 days, freezer 6 months, freezer compartment 2 weeks, thawed 24 hours); give a portion straight from the bottle form, thaw it or throw it away
 - **Vitamins**: tick off vitamin D and K each day, with a reminder in the evening
 - **Handover**: a summary of everything since a chosen moment (e.g. since your own last entry), to share with your partner via WhatsApp or similar
 - **Charts** of feedings, breast minutes, bottle ml, diapers and pumping per day (7, 14 or 30 days)
@@ -85,6 +90,22 @@ The **Groei** tab shows weight and length on top of the Dutch reference curves: 
 - **Born premature (25–36 weeks):** set the gestational age in the baby profile and the app switches to the TNO curves for exactly that gestational age. These start at birth and use the real (calendar) age, so you don't need to correct the age yourself. Babies born before 25 weeks use the 25-week curves.
 
 > **Not medical advice.** Alerts and charts are aids only. If you are worried about your baby's health, contact your maternity nurse, midwife, GP or consultatiebureau. In an emergency, call 112.
+
+## Development
+
+The app is plain HTML and JavaScript without a build step. The tests use Playwright and run the real `index.html` against a log that is already on the device (Google is blocked), so they need no Google account:
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+```
+
+GitHub Actions runs the same tests on every pull request and every push to `main` (`.github/workflows/tests.yml`).
+
+**Version number.** The service worker caches the app under a version number (`CACHE` in `sw.js`, shown as `APP_VERSION` in Settings). When you push a change to `main` without raising it, `.github/workflows/versie.yml` raises it for you and asks GitHub Pages to rebuild. Raising it by hand also works; the workflow then does nothing.
+
+**Custom domain.** The `CNAME` file holds the custom domain (`kraamhulp.online`). Leave it in place: GitHub Pages removes it when you clear the custom domain under **Settings → Pages**, and adds it again when you fill it in.
 
 ## Self-hosting on GitHub Pages
 
