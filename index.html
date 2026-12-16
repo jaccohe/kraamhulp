@@ -137,7 +137,7 @@
   #babybar button { background:var(--accent-soft); color:var(--text); padding:6px 14px; border-radius:20px; white-space:nowrap; }
   #babybar button.active { background:var(--accent); color:#fff; font-weight:600; }
   .seg { display:flex; gap:6px; margin-bottom:10px; }
-  .seg button { flex:1; background:var(--accent-soft); color:var(--text); padding:8px 6px; font-size:.85rem; }
+  .seg button { flex:1; background:var(--accent-soft); color:var(--text); padding:8px 4px; font-size:.85rem; white-space:nowrap; min-width:0; }
   .seg button.active { background:var(--accent); color:#fff; font-weight:600; }
   .chart svg { width:100%; height:auto; display:block; }
   .chart .g-band2 { fill:var(--accent-soft); opacity:.55; }
@@ -218,6 +218,11 @@
   .readout .muted { font-size:.82rem; }
   .legend i.l-s1 { border-top:8px solid var(--s1); width:10px; border-radius:2px; }
   .legend i.l-s2 { border-top:8px solid var(--s2); width:10px; border-radius:2px; }
+  .legend i.l-acc { border-top:8px solid var(--accent); width:10px; border-radius:2px; }
+  .bars .r-bg { fill:var(--bg); stroke:var(--line); }
+  .bars .r-nu { stroke:var(--text); stroke-width:1.5; stroke-dasharray:2 2; }
+  .vit.due { background:var(--accent-soft); margin:0 -8px; padding:6px 8px; border-radius:10px; }
+  ul.tips { margin:0; padding-left:18px; font-size:.9rem; line-height:1.45; } ul.tips li + li { margin-top:6px; }
   table.data { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:8px; }
   table.data th, table.data td { text-align:right; padding:4px 4px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
   table.data th:first-child, table.data td:first-child { text-align:left; }
@@ -705,55 +710,7 @@ async function stopTimer(e) {
   toast(`${TYPES[e.type].icon} ${TYPES[e.type].label} gestopt: ${dur(min * 6e4)}`);
 }
 
-// Kolven met een timer: één registratie per kolfsessie. Bij "wissel kant" tellen we de minuten per kant op;
-// bij "beide" (dubbel kolven) lopen beide kanten tegelijk. Bij Klaar vul je de ml per kant in.
-const kolving = () => running().find(e => e.type === 'kolven');
-const kantTxt = k => k === 'beide' ? 'beide kanten' : k || '';
 const kolfKant = (list, k) => list.reduce((a, e) => a + (num(e.details?.[k]) || 0), 0);
-const lastKolf = () => forMoeder().find(e => e.type === 'kolven' && e.status === 'actief');
-// Minuten per kant tot nu (of tot het moment t)
-function kolfMin(e, t = Date.now()) {
-  const d = e.details || {}, seg = Math.max(0, t - new Date(d.sinds || e.tijdstip)) / 6e4;
-  let l = num(d.minLinks) || 0, r = num(d.minRechts) || 0;
-  if (e.status === 'lopend') { if (d.kant !== 'rechts') l += seg; if (d.kant !== 'links') r += seg; }
-  return { links:Math.round(l), rechts:Math.round(r), ruwL:l, ruwR:r, totaal:Math.max(1, Math.round((t - new Date(e.tijdstip)) / 6e4)) };
-}
-async function startKolven(kant) {
-  if (kolving()) return toast('Er loopt al een kolftimer');
-  await addEntry('kolven', { status:'lopend', details:{ kant, sinds:new Date().toISOString() } });
-  toast(`🥛 Kolven ${kantTxt(kant)} gestart`);
-}
-async function wisselKolfKant(e) {
-  const d = e.details || {}, m = kolfMin(e), nu = new Date().toISOString();
-  const kant = d.kant === 'links' ? 'rechts' : 'links';
-  // tijdens het kolven niet afronden, anders gaat een korte eerste kant verloren
-  await editEntry(e, { details:{ ...d, kant, sinds:nu, gehad:[...new Set([...(d.gehad || []), d.kant])], minLinks:Math.round(m.ruwL * 100) / 100, minRechts:Math.round(m.ruwR * 100) / 100 } });
-  toast(`🥛 Nu ${kant}`);
-}
-function stopKolven(e) {
-  const t = Date.now(), m = kolfMin(e, t), d = e.details || {};
-  const gebruikt = k => (k === 'links' ? m.ruwL : m.ruwR) > 0 || d.kant === k || d.kant === 'beide' || (d.gehad || []).includes(k);
-  const minTxt = ['links', 'rechts'].filter(k => m[k] > 0).map(k => `${k} ${m[k]} min`).join(' · ');
-  return openForm({
-    title:'🥛 Kolven klaar', noBaby:true, submit:'Opslaan',
-    intro:`${dur(m.totaal * 6e4)} gekolfd${minTxt ? ` (${minTxt})` : ''}. Hoeveel melk kwam er per kant?`,
-    fields:[
-      gebruikt('links') ? { name:'links', label:'Links (ml)', type:'number', focus:true } : null,
-      gebruikt('rechts') ? { name:'rechts', label:'Rechts (ml)', type:'number', focus:!gebruikt('links') } : null,
-      bewaarField(),
-    ].filter(Boolean),
-    onSubmit:async v => {
-      const l = num(v.links) || 0, r = num(v.rechts) || 0;
-      if (!(l + r >= 0) || l < 0 || r < 0 || l + r > 1000) return invalid('Controleer de hoeveelheden.');
-      const details = { links:l, rechts:r, min:m.totaal };
-      if (m.links) details.minLinks = m.links;
-      if (m.rechts) details.minRechts = m.rechts;
-      await editEntry(e, { waarde:l + r, details, status:'actief' });
-      if (v.bewaren && l + r > 0) await voorraadErbij(l + r, v.bewaren, e.tijdstip);
-      toast(v.bewaren && l + r > 0 ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
-    },
-  });
-}
 const bewaarField = () => ({ name:'bewaren', label:'Bewaren in de melkvoorraad?', type:'select', options:[['', 'Nee (direct gegeven of weggegooid)'], ...Object.entries(BEWAAR).map(([k, b]) => [k, 'Ja, ' + b.label.charAt(0).toLowerCase() + b.label.slice(1)])] });
 
 // ================== DAGOVERZICHT & LUIERS ==================
@@ -1045,6 +1002,182 @@ function nextFeed(id = S.babyId) {
 const durTxt = ms => { const m = Math.round(Math.abs(ms) / 6e4), u = Math.floor(m / 60); return u ? `${u}u ${String(m % 60).padStart(2, '0')}m` : `${m} min`; };
 const hhmm = t => new Date(t).toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit' });
 
+// ================== SLAAP: VOORSPELLING ==================
+// Wakkertijd (tijd tussen twee slaapjes) per gecorrigeerde leeftijd, als richtlijn.
+// 0-3 maanden: Ouders van Nu ("Slaapritme en wakkertijd baby"); daarna: Cleveland Clinic ("Wake windows by age").
+// Bij te vroeg geboren baby's tellen we vanaf de uitgerekende datum (40 weken).
+const WAKKER = [   // [tot gecorrigeerde leeftijd in dagen, min, max minuten, omschrijving]
+  [42, 45, 60, '0–6 weken'], [84, 60, 90, '6–12 weken'], [183, 90, 120, '3–6 maanden'],
+  [274, 120, 180, '6–9 maanden'], [366, 150, 240, '9–12 maanden'], [Infinity, 180, 300, 'ouder dan een jaar']];
+function corrDagen(b, t = Date.now()) {
+  if (!b?.geboortemoment) return null;
+  const ga = parseInt(b.zwangerschap, 10);
+  return (t - new Date(b.geboortemoment)) / 864e5 - (ga > 0 && ga < 40 ? (40 - ga) * 7 : 0);
+}
+function wakkerNorm(b) {
+  const d = corrDagen(b), r = WAKKER.find(x => (d ?? 0) < x[0]);
+  return { min:r[1], max:r[2], label:r[3], dagen:d };
+}
+// Afgeronde slaap, oud naar nieuw: { start, eind } in ms
+const slaapLijst = id => forBaby(id).filter(e => e.type === 'slaap' && e.status === 'actief' && num(e.waarde) > 0)
+  .map(e => { const s = new Date(e.tijdstip).getTime(); return { start:s, eind:s + num(e.waarde) * 6e4, e }; })
+  .sort((a, b) => a.start - b.start);
+const mediaan = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+// Eigen ritme uit de afgelopen 7 dagen: wakkertijden overdag (15 min tot 6 uur) en de duur van dutjes overdag
+function eigenSlaap(id) {
+  const L = slaapLijst(id).filter(s => s.start > Date.now() - 7 * 864e5), gaps = [], dutjes = [];
+  const overdag = t => { const u = new Date(t).getHours(); return u >= 7 && u < 20; };
+  for (let i = 1; i < L.length; i++) {
+    const g = (L[i].start - L[i - 1].eind) / 6e4;
+    if (g >= 15 && g <= 360 && overdag(L[i - 1].eind)) gaps.push(g);
+  }
+  for (const s of L) { const m = (s.eind - s.start) / 6e4; if (overdag(s.start) && m <= 240) dutjes.push(m); }
+  return { wakker:gaps.length >= 5 ? mediaan(gaps) : null, nW:gaps.length, dutje:dutjes.length >= 3 ? mediaan(dutjes) : null };
+}
+// Wanneer is je baby waarschijnlijk weer moe? Eigen wakkertijd als die er is (binnen redelijke grenzen), anders de richtlijn.
+function slaapVoorspelling(id = S.babyId) {
+  const b = S.babies.find(x => x.babyId === id) || {}, norm = wakkerNorm(b), eigen = eigenSlaap(id);
+  const loopt = sleeping(id);
+  if (loopt) return { slaapt:true, sinds:new Date(loopt.tijdstip).getTime(), dutje:eigen.dutje, norm, eigen };
+  const L = slaapLijst(id), last = L[L.length - 1];
+  if (!last || Date.now() - last.eind > 8 * 36e5) return { geen:true, norm, eigen };
+  let lo = norm.min, hi = norm.max;
+  if (eigen.wakker) { const m = Math.min(norm.max * 1.25, Math.max(norm.min * 0.75, eigen.wakker)); lo = m - 15; hi = m + 15; }
+  return { wakkerSinds:last.eind, van:last.eind + lo * 6e4, tot:last.eind + hi * 6e4, norm, eigen };
+}
+function slaapCard(naam) {
+  const b = baby(), p = slaapVoorspelling();
+  if (!b.geboortemoment && p.geen) return null;
+  const head = cardHead(`Slaap${naam ? ' · ' + naam : ''}`, h('button', { class:'link', onclick:() => goTo('tijdlijn', 'ritme') }, 'Ritme'));
+  const normTxt = `Wakkertijd bij ${p.norm.label}: ${p.norm.min}–${p.norm.max} min` + (p.eigen.wakker ? ` · bij ${b.naam || 'je baby'} meestal ${durTxt(p.eigen.wakker * 6e4)}` : '');
+  const jong = p.norm.dagen != null && p.norm.dagen < 42;
+  const note = h('p', { class:'note' }, normTxt + '. ' + (jong ? 'In de eerste weken slaapt een baby nog wanneer het nodig is: zie dit als richtlijn.' : 'Let vooral op moe-signalen: gapen, wegkijken, in de ogen wrijven.'));
+  if (p.slaapt) return card(null, head, h('div', { class:'next' },
+    h('div', {}, h('strong', {}, 'Slaapt nu'), h('span', { class:'muted' }, `sinds ${hhmm(p.sinds)} (`, h('span', { 'data-since':p.sinds }, durTxt(Date.now() - p.sinds)), ')')),
+    p.dutje ? h('div', { class:'side' }, 'Dutjes meestal', h('b', {}, durTxt(p.dutje * 6e4)), `wakker rond ${hhmm(p.sinds + p.dutje * 6e4)}`) : null), note);
+  if (p.geen) return card(null, head, h('p', { class:'line muted' }, 'Registreer slaap (😴 Slaap) en Kraamhulp voorspelt wanneer je baby weer moe wordt.'), note);
+  const nu = Date.now(), moe = nu >= p.van, laat = nu > p.tot;
+  return card(null, head, h('div', { class:'next' + (laat ? ' due' : '') },
+    h('div', {},
+      h('strong', { 'data-due':p.van }, moe ? (laat ? 'Nu, al over tijd' : 'Nu moe') : `Rond ${hhmm((p.van + p.tot) / 2)}`),
+      h('span', { class:'muted', 'data-left':moe ? null : p.van }, moe ? `tussen ${hhmm(p.van)} en ${hhmm(p.tot)}` : `over ${durTxt(p.van - nu)}`)),
+    h('div', { class:'side' }, 'Wakker sinds', h('b', {}, hhmm(p.wakkerSinds)), durTxt(nu - p.wakkerSinds))),
+    moe ? null : h('p', { class:'note', style:'margin-top:6px' }, `Volgende slaapje tussen ${hhmm(p.van)} en ${hhmm(p.tot)}.`), note);
+}
+
+// ================== RITME ==================
+// Een ritme opbouwen: het patroon van de afgelopen dagen (slaap en voedingen op een tijdbalk) en een dagplan
+// volgens eten – wakker – slapen, dat begint op een vaste tijd en eindigt met een vaste bedtijd.
+const tijdOp = (hhmmStr, dag) => { const [u, m] = String(hhmmStr || '').split(':').map(Number); const d = new Date(dag); d.setHours(u || 0, m || 0, 0, 0); return d.getTime(); };
+const ritmeStart = () => S.set.ritmeStart || '07:00';
+const ritmeBed = () => S.set.ritmeBed || '19:30';
+function ritmePlan(b, dag = Date.now()) {
+  const start = tijdOp(ritmeStart(), dag);
+  let bed = tijdOp(ritmeBed(), dag); if (bed <= start) bed += 864e5;
+  const iv = (num(S.set.voedingUren) || 3) * 36e5, norm = wakkerNorm(b), eigen = eigenSlaap(b.babyId);
+  const ww = Math.min(iv / 6e4 - 30, eigen.wakker || (norm.min + norm.max) / 2) * 6e4;
+  const out = [];
+  for (let t = start; t < bed - 45 * 6e4; t += iv) {
+    out.push({ t, soort:'voed' });
+    const nap = t + ww, eind = Math.min(t + iv, bed - 30 * 6e4);
+    if (eind - nap >= 20 * 6e4) out.push({ t:nap, soort:'slaap', tot:eind });
+  }
+  out.push({ t:bed - 30 * 6e4, soort:'bed' });
+  return { items:out, start, bed, ww:ww / 6e4, iv };
+}
+function ritmeTijdbalk(b, dagen) {
+  const W = 340, rowH = 18, gap = 6, pl = 44, pr = 4, top = 4, H = top + dagen.length * (rowH + gap) + 14;
+  const sx = (t, d0) => pl + (t - d0) / 864e5 * (W - pl - pr);
+  const L = slaapLijst(b.babyId), loopt = sleeping(b.babyId);
+  if (loopt) L.push({ start:new Date(loopt.tijdstip).getTime(), eind:Date.now() });
+  const voed = forBaby(b.babyId).filter(e => (e.type === 'borst' || e.type === 'fles') && e.status !== 'verwijderd').map(e => new Date(e.tijdstip).getTime());
+  let g = '';
+  dagen.forEach((d0, i) => {
+    const y = top + i * (rowH + gap), d1 = d0 + 864e5;
+    g += `<rect class="r-bg" x="${pl}" y="${y}" width="${W - pl - pr}" height="${rowH}" rx="4"/>`;
+    g += `<text class="b-lbl" x="${pl - 4}" y="${y + 13}" text-anchor="end">${esc(new Date(d0).toLocaleDateString('nl-NL', { weekday:'short', day:'numeric' }))}</text>`;
+    for (const s of L) {
+      const a = Math.max(s.start, d0), z = Math.min(s.eind, d1, Date.now());
+      if (z > a) g += `<rect class="b-accent" x="${sx(a, d0).toFixed(1)}" y="${y + 2}" width="${Math.max(1.5, sx(z, d0) - sx(a, d0)).toFixed(1)}" height="${rowH - 4}" rx="2"/>`;
+    }
+    for (const t of voed) if (t >= d0 && t < d1) g += `<rect class="b-s1" x="${(sx(t, d0) - 1).toFixed(1)}" y="${y - 1}" width="2.5" height="${rowH + 2}" rx="1"/>`;
+    if (Date.now() >= d0 && Date.now() < d1) g += `<line class="r-nu" x1="${sx(Date.now(), d0).toFixed(1)}" x2="${sx(Date.now(), d0).toFixed(1)}" y1="${y - 2}" y2="${y + rowH + 2}"/>`;
+  });
+  const y = top + dagen.length * (rowH + gap) + 8;
+  for (let u = 0; u <= 24; u += 6) {
+    const t = dagen[0] + u * 36e5;
+    g += `<text class="b-lbl" x="${sx(t, dagen[0]).toFixed(1)}" y="${y}" text-anchor="${u === 0 ? 'start' : u === 24 ? 'end' : 'middle'}">${hhmm(t)}</text>`;
+  }
+  const box = h('div', { class:'bars' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Slaap en voedingen per dag">${g}</svg>`;
+  return box;
+}
+function viewRitme() {
+  const b = baby(), out = [], ro = !S.canEdit;
+  if (!b.babyId) return [card(null, h('p', { class:'muted' }, 'Voeg eerst een baby toe.'))];
+  // Dagen lopen van het begin van de dag tot dezelfde tijd de volgende ochtend, zodat de nacht niet in tweeën valt
+  const nu = Date.now(); let d0 = tijdOp(ritmeStart(), nu); if (d0 > nu) d0 -= 864e5;
+  const dagen = Array.from({ length:7 }, (_, i) => d0 - i * 864e5);
+  const L = slaapLijst(b.babyId), bedVan = d => { let x = tijdOp(ritmeBed(), d); if (x <= d) x += 864e5; return x; };
+  const stat = dagen.map(d => {
+    const bed = bedVan(d), deel = (a, z) => L.reduce((m, s) => m + Math.max(0, Math.min(s.eind, z) - Math.max(s.start, a)), 0);
+    const nacht = L.filter(s => s.start >= bed - 36e5 && s.start < d + 864e5);
+    return { d, dag:deel(d, bed), nacht:deel(bed, d + 864e5), langst:nacht.reduce((m, s) => Math.max(m, s.eind - s.start), 0) };
+  });
+  const naam = multi() ? ` · ${b.naam}` : '';
+  out.push(card(`Patroon${naam}`,
+    h('p', { class:'muted', style:'margin:0 0 8px;font-size:.82rem' }, `Elke balk is een dag van ${ritmeStart()} tot ${ritmeStart()} de volgende ochtend. Zo zie je een ritme ontstaan.`),
+    h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-acc' }), 'Slaap'), h('span', {}, h('i', { class:'l-s1' }), 'Voeding')),
+    ritmeTijdbalk(b, dagen),
+    stat.some(x => x.dag || x.nacht) ? h('table', { class:'data' },
+      h('tr', {}, h('th', {}, 'Dag'), h('th', {}, 'Overdag'), h('th', {}, '’s Nachts'), h('th', {}, 'Langste nacht')),
+      stat.map(x => h('tr', {}, h('td', {}, shortD(x.d)), h('td', {}, x.dag ? durTxt(x.dag) : '–'), h('td', {}, x.nacht ? durTxt(x.nacht) : '–'), h('td', {}, x.langst ? durTxt(x.langst) : '–'))))
+      : h('p', { class:'muted' }, 'Nog geen slaap geregistreerd. Registreer een paar dagen slaap en voedingen, dan zie je hier het patroon.'),
+    h('p', { class:'note' }, `Overdag is ${ritmeStart()}–${ritmeBed()}. Alleen geregistreerde slaap telt mee.`)));
+
+  const plan = ritmePlan(b), act = forBaby(b.babyId).filter(e => e.status !== 'verwijderd');
+  const echteVoed = act.filter(e => e.type === 'borst' || e.type === 'fles').map(e => new Date(e.tijdstip).getTime());
+  const echteSlaap = act.filter(e => e.type === 'slaap').map(e => new Date(e.tijdstip).getTime());
+  const dichtst = (lijst, t, max) => lijst.filter(x => Math.abs(x - t) <= max).sort((a, z) => Math.abs(a - t) - Math.abs(z - t))[0];
+  const volgende = plan.items.find(x => x.t > nu - 15 * 6e4);
+  const rij = x => {
+    const echt = x.soort === 'voed' ? dichtst(echteVoed, x.t, plan.iv / 2) : x.soort === 'slaap' ? dichtst(echteSlaap, x.t, 60 * 6e4) : null;
+    const verschil = echt ? Math.round((echt - x.t) / 6e4) : 0;
+    const label = x.soort === 'voed' ? '🍼 Voeden, daarna even wakker' : x.soort === 'slaap' ? `😴 Slaapje (tot ${hhmm(x.tot)})` : '🌙 Bedritueel, laatste voeding en naar bed';
+    return h('div', { class:'vit' + (x === volgende ? ' due' : '') },
+      h('div', {}, h('strong', {}, hhmm(x.t)), ' ', label, x === volgende ? h('span', { class:'badge', style:'margin-left:6px' }, 'hierna') : null),
+      h('div', { class:'muted', style:'font-size:.82rem;text-align:right' }, echt ? `✓ ${hhmm(echt)}${Math.abs(verschil) >= 10 ? ` (${verschil > 0 ? '+' : '−'}${durTxt(Math.abs(verschil) * 6e4)})` : ''}` : x.t < nu ? '–' : ''));
+  };
+  const jong = wakkerNorm(b).dagen != null && wakkerNorm(b).dagen < 42;
+  out.push(card(`Dagritme${naam}`,
+    h('p', { class:'muted', style:'margin:0 0 8px;font-size:.85rem' },
+      `Eten – wakker – slapen: na elke voeding is je baby even wakker en slaapt daarna tot de volgende voeding. Voeden elke ${fmtNum(plan.iv / 36e5)} uur, wakkertijd ongeveer ${durTxt(plan.ww * 6e4)}.`),
+    plan.items.map(rij),
+    jong ? h('div', { class:'signal info', style:'margin-top:10px' }, 'In de eerste 6 weken voed je op verzoek, zeker bij borstvoeding. Gebruik dit plan dan alleen als houvast voor overdag; een echt ritme ontstaat meestal pas na 6 tot 8 weken.') : null,
+    h('p', { class:'note' }, 'De ✓ laat zien wanneer het echt gebeurde. Zo zie je of het ritme al past.')));
+
+  out.push(fold('Ritme instellen', false,
+    h('p', { class:'muted' }, 'Kies wanneer de dag begint en wanneer je baby naar bed gaat. De tijd tussen voedingen stel je in bij Instellingen → Signaalgrenzen.'),
+    kvForm([
+      ['ritmeStart', 'Dag begint om', 'time', ritmeStart()],
+      ['ritmeBed', 'Naar bed om', 'time', ritmeBed()],
+    ], async v => {
+      if (!/^\d\d:\d\d$/.test(v.ritmeStart) || !/^\d\d:\d\d$/.test(v.ritmeBed)) return invalid('Vul beide tijden in.');
+      const all = { ...S.set, ritmeStart:v.ritmeStart, ritmeBed:v.ritmeBed };
+      await saveKV('Instellingen', all); S.set = all; render(); toast('Ritme opgeslagen');
+    }, ro)));
+
+  out.push(fold('Tips voor een ritme', false, h('ul', { class:'tips' },
+    h('li', {}, 'Begin de dag elke ochtend rond dezelfde tijd: gordijnen open, voeden, aankleden.'),
+    h('li', {}, 'Overdag licht en geluid, ’s nachts donker en stil. Zo leert je baby het verschil tussen dag en nacht; dat begint rond 6 tot 8 weken.'),
+    h('li', {}, 'Eten – wakker – slapen: laat je baby na het voeden even wakker zijn, zodat drinken en in slaap vallen los van elkaar komen.'),
+    h('li', {}, 'Leg je baby in bed bij de eerste moe-signalen (gapen, wegkijken, in de ogen wrijven), voordat hij of zij overmoe raakt.'),
+    h('li', {}, 'Een kort, vast bedritueel helpt: badje of verschonen, slaapzak aan, voeden, liedje, in bed.'),
+    h('li', {}, 'Voed bij honger altijd, ook als het nog geen tijd is volgens het plan.')),
+    h('p', { class:'note' }, 'Bronnen: Ouders van Nu (slaapritme en wakkertijd), Cleveland Clinic (wake windows by age). Twijfel je over slaap of groei? Vraag het consultatiebureau.')));
+  return out;
+}
+
 // ================== STATISTIEKEN ==================
 function statDays(n) {
   const out = [], today = new Date(); today.setHours(0, 0, 0, 0);
@@ -1140,8 +1273,7 @@ function describe(e) {
   switch (e.type) {
     case 'borst':   return e.status === 'lopend' ? `Borst ${d.kant || ''} · loopt` : `Borst ${d.kant || ''} · ${w} min`;
     case 'fles':    return `Fles ${w} ml${d.soort ? ' · ' + d.soort : ''}`;
-    case 'kolven':  return e.status === 'lopend' ? `Kolven ${kantTxt(d.kant)} · loopt`
-                      : `Kolven moeder ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})${d.min ? ` · ${d.min} min` : ''}`;
+    case 'kolven':  return `Kolven moeder ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})`;
     case 'plas':    return 'Plasluier';
     case 'poep':    return 'Poepluier' + [d.nat === 'ja' ? 'ook nat' : '', d.kleur, d.consistentie].filter(Boolean).map(x => ' · ' + x).join('');
     case 'temp':    return `Temperatuur ${fmtNum(w)} °C`;
@@ -1309,41 +1441,23 @@ function onQuick(type, opts = {}) {
       });
     }
 
-    case 'kolven': {
-      const lopend = kolving();
-      if (lopend) return openForm({
-        title:'🥛 Kolven', noBaby:true,
-        intro:`Kolven ${kantTxt(lopend.details?.kant)} sinds ${fmtTime(lopend.tijdstip)} (${dur(Date.now() - new Date(lopend.tijdstip))}).`,
-        actions:[{ label:'⏹ Klaar', onClick:() => stopKolven(lopend) },
-                 ...(lopend.details?.kant !== 'beide' ? [{ label:'⇄ Wissel kant', cls:'secondary', onClick:() => wisselKolfKant(lopend) }] : [])],
-      });
-      const last = lastKolf(), d = last?.details || {};
-      const tip = last ? `Vorige keer ${ago(last.tijdstip)}: ${fmtNum(last.waarde || 0, 0)} ml (links ${fmtNum(d.links || 0, 0)} · rechts ${fmtNum(d.rechts || 0, 0)})${d.min ? ` in ${d.min} min` : ''}.` : null;
-      return openForm({
-        title:'🥛 Kolven', noBaby:true,
-        intro:tip,
-        actions:[{ label:'▶ Links', onClick:() => startKolven('links') },
-                 { label:'▶ Rechts', onClick:() => startKolven('rechts') },
-                 { label:'▶ Beide', onClick:() => startKolven('beide') }],
-        fields:[
-          { name:'links', label:'Of achteraf invoeren: links (ml)', type:'number' },
-          { name:'rechts', label:'Rechts (ml)', type:'number' },
-          { name:'min', label:'Duur (minuten, optioneel)', type:'number' },
-          bewaarField(),
-          tijdField(),
-        ],
-        onSubmit:async v => {
-          const l = num(v.links) || 0, r = num(v.rechts) || 0, m = num(v.min);
-          if (!(l + r > 0)) return invalid('Vul minstens één hoeveelheid in.');
-          if (v.min && !(m > 0 && m < 240)) return invalid('Vul de duur in minuten in.');
-          const t = fromLocalInput(v.tijdstip), details = { links:l, rechts:r };
-          if (m > 0) details.min = m;
-          await addEntry('kolven', { waarde:l + r, details, tijdstip:t });
-          if (v.bewaren) await voorraadErbij(l + r, v.bewaren, t);
-          toast(v.bewaren ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
-        },
-      });
-    }
+    case 'kolven': return openForm({
+      title:'🥛 Kolven', noBaby:true,
+      fields:[
+        { name:'links', label:'Links (ml)', type:'number', focus:true },
+        { name:'rechts', label:'Rechts (ml)', type:'number' },
+        bewaarField(),
+        tijdField(),
+      ],
+      onSubmit:async v => {
+        const l = num(v.links) || 0, r = num(v.rechts) || 0;
+        if (!(l + r > 0)) return invalid('Vul minstens één hoeveelheid in.');
+        const t = fromLocalInput(v.tijdstip);
+        await addEntry('kolven', { waarde:l + r, details:{ links:l, rechts:r }, tijdstip:t });
+        if (v.bewaren) await voorraadErbij(l + r, v.bewaren, t);
+        toast(v.bewaren ? '🥛 Kolven opgeslagen en in de voorraad gezet' : '🥛 Kolven opgeslagen');
+      },
+    });
 
     case 'poep': return openForm({
       title:'💩 Poepluier',
@@ -1687,18 +1801,15 @@ function viewToday() {
 
   // Timers van alle baby's blijven zichtbaar (handig bij een tweeling)
   for (const e of running()) {
-    const kant = e.details?.kant, kolf = e.type === 'kolven';
-    const wie = kolf ? 'Moeder · ' : multi() ? `${babyName(e.babyId)} · ` : '';
-    const perKant = kolf && kant !== 'beide' && (num(e.details?.minLinks) || num(e.details?.minRechts));
+    const kant = e.details?.kant;
+    const wie = multi() ? `${babyName(e.babyId)} · ` : '';
     out.push(card(null, h('div', { class:'timer' },
-      h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kolf ? kantTxt(kant) : kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
-        h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00'),
-        perKant ? h('div', { class:'muted' }, `Eerder: links ${Math.round(num(e.details.minLinks) || 0)} min · rechts ${Math.round(num(e.details.minRechts) || 0)} min`) : null),
+      h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
+        h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00')),
       S.canEdit ? h('div', { class:'row' },
-        h('button', { onclick:() => kolf ? stopKolven(e) : run(() => stopTimer(e)) }, e.type === 'slaap' ? '⏰ Wakker' : kolf ? '⏹ Klaar' : '⏹ Stop'),
+        h('button', { onclick:() => run(() => stopTimer(e)) }, e.type === 'slaap' ? '⏰ Wakker' : '⏹ Stop'),
         e.type === 'borst' ? h('button', { class:'secondary', onclick:() => run(async () => {
           await stopTimer(e); await startBorst(kant === 'links' ? 'rechts' : 'links', e.babyId); }) }, '⇄ Wissel kant') : null,
-        kolf && kant !== 'beide' ? h('button', { class:'secondary', onclick:() => run(() => wisselKolfKant(e)) }, '⇄ Wissel kant') : null,
         h('button', { class:'link', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'Annuleren')) : null)));
   }
 
@@ -1728,6 +1839,9 @@ function viewToday() {
         nf.running ? null : h('div', { class:'side' }, 'Laatste', h('b', {}, hhmm(nf.last.tijdstip)), ago(nf.last.tijdstip))),
       h('p', { class:'note' }, `Elke ${fmtNum(nf.uren)} uur (aan te passen bij Instellingen)` + (nf.avg ? ` · afgelopen 24 uur gemiddeld elke ${durTxt(nf.avg)}` : '') + '.')));
   }
+
+  const sc = slaapCard(naam);
+  if (sc) out.push(sc);
 
   if (S.canEdit) {
     out.push(card(null, naam ? cardHead(`Registreren voor ${naam}`) : null, h('div', { class:'quick' },
@@ -1803,12 +1917,13 @@ function viewToday() {
 }
 
 function viewTimeline() {
-  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
+  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ['ritme', 'Ritme'], ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
     h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
   const exp = h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
   if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
   if (S.tlMode === 'grafiek') return [card(null, seg), ...viewStats()];
   if (S.tlMode === 'mijlpaal') return [card(null, seg), ...viewMijlpalen()];
+  if (S.tlMode === 'ritme') return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
     Object.entries(TYPES).filter(([k]) => k !== 'herinnering').map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
@@ -2278,8 +2393,6 @@ function handoverLines(d) {
   }
   const M = [];
   if (d.kolf.length) M.push(`🥛 ${d.kolf.length}× gekolfd, samen ${sumVal(d.kolf)} ml (links ${kolfKant(d.kolf, 'links')} · rechts ${kolfKant(d.kolf, 'rechts')})`);
-  const kl = kolving();
-  if (kl) M.push(`▶️ Loopt nu: kolven ${kantTxt(kl.details?.kant)} sinds ${fmtTime(kl.tijdstip)}`);
   for (const e of d.moeder) M.push(`${TYPES[e.type].icon} ${fmtTime(e.tijdstip)} ${describe(e).replace(/^(Moeder: |Herstel moeder · ?)/, '')}${e.notitie ? ' · ' + e.notitie : ''}`);
   if (d.voorraad.length) M.push(`🧊 Voorraad: ${sumVal(d.voorraad)} ml in ${d.voorraad.length} portie${d.voorraad.length === 1 ? '' : 's'}, eerst geven: ${fmtNum(d.voorraad[0].waarde, 0)} ml (${voorraadPlek(d.voorraad[0])})`);
   if (M.length) out.push({ title:'Moeder', lines:M });
@@ -2750,6 +2863,7 @@ function tick() {
     try { navigator.vibrate?.([300, 150, 300]); } catch {}
   }
   checkNotes();
+  document.querySelectorAll('[data-since]').forEach(el => { el.textContent = durTxt(Date.now() - Number(el.dataset.since)); });
   document.querySelectorAll('[data-start]').forEach(el => {
     const s = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.start)) / 1000));
     const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;

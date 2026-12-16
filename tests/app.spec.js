@@ -301,24 +301,14 @@ test('link uit de deelmail toont een uitnodiging om het logboek te openen', asyn
   await expect(page.locator('section.card', { hasText: 'Uitnodiging' })).toHaveCount(0);
 });
 
-test('kolven met timer per kant, wisselen en daarna ml per kant invullen', async ({ page }) => {
+test('gekolfde melk per kant op Vandaag en in de grafiek', async ({ page }) => {
   const errors = await openApp(page);
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Kolven/ }).click();
-  await dlg(page).getByRole('button', { name: '▶ Links' }).click();
-  await expect(page.locator('#toast')).toContainText('Kolven links gestart');
-  const timer = page.locator('section.card', { has: page.locator('.timer') });
-  await expect(timer).toContainText('Moeder · 🥛 Kolven links');
-  await timer.getByRole('button', { name: '⇄ Wissel kant' }).click();
-  await expect(timer).toContainText('Kolven rechts');
-  await timer.getByRole('button', { name: '⏹ Klaar' }).click();
   await dlg(page).getByLabel('Links (ml)').fill('50');
   await dlg(page).getByLabel('Rechts (ml)').fill('70');
   await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
-  await expect(page.locator('#toast')).toContainText('Kolven opgeslagen');
-  await expect(timer).toHaveCount(0);
   await expect(moeder).toContainText('Vandaag 120 ml gekolfd (1×: links 50 · rechts 70)');
-  // grafiek per kant
   await page.locator('#nav button[data-view="tijdlijn"]').click();
   await page.getByRole('button', { name: 'Grafieken' }).click();
   const kaart = page.locator('section.card', { has: page.locator('h2', { hasText: 'Gekolfd door moeder' }) });
@@ -349,5 +339,25 @@ test('eigen herinnering: aanmaken, aan de beurt, afvinken en herhalen', async ({
   await expect(kaart()).not.toContainText('Nu (gepland');
   await page.locator('#nav button[data-view="tijdlijn"]').click();
   await expect(page.locator('main')).toContainText('Geen registraties gevonden');
+  expect(errors).toEqual([]);
+});
+
+test('slaapvoorspelling na een slaapje en het ritme met patroon en dagplan', async ({ page }) => {
+  const sliep = new Date(Date.now() - 2 * 36e5).toISOString();
+  const errors = await openApp(page, seedLog({ dagenOud: 20, log: [
+    { id: 's1', tijdstip: sliep, babyId: 'b1', type: 'slaap', waarde: 90, eenheid: 'min', details: {}, notitie: '', door: 'Testouder', aangemaakt: sliep, status: 'actief' },
+  ] }));
+  const slaap = page.locator('section.card', { has: page.locator('h2', { hasText: /^Slaap$/ }) });
+  // wakker sinds 30 min, wakkertijd bij 0–6 weken is 45–60 min
+  await expect(slaap).toContainText('Wakker sinds');
+  await expect(slaap).toContainText('Volgende slaapje tussen');
+  await expect(slaap).toContainText('0–6 weken: 45–60 min');
+  await slaap.getByRole('button', { name: 'Ritme' }).click();
+  await expect(page.locator('h2', { hasText: 'Patroon' })).toBeVisible();
+  await expect(page.locator('.bars svg[aria-label="Slaap en voedingen per dag"]')).toBeVisible();
+  const plan = page.locator('section.card', { has: page.locator('h2', { hasText: 'Dagritme' }) });
+  await expect(plan).toContainText('07:00');
+  await expect(plan).toContainText('Bedritueel');
+  await expect(plan).toContainText('voed je op verzoek');
   expect(errors).toEqual([]);
 });
