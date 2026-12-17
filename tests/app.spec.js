@@ -409,3 +409,23 @@ test('elke portie in de melkvoorraad krijgt een code met datum en volgnummer', a
   await expect(voorraad.locator('.code')).toHaveText([code(1), code(2)]);
   expect(errors).toEqual([]);
 });
+
+test('mijlpaalmelding op Vandaag is weg te klikken en blijft in de lijst Mijlpalen', async ({ page }) => {
+  const t = new Date(Date.now() - 36e5).toISOString();
+  const w = { id: 'w1', tijdstip: t, babyId: 'b1', type: 'gewicht', waarde: 3450, eenheid: 'g', details: {}, notitie: '',
+    door: 'Testouder', aangemaakt: t, status: 'actief' };
+  const errors = await openApp(page, seedLog({ log: [w] }));
+  const melding = page.locator('section.card', { hasText: 'Noor: terug op geboortegewicht!' });
+  await expect(melding).toBeVisible();
+  await melding.getByRole('button', { name: 'Melding sluiten' }).click();
+  await expect(page.getByText('Noor: terug op geboortegewicht!')).toHaveCount(0);
+  // na herladen blijft hij weg
+  await page.reload();
+  await expect(page.locator('#babyline')).toContainText('Noor');
+  await expect(page.getByText('Noor: terug op geboortegewicht!')).toHaveCount(0);
+  // in de lijst Mijlpalen staat hij nog
+  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await page.getByRole('button', { name: 'Mijlpalen', exact: true }).click();
+  await expect(page.locator('ul.list')).toContainText('Terug op geboortegewicht');
+  expect(errors).toEqual([]);
+});
