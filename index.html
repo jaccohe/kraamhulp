@@ -2314,12 +2314,18 @@ function viewMijlpalen() {
     h('p', { class:'muted', style:'margin:10px 0 0;font-size:.82rem' }, '“Terug op geboortegewicht” en leeftijden (1 week, 6 weken, …) herkent de app zelf.')));
   return out;
 }
-// Felicitatie op Vandaag: automatische mijlpaal of vastgelegde mijlpaal van de afgelopen 2 dagen
+// Felicitatie op Vandaag: automatische mijlpaal of vastgelegde mijlpaal van de afgelopen 2 dagen.
+// Wegklikken onthoudt dit apparaat per mijlpaal; in de lijst Mijlpalen blijft hij gewoon staan.
+const mijlpaalKey = (b, m) => m.e ? 'e:' + m.e.id : `${b.babyId}:${m.id}:${m.tijdstip}`;
 function mijlpaalCard(b) {
-  const recent = mijlpalenVan(b).filter(m => (m.id === 'gewicht' || !m.auto) && Date.now() - new Date(m.tijdstip) < 2 * 864e5 && new Date(m.tijdstip) <= Date.now());
+  const weg = new Set(lsGet('kh.mijlpaalWeg', []));
+  const recent = mijlpalenVan(b).filter(m => (m.id === 'gewicht' || !m.auto) && Date.now() - new Date(m.tijdstip) < 2 * 864e5 && new Date(m.tijdstip) <= Date.now()
+    && !weg.has(mijlpaalKey(b, m)));
   if (!recent.length) return null;
+  const sluit = m => { lsSet('kh.mijlpaalWeg', [mijlpaalKey(b, m), ...lsGet('kh.mijlpaalWeg', [])].slice(0, 50)); render(); };
   return card(null, recent.map(m => h('div', { class:'safe', style:'margin:4px 0' }, h('span', { class:'ms-ico' }, '🎉'),
-    h('div', {}, h('strong', {}, `${b.naam || 'Je baby'}: ${m.label.charAt(0).toLowerCase() + m.label.slice(1)}!`), h('p', { class:'muted', style:'margin:2px 0 0' }, m.notitie || fmtDay(m.tijdstip))))));
+    h('div', { style:'flex:1' }, h('strong', {}, `${b.naam || 'Je baby'}: ${m.label.charAt(0).toLowerCase() + m.label.slice(1)}!`), h('p', { class:'muted', style:'margin:2px 0 0' }, m.notitie || fmtDay(m.tijdstip))),
+    h('button', { class:'link', style:'padding:0 4px;font-size:1.2rem;line-height:1;color:var(--muted)', 'aria-label':'Melding sluiten', title:'Sluiten', onclick:() => sluit(m) }, '✕'))));
 }
 
 // ================== SNELKOPPELINGEN (lang drukken op het app-icoon) ==================
