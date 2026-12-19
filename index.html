@@ -95,6 +95,8 @@
   .quick { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
   .quick button { background:var(--bg); color:var(--text); border:1px solid var(--line); padding:10px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:.8rem; }
   .quick button span { font-size:1.35rem; }
+  .ms-fase { text-transform:none; margin:14px 0 6px; }
+  .ms-fase:first-of-type { margin-top:2px; }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .stats strong { display:block; font-size:1.15rem; }
   .stats small.sub { display:block; color:var(--muted); font-size:.78rem; margin-top:1px; }
@@ -2254,14 +2256,39 @@ function viewGroei() {
 
 // ================== MIJLPALEN ==================
 const MIJLPALEN = [
-  { id:'thuis', icon:'🏠', label:'Eerste nacht thuis' },
-  { id:'badje', icon:'🛁', label:'Eerste badje' },
-  { id:'navel', icon:'🌼', label:'Navelstreng eraf' },
-  { id:'wandeling', icon:'🚼', label:'Eerste wandeling' },
-  { id:'lach', icon:'😊', label:'Eerste lach' },
-  { id:'nacht', icon:'🌙', label:'Eerste lange nacht (5 uur of meer)' },
-  { id:'hoofd', icon:'💪', label:'Hoofdje even optillen' },
-  { id:'omrollen', icon:'🔄', label:'Eerste keer omgerold' },
+  // Eerste weken
+  { id:'thuis', fase:'Eerste weken', icon:'🏠', label:'Eerste nacht thuis' },
+  { id:'badje', fase:'Eerste weken', icon:'🛁', label:'Eerste badje' },
+  { id:'navel', fase:'Eerste weken', icon:'🌼', label:'Navelstreng eraf' },
+  { id:'wandeling', fase:'Eerste weken', icon:'🚼', label:'Eerste wandeling' },
+  { id:'draagzak', fase:'Eerste weken', icon:'🤗', label:'Eerste keer in de draagzak' },
+  { id:'kraamtijd', fase:'Eerste weken', icon:'🎀', label:'Kraamtijd afgerond' },
+  { id:'cb', fase:'Eerste weken', icon:'🩺', label:'Eerste bezoek consultatiebureau' },
+  // Eerste maanden
+  { id:'lach', fase:'Eerste maanden', icon:'😊', label:'Eerste lach' },
+  { id:'nacht', fase:'Eerste maanden', icon:'🌙', label:'Eerste lange nacht (5 uur of meer)' },
+  { id:'hoofd', fase:'Eerste maanden', icon:'💪', label:'Hoofdje even optillen' },
+  { id:'handjes', fase:'Eerste maanden', icon:'👐', label:'Ontdekt de eigen handjes' },
+  { id:'brabbel', fase:'Eerste maanden', icon:'💬', label:'Eerste brabbelgeluidjes' },
+  { id:'schaterlach', fase:'Eerste maanden', icon:'😂', label:'Eerste schaterlach' },
+  { id:'grijpen', fase:'Eerste maanden', icon:'🧸', label:'Pakt zelf speelgoed vast' },
+  { id:'prikjes', fase:'Eerste maanden', icon:'💉', label:'Eerste prikjes' },
+  { id:'omrollen', fase:'Eerste maanden', icon:'🔄', label:'Eerste keer omgerold' },
+  { id:'doorslapen', fase:'Eerste maanden', icon:'🌟', label:'Hele nacht doorgeslapen' },
+  // Later
+  { id:'hapje', fase:'Later', icon:'🥄', label:'Eerste hapje' },
+  { id:'tandje', fase:'Later', icon:'🦷', label:'Eerste tandje' },
+  { id:'zitten', fase:'Later', icon:'🪑', label:'Zelf zitten' },
+  { id:'kruipen', fase:'Later', icon:'🐢', label:'Eerste keer gekropen' },
+  { id:'zwaaien', fase:'Later', icon:'👋', label:'Eerste keer gezwaaid' },
+  { id:'staan', fase:'Later', icon:'🧍', label:'Zelf opgetrokken tot staan' },
+  { id:'woordje', fase:'Later', icon:'🗣️', label:'Eerste woordje' },
+  { id:'stapjes', fase:'Later', icon:'👣', label:'Eerste stapjes' },
+  // Bijzondere momenten
+  { id:'opa-oma', fase:'Bijzondere momenten', icon:'👵', label:'Eerste keer bij opa en oma' },
+  { id:'feestdagen', fase:'Bijzondere momenten', icon:'🎄', label:'Eerste feestdagen' },
+  { id:'zwemmen', fase:'Bijzondere momenten', icon:'🏊', label:'Eerste keer zwemmen' },
+  { id:'vakantie', fase:'Bijzondere momenten', icon:'🧳', label:'Eerste vakantie of logeerpartij' },
 ];
 // Automatisch herkende mijlpalen (niet opgeslagen, berekend uit de gegevens)
 function autoMijlpalen(b) {
@@ -2273,8 +2300,19 @@ function autoMijlpalen(b) {
       .sort((a, c) => new Date(a.tijdstip) - new Date(c.tijdstip)).find(e => num(e.waarde) >= g);
     if (hit) out.push({ auto:true, id:'gewicht', icon:'⚖️', label:'Terug op geboortegewicht', tijdstip:hit.tijdstip, notitie:`${fmtNum(hit.waarde, 0)} g (geboren met ${fmtNum(g, 0)} g)` });
   }
-  if (born) for (const [d, label] of [[7, '1 week oud'], [42, '6 weken oud'], [91, '3 maanden oud'], [182, 'Half jaar oud']])
-    if (Date.now() >= born + d * 864e5) out.push({ auto:true, id:'leeftijd' + d, icon:'🎂', label, tijdstip:new Date(born + d * 864e5).toISOString() });
+  if (born) {
+    for (const [d, label] of [[7, '1 week oud'], [14, '2 weken oud'], [42, '6 weken oud'], [91, '3 maanden oud'], [100, '100 dagen oud'], [182, 'Half jaar oud']])
+      if (Date.now() >= born + d * 864e5) out.push({ auto:true, id:'leeftijd' + d, icon:d === 100 ? '💯' : '🎂', label, tijdstip:new Date(born + d * 864e5).toISOString() });
+    // Hele maanden en jaren volgens de kalender (geboren op de 31e: einde van de korte maand)
+    const geb = new Date(born), opMaand = n => {
+      const t = new Date(geb); t.setDate(1); t.setMonth(t.getMonth() + n);
+      t.setDate(Math.min(geb.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return t;
+    };
+    for (const [n, label] of [[1, '1 maand oud'], [9, '9 maanden oud'], [12, '1 jaar oud!']]) {
+      const t = opMaand(n);
+      if (Date.now() >= t.getTime()) out.push({ auto:true, id:'maand' + n, icon:n === 12 ? '🥳' : '🎂', label, tijdstip:t.toISOString() });
+    }
+  }
   return out;
 }
 function mijlpalenVan(b) {
@@ -2309,9 +2347,13 @@ function viewMijlpalen() {
       h('small', { class:'meta' }, m.auto ? '✨ automatisch' : (m.door || '')))))
     : h('p', { class:'muted' }, 'Nog geen mijlpalen. Leg hieronder de eerste vast!'))];
   if (S.canEdit) out.push(card('Vastleggen',
-    h('div', { class:'quick' }, MIJLPALEN.filter(m => !done.has(m.id)).map(m => h('button', { onclick:() => addMijlpaal(m) }, h('span', {}, m.icon), m.label))),
+    ...[...new Set(MIJLPALEN.map(m => m.fase))].flatMap(fase => {
+      const open = MIJLPALEN.filter(m => m.fase === fase && !done.has(m.id));
+      return open.length ? [h('h3', { class:'ms-fase' }, fase),
+        h('div', { class:'quick' }, open.map(m => h('button', { onclick:() => addMijlpaal(m) }, h('span', {}, m.icon), m.label)))] : [];
+    }),
     h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => addMijlpaal(null) }, '✏️ Eigen mijlpaal'),
-    h('p', { class:'muted', style:'margin:10px 0 0;font-size:.82rem' }, '“Terug op geboortegewicht” en leeftijden (1 week, 6 weken, …) herkent de app zelf.')));
+    h('p', { class:'muted', style:'margin:10px 0 0;font-size:.82rem' }, '“Terug op geboortegewicht” en leeftijden (1 week, 1 maand, 100 dagen, … tot 1 jaar) herkent de app zelf.')));
   return out;
 }
 // Felicitatie op Vandaag: automatische mijlpaal of vastgelegde mijlpaal van de afgelopen 2 dagen.

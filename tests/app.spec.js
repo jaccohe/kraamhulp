@@ -429,3 +429,18 @@ test('mijlpaalmelding op Vandaag is weg te klikken en blijft in de lijst Mijlpal
   await expect(page.locator('ul.list')).toContainText('Terug op geboortegewicht');
   expect(errors).toEqual([]);
 });
+
+test('mijlpalen: meer leeftijden automatisch en meer momenten om vast te leggen, per fase', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 400 }));
+  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await page.getByRole('button', { name: 'Mijlpalen', exact: true }).click();
+  const lijst = page.locator('ul.list');
+  for (const t of ['2 weken oud', '1 maand oud', '100 dagen oud', '9 maanden oud', '1 jaar oud!']) await expect(lijst).toContainText(t);
+  const vast = page.locator('section.card', { has: page.locator('h2', { hasText: 'Vastleggen' }) });
+  await expect(vast.locator('h3')).toHaveText(['Eerste weken', 'Eerste maanden', 'Later', 'Bijzondere momenten']);
+  await vast.getByRole('button', { name: /Eerste tandje/ }).click();
+  await dlg(page).getByRole('button', { name: 'Vastleggen' }).click();
+  await expect(lijst).toContainText('Eerste tandje');
+  await expect(vast.getByRole('button', { name: /Eerste tandje/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
