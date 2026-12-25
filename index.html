@@ -288,7 +288,7 @@ const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleuse
 const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je eigen domein
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 // Houdt je ingelogd (map inlogserver/). Leeg of niet bereikbaar: inloggen gaat rechtstreeks via Google en duurt een uur.
-const LOGIN_SERVER = 'https://login.kraamhulp.online/';
+const LOGIN_SERVER = '';
 
 // ================== CONSTANTEN ==================
 const APP_VERSION = '1.26';
@@ -467,11 +467,11 @@ try { const s = JSON.parse(localStorage.getItem('kh.tok') || 'null'); if (s && D
 const forgetToken = () => { S.token = null; try { localStorage.removeItem('kh.tok'); } catch {} };
 
 // ---- Ingelogd blijven via de inlogserver ----
-// De vernieuwingssleutel zit in een cookie die alleen de inlogserver kan lezen; 'kh.sessie' onthoudt dat die er is.
-const hasSession = () => { try { return !!LOGIN_SERVER && localStorage.getItem('kh.sessie') === '1'; } catch { return false; } };
+// 'kh.sessie' is de vernieuwingssleutel van Google, versleuteld: alleen de inlogserver kan hem gebruiken.
+const session = () => { try { return LOGIN_SERVER ? localStorage.getItem('kh.sessie') : null; } catch { return null; } };
+const hasSession = () => !!session();
 const canSync = () => tokenValid() || hasSession();
-const askServer = (actie, opts) => fetch(LOGIN_SERVER + '?' + actie, { credentials:'include', cache:'no-store', signal:AbortSignal.timeout(15000), ...opts });
-const postServer = (actie, opts) => askServer(actie, { method:'POST', headers:{ 'X-Requested-With':'XmlHttpRequest' }, ...opts });
+const askServer = (actie, opts) => fetch(LOGIN_SERVER + '?' + actie, { cache:'no-store', signal:AbortSignal.timeout(15000), ...opts });
 async function checkServer() {
   if (!LOGIN_SERVER || !navigator.onLine) return;
   try { S.server = (await askServer('status')).ok; } catch { S.server = false; }
@@ -485,24 +485,35 @@ async function ensureToken() {
   return S.renewing;
 }
 async function renewToken() {
+  const sessie = session();
   let res, r;
-  try { res = await postServer('token'); if (res.ok) r = await res.json(); }
+  try {
+    res = await askServer('token', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ sessie }) });
+    if (res.ok) r = await res.json();
+  }
   catch {
     // één keer mislukken is meestal slecht bereik; blijft het misgaan, bied dan een andere manier aan
     if (navigator.onLine && ++S.renewFails >= 3) return false;
     throw new TypeError('inlogserver niet bereikbaar');
   }
-  if (!hasSession()) return false;   // intussen uitgelogd
+  if (session() !== sessie) return !!tokenValid();   // intussen uitgelogd of opnieuw ingelogd
   if (res.status === 401) { try { localStorage.removeItem('kh.sessie'); } catch {} forgetToken(); }
   if (!r?.access_token) return false;
   S.renewFails = 0;
+  if (r.sessie) try { localStorage.setItem('kh.sessie', r.sessie); } catch {}
   setToken(r);
   return true;
 }
 // Inloggen na een tik: via de inlogserver (dan blijf je ingelogd), anders rechtstreeks bij Google (een uur)
 async function connect() {
   if (hasSession() && await ensureToken().catch(() => false)) return true;
-  if (!hasSession() && S.server) { location.assign(LOGIN_SERVER + '?start'); return false; }
+  if (!hasSession() && S.server) {
+    // eenmalig kenmerk: alleen een inlog die op dit apparaat is begonnen, wordt straks geaccepteerd
+    const kenmerk = uid();
+    localStorage.setItem('kh.login', kenmerk);
+    location.assign(LOGIN_SERVER + '?start=' + kenmerk);
+    return false;
+  }
   if (!S.tokenClient) throw new Error('inloggen kan nu niet, probeer het zo opnieuw');
   await requestToken();
   return true;
@@ -2839,17 +2850,15 @@ function login() {
     if (S.sheetId) await loadOrFail();
   });
 }
-async function logout() {
+function logout() {
   if (!confirmLoseQueue('Toch uitloggen?')) return;
   if (S.sheetId) clearLocal(S.sheetId);
   // ook de koppeling vergeten: een ander Google-account kan dit logboek meestal niet openen
   try { localStorage.removeItem('kh.sheetId'); } catch {}
-  const sessie = hasSession();
   // Bij Google intrekken geldt voor al je apparaten; met de inlogserver log je alleen dit apparaat uit
-  if (S.token && !sessie) window.google?.accounts?.oauth2.revoke(S.token, () => {});
+  if (S.token && !hasSession()) window.google?.accounts?.oauth2.revoke(S.token, () => {});
   forgetToken();
   try { localStorage.removeItem('kh.auth'); localStorage.removeItem('kh.sessie'); } catch {}
-  if (sessie) await postServer('uit', { signal:AbortSignal.timeout(4000) }).catch(() => {});
   location.reload();
 }
 function newSheet() {
@@ -3062,10 +3071,13 @@ $('sync').onclick = () => { S.sync.error = ''; flush(); toast(navigator.onLine ?
 // Terug van de inlogserver (?login=…)
 let loginMelding = '';
 try {
-  const uitkomst = new URLSearchParams(location.search).get('login');
+  let uitkomst = new URLSearchParams(location.search).get('login');
   if (uitkomst) {
+    const terug = new URLSearchParams(location.hash.slice(1)), kenmerk = localStorage.getItem('kh.login');
+    localStorage.removeItem('kh.login');
+    if (uitkomst === 'ok' && !(kenmerk && terug.get('k') === kenmerk && terug.get('s'))) uitkomst = 'mislukt';
     history.replaceState(null, '', location.pathname);
-    if (uitkomst === 'ok') { forgetToken(); localStorage.setItem('kh.sessie', '1'); localStorage.setItem('kh.auth', '1'); }
+    if (uitkomst === 'ok') { forgetToken(); localStorage.setItem('kh.sessie', terug.get('s')); localStorage.setItem('kh.auth', '1'); }
     else loginMelding = { geannuleerd:'Inloggen geannuleerd.', toestemming:'Kraamhulp heeft toestemming voor Google Drive nodig. Log opnieuw in en zet het vinkje aan.' }[uitkomst]
       || 'Inloggen is niet gelukt. Probeer het opnieuw.';
   }

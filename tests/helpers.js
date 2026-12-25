@@ -15,12 +15,10 @@ function seedLog({ dagenOud = 5, log = [] } = {}) {
   };
 }
 
-async function openApp(page, storage = seedLog(), { eigenLogin = false } = {}) {
+async function openApp(page, storage = seedLog()) {
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   await page.route(/accounts\.google\.com|apis\.google\.com/, route => route.abort());
-  // Geen inlogserver, tenzij de test er zelf een nabootst (login.spec.js)
-  if (!eigenLogin) await page.route('https://login.kraamhulp.online/**', route => route.abort());
   // Alleen bij de eerste keer laden vullen, zodat herladen de wachtrij niet wist
   await page.addInitScript(items => {
     if (sessionStorage.getItem('seeded')) return;
