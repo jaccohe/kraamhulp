@@ -287,6 +287,8 @@
 const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleusercontent.com';
 const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je eigen domein
 const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
+// Houdt je ingelogd (map inlogserver/). Leeg of niet bereikbaar: inloggen gaat rechtstreeks via Google en duurt een uur.
+const LOGIN_SERVER = 'https://login.kraamhulp.online/';
 
 // ================== CONSTANTEN ==================
 const APP_VERSION = '1.26';
@@ -343,7 +345,7 @@ const GROEI_PREM = {"x":[0.0,0.0027,0.0055,0.0082,0.011,0.0137,0.0164,0.0192,0.0
 
 // ================== STATE ==================
 const S = {
-  token:null, exp:0, tokenClient:null, pickerReady:false,
+  token:null, exp:0, tokenClient:null, server:false, renewing:null, renewFails:0, pickerReady:false,
   sheetId: localStorage.getItem('kh.sheetId'), sheetName:'', canEdit:true,
   log:[], babies:[], babyRows:0, babyId: localStorage.getItem('kh.babyId'), set:{...DEFAULT_SET},
   view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst', statDays:7, dueSeen:'',
@@ -433,6 +435,7 @@ window.gisLoaded = () => {
   $('btnLogin').disabled = false;
   render();
   if (S.token && S.sheetId) { if (!S.booted) run(loadOrFail); }
+  else if (hasSession()) return;   // de inlogserver vernieuwt de sleutel, zie START
   else if (localStorage.getItem('kh.auth')) {
     // eerder ingelogd: probeer stilletjes opnieuw te verbinden (zonder keuzescherm)
     requestToken('none').then(() => { render(); if (S.sheetId) return run(loadOrFail); }).catch(() => { if (S.loaded && navigator.onLine) showExpired(); });
@@ -440,15 +443,18 @@ window.gisLoaded = () => {
 };
 window.gapiLoaded = () => gapi.load('picker', () => { S.pickerReady = true; });
 
+function setToken(r) {
+  S.token = r.access_token;
+  S.exp = Date.now() + r.expires_in * 1000;
+  try { localStorage.setItem('kh.tok', JSON.stringify({ t:S.token, exp:S.exp })); localStorage.setItem('kh.auth', '1'); } catch {}
+  $('banner').hidden = true;
+  setTimeout(flush, 0);
+}
 function requestToken(prompt = '') {
   return new Promise((resolve, reject) => {
     S.tokenClient.callback = r => {
       if (r.error) return reject(new Error(r.error));
-      S.token = r.access_token;
-      S.exp = Date.now() + r.expires_in * 1000;
-      try { localStorage.setItem('kh.tok', JSON.stringify({ t:S.token, exp:S.exp })); localStorage.setItem('kh.auth', '1'); } catch {}
-      $('banner').hidden = true;
-      setTimeout(flush, 0);
+      setToken(r);
       resolve();
     };
     S.tokenClient.error_callback = e => reject(new Error(e.message || 'Inloggen geannuleerd'));
@@ -460,17 +466,60 @@ const tokenValid = () => S.token && Date.now() < S.exp - 60000;
 try { const s = JSON.parse(localStorage.getItem('kh.tok') || 'null'); if (s && Date.now() < s.exp - 60000) { S.token = s.t; S.exp = s.exp; } } catch {}
 const forgetToken = () => { S.token = null; try { localStorage.removeItem('kh.tok'); } catch {} };
 
+// ---- Ingelogd blijven via de inlogserver ----
+// De vernieuwingssleutel zit in een cookie die alleen de inlogserver kan lezen; 'kh.sessie' onthoudt dat die er is.
+const hasSession = () => { try { return !!LOGIN_SERVER && localStorage.getItem('kh.sessie') === '1'; } catch { return false; } };
+const canSync = () => tokenValid() || hasSession();
+const askServer = (actie, opts) => fetch(LOGIN_SERVER + '?' + actie, { credentials:'include', cache:'no-store', signal:AbortSignal.timeout(15000), ...opts });
+const postServer = (actie, opts) => askServer(actie, { method:'POST', headers:{ 'X-Requested-With':'XmlHttpRequest' }, ...opts });
+async function checkServer() {
+  if (!LOGIN_SERVER || !navigator.onLine) return;
+  try { S.server = (await askServer('status')).ok; } catch { S.server = false; }
+  if (S.server && !S.token && !S.loaded) render();   // de inlogknop kan nu gebruikt worden
+}
+// true = er is een geldige sleutel; false = opnieuw inloggen nodig; TypeError = geen verbinding
+async function ensureToken() {
+  if (tokenValid()) return true;
+  if (!hasSession()) return false;
+  S.renewing ??= renewToken().finally(() => { S.renewing = null; });
+  return S.renewing;
+}
+async function renewToken() {
+  let res, r;
+  try { res = await postServer('token'); if (res.ok) r = await res.json(); }
+  catch {
+    // één keer mislukken is meestal slecht bereik; blijft het misgaan, bied dan een andere manier aan
+    if (navigator.onLine && ++S.renewFails >= 3) return false;
+    throw new TypeError('inlogserver niet bereikbaar');
+  }
+  if (!hasSession()) return false;   // intussen uitgelogd
+  if (res.status === 401) { try { localStorage.removeItem('kh.sessie'); } catch {} forgetToken(); }
+  if (!r?.access_token) return false;
+  S.renewFails = 0;
+  setToken(r);
+  return true;
+}
+// Inloggen na een tik: via de inlogserver (dan blijf je ingelogd), anders rechtstreeks bij Google (een uur)
+async function connect() {
+  if (hasSession() && await ensureToken().catch(() => false)) return true;
+  if (!hasSession() && S.server) { location.assign(LOGIN_SERVER + '?start'); return false; }
+  if (!S.tokenClient) throw new Error('inloggen kan nu niet, probeer het zo opnieuw');
+  await requestToken();
+  return true;
+}
+
 function showExpired() {
   const b = $('banner');
   b.replaceChildren('Je sessie is verlopen.',
-    h('button', { onclick:() => run(async () => { await requestToken(); await load(); }) }, 'Opnieuw verbinden'));
+    h('button', { onclick:() => run(async () => { if (await connect()) await load(); }) }, 'Opnieuw verbinden'));
   b.hidden = false;
 }
 
-async function api(url, opts = {}) {
-  if (!tokenValid()) { showExpired(); throw new Error('sessie verlopen'); }
+async function api(url, opts = {}, retry = true) {
+  if (!(await ensureToken())) { showExpired(); throw new Error('sessie verlopen'); }
   const res = await fetch(url, { ...opts,
     headers:{ Authorization:`Bearer ${S.token}`, 'Content-Type':'application/json', ...(opts.headers || {}) } });
+  if (res.status === 401 && retry && hasSession()) { forgetToken(); return api(url, opts, false); }
   if (res.status === 401) { forgetToken(); showExpired(); throw new Error('sessie verlopen'); }
   if (!res.ok) { let m = res.status; try { m = (await res.json()).error.message; } catch {} throw new Error(m); }
   return res.status === 204 ? null : res.json();
@@ -535,7 +584,7 @@ async function flush() {
   try {
     let q = queue();
     while (q.length) {
-      if (!tokenValid()) { if (navigator.onLine) showExpired(); break; }
+      if (!(await ensureToken())) { if (navigator.onLine) showExpired(); break; }
       await append(q[0].tab, q[0].rows);
       q = queue(); q.shift(); lsSet(qKey(), q);
       S.sync.offline = false; S.sync.error = '';
@@ -1775,8 +1824,8 @@ function viewWelcome() {
       h('img', { src:'icons/icon-192.png', alt:'', width:96, height:96 }),
       h('h1', {}, 'Kraamhulp'),
       h('p', {}, 'Samen de eerste weken bijhouden: voedingen, luiers en groei, overzichtelijk op je telefoon.'),
-      h('button', { class:'cta', onclick:login, disabled:!S.tokenClient || offline },
-        offline ? 'Geen internetverbinding' : !S.tokenClient ? 'Even geduld…' : back ? 'Doorgaan met Google' : 'Inloggen met Google'),
+      h('button', { class:'cta', onclick:login, disabled:!(S.tokenClient || S.server) || offline },
+        offline ? 'Geen internetverbinding' : !(S.tokenClient || S.server) ? 'Even geduld…' : back ? 'Doorgaan met Google' : 'Inloggen met Google'),
       h('p', { class:'cta-sub' }, offline ? 'Verbind met internet om in te loggen.' : 'Gratis · geen account bij ons nodig · je gebruikt je eigen Google-account')),
     h('div', { class:'feat fade d1' },
       feat('🍼', 'Met één tik', 'Borst, fles, luiers en temperatuur'),
@@ -2734,7 +2783,7 @@ function viewSettings() {
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
-      h('p', { class:'muted' }, 'Kraamhulp slaat niets op een eigen server op. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
+      h('p', { class:'muted' }, 'Kraamhulp bewaart je gegevens niet op een eigen server. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
   ];
 }
 
@@ -2764,7 +2813,7 @@ function removeBaby(b) {
 }
 
 function render() {
-  const loggedIn = !!S.token || (S.loaded && !!S.sheetId);
+  const loggedIn = !!S.token || hasSession() || (S.loaded && !!S.sheetId);
   saveCache();
   renderSync();
   $('btnLogin').hidden = true;   // inloggen gaat via de knop op de startpagina
@@ -2785,19 +2834,22 @@ function render() {
 // ================== ACTIES ==================
 function login() {
   return run(async () => {
-    await requestToken();
+    if (!(await connect())) return;
     render();
     if (S.sheetId) await loadOrFail();
   });
 }
-function logout() {
+async function logout() {
   if (!confirmLoseQueue('Toch uitloggen?')) return;
   if (S.sheetId) clearLocal(S.sheetId);
   // ook de koppeling vergeten: een ander Google-account kan dit logboek meestal niet openen
   try { localStorage.removeItem('kh.sheetId'); } catch {}
-  if (S.token) google.accounts.oauth2.revoke(S.token, () => {});
+  const sessie = hasSession();
+  // Bij Google intrekken geldt voor al je apparaten; met de inlogserver log je alleen dit apparaat uit
+  if (S.token && !sessie) window.google?.accounts?.oauth2.revoke(S.token, () => {});
   forgetToken();
-  try { localStorage.removeItem('kh.auth'); } catch {}
+  try { localStorage.removeItem('kh.auth'); localStorage.removeItem('kh.sessie'); } catch {}
+  if (sessie) await postServer('uit', { signal:AbortSignal.timeout(4000) }).catch(() => {});
   location.reload();
 }
 function newSheet() {
@@ -2813,9 +2865,9 @@ function newSheet() {
 // fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
 // Met de rechten van Kraamhulp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
 // één keer zelf kiezen; delen alleen is niet genoeg.
-function openPicker(fileId) {
+async function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
-  if (!tokenValid()) return showExpired();
+  if (!(await ensureToken().catch(() => false))) return showExpired();
   const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
   if (typeof fileId === 'string') view.setFileIds(fileId);
   new google.picker.PickerBuilder()
@@ -2877,7 +2929,7 @@ async function enableNotify() {
 }
 // Haal eerst de nieuwste gegevens op: misschien heeft je partner net een voeding geregistreerd
 async function feedNoteFresh(id, naam) {
-  if (navigator.onLine && tokenValid()) { try { await load({ silent:true }); } catch {} }
+  if (navigator.onLine && canSync()) { try { await load({ silent:true }); } catch {} }
   const nf = nextFeed(id);
   if (!nf || nf.running || Date.now() < nf.due) return;
   showNote(`🍼 Tijd voor de voeding${naam}`, `Laatste voeding om ${hhmm(nf.last.tijdstip)} (${ago(nf.last.tijdstip)}).`, 'voeding-' + id);
@@ -2991,23 +3043,39 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { S.view
 setInterval(tick, 1000);
 setInterval(() => {
   flush();
-  if (!document.hidden && tokenValid() && S.loaded && !$('dlg').open) load({ silent:true }).catch(() => {});
+  if (!document.hidden && canSync() && S.loaded && !$('dlg').open) load({ silent:true }).catch(() => {});
 }, 45000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.loaded) return;
-  if (tokenValid()) load({ silent:true }).catch(() => {});
+  if (canSync()) load({ silent:true }).catch(() => {});
   else if (navigator.onLine) requestToken('none').then(() => load({ silent:true })).catch(() => showExpired());
 });
 window.addEventListener('online', () => {
   S.sync.offline = false; renderSync(); flush();
   if (!S.token && !S.loaded) render();
-  if (tokenValid() && S.loaded) load({ silent:true }).catch(() => {});
+  checkServer();
+  if (canSync() && S.loaded) load({ silent:true }).catch(() => {});
+  else if (hasSession() && S.sheetId) run(loadOrFail);
 });
 window.addEventListener('offline', () => { S.sync.offline = true; renderSync(); if (!S.token && !S.loaded) render(); });
 $('sync').onclick = () => { S.sync.error = ''; flush(); toast(navigator.onLine ? 'Bezig met versturen…' : 'Geen internet. Registraties worden verstuurd zodra er weer verbinding is.'); };
+// Terug van de inlogserver (?login=…)
+let loginMelding = '';
+try {
+  const uitkomst = new URLSearchParams(location.search).get('login');
+  if (uitkomst) {
+    history.replaceState(null, '', location.pathname);
+    if (uitkomst === 'ok') { forgetToken(); localStorage.setItem('kh.sessie', '1'); localStorage.setItem('kh.auth', '1'); }
+    else loginMelding = { geannuleerd:'Inloggen geannuleerd.', toestemming:'Kraamhulp heeft toestemming voor Google Drive nodig. Log opnieuw in en zet het vinkje aan.' }[uitkomst]
+      || 'Inloggen is niet gelukt. Probeer het opnieuw.';
+  }
+} catch {}
 restoreCache();   // laat meteen de laatst bekende gegevens zien, ook zonder internet
 render();
-if (tokenValid() && S.sheetId) { S.booted = true; run(loadOrFail); }
+if (loginMelding) toast(loginMelding);
+if (canSync() && S.sheetId) { S.booted = true; run(loadOrFail); }
+else if (hasSession()) ensureToken().then(render, () => {});
+checkServer();
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
 <script>

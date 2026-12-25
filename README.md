@@ -41,7 +41,7 @@ The app itself is in Dutch.
 
 ## How your data is stored
 
-There is no server and no database. Everything is saved in a Google Sheet in **your own Google Drive**, and the app talks to Google directly from your browser. It only requests the `drive.file` permission, so it can only access the spreadsheet it created or that you pick. See the [privacy policy](privacy.html) and [terms](terms.html).
+There is no database, and your log never passes through a server of ours. Everything is saved in a Google Sheet in **your own Google Drive**, and the app talks to Google directly from your browser. It only requests the `drive.file` permission, so it can only access the spreadsheet it created or that you pick. See the [privacy policy](privacy.html) and [terms](terms.html).
 
 On your device the app keeps your display name, the link to your log, the selected baby, your theme choice, a short-lived login token and a copy of your log, so it works without internet. Entries made offline wait on the device until they can be sent. Signing out removes the copy.
 
@@ -62,7 +62,9 @@ The installed app opens fullscreen. After installing on iPhone you need to sign 
 
 ### Signing in
 
-Google gives web apps without a server a login that lasts one hour. Kraamhulp remembers it on your device and reconnects automatically when possible. If your browser blocks that, one tap on **Doorgaan met Google** is enough.
+Google gives web apps without a server a login that lasts one hour. To keep you signed in, Kraamhulp uses a small sign-in server (`inlogserver/`, a single PHP file). It holds the client secret and puts Google's refresh token, encrypted, in an `HttpOnly` cookie on your device; the server itself stores nothing. You stay signed in until you sign out, revoke access, or don't use the app for about six months.
+
+If the sign-in server is missing or down, the app falls back to Google's one-hour login: it reconnects automatically when possible, and otherwise one tap on **Opnieuw verbinden** is enough.
 
 ### Vitamins
 
@@ -142,9 +144,21 @@ const APP_ID    = '123456789012';   // project number, digits only
 
 The client ID and API key are meant to be public, as long as they are restricted as described above.
 
+### 4. Optional: stay signed in
+
+Without this step the app works, but logins last one hour. You need any web hosting with PHP 7.4 or newer (with curl and openssl) and HTTPS, on a **subdomain of the app's own domain**; otherwise browsers block the cookie.
+
+1. Create the subdomain, for example `login.example.com`, and give it an HTTPS certificate.
+2. Google Cloud → **Google Auth Platform → Clients → your web client**: add `https://login.example.com/` (with trailing slash) as **Authorized redirect URI**, and create a client secret with **Add secret**. The full secret is shown only once.
+3. Upload `inlogserver/index.php` to the subdomain. Upload `inlogserver/config.voorbeeld.php` as `config.php` next to it, with the secret, your client ID and your own URLs filled in. Never commit `config.php`.
+4. Open `https://login.example.com/`. It should say that the server is ready (*klaar voor gebruik*).
+5. Set `LOGIN_SERVER` in `index.html` to that address, or to `''` to do without. The app checks by itself whether the server is available.
+
+Changing the client secret signs everyone out once.
+
 Also replace the contact email address in `privacy.html` and `terms.html` with your own.
 
-### 4. Releasing an update
+### 5. Releasing an update
 
 Installed apps cache the app files. When you change anything, raise the version number in **both** places so phones pick up the update:
 
@@ -159,6 +173,7 @@ Open apps check for a new version when they start and reload themselves automati
 | --- | --- |
 | `origin_mismatch` / `redirect_uri_mismatch` | The authorized JavaScript origin must be exactly `https://YOURNAME.github.io` |
 | File picker does not open | Enable the Picker API, check the API key restrictions and that `APP_ID` is the project number |
+| Asked to log in again after an hour | The sign-in server is not reachable or not set up; open its address to check |
 | Asked to log in again after a week | The app is still in *Testing*; publish it to production |
 | "Google hasn't verified this app" | Normal for your own app: click **Advanced → Go to Kraamhulp** |
 | No install option or no icon | Check that the `icons` folder, `manifest.webmanifest` and `sw.js` are uploaded |
@@ -171,6 +186,7 @@ Open apps check for a new version when they start and reload themselves automati
 index.html             the whole app (HTML, CSS, JS)
 manifest.webmanifest   web app manifest (name, colours, icons)
 sw.js                  service worker (offline start and updates)
+inlogserver/           optional sign-in server (PHP) that keeps you signed in
 privacy.html           privacy policy
 terms.html             terms of service
 icons/
