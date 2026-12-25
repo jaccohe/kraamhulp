@@ -251,6 +251,11 @@
   .feat span { display:block; font-size:1.6rem; margin-bottom:6px; }
   .feat strong { display:block; margin-bottom:2px; }
   .feat small { color:var(--muted); }
+  #installbar { max-width:560px; margin:14px auto 0; padding:0 14px; }
+  #installbar .card { position:relative; margin-bottom:0; }
+  #installbar .safe { padding-right:28px; }
+  #installbar .sluit { position:absolute; top:4px; right:4px; width:44px; height:44px; padding:0; font-size:1.2rem; line-height:1; color:var(--muted); }
+  #installbar .doe { width:100%; margin-top:10px; }
   .safe { display:flex; gap:12px; align-items:flex-start; }
   .safe > span { font-size:1.5rem; }
   .safe p { margin:2px 0 0; }
@@ -271,6 +276,7 @@
   <div id="babybar" hidden></div>
 </header>
 <div id="banner" hidden></div>
+<div id="installbar" hidden></div>
 <main id="view"></main>
 <nav id="nav" hidden>
   <button data-view="vandaag"><span>🏠</span>Vandaag</button>
@@ -1739,37 +1745,56 @@ function entryRow(e) {
 
 // Android/Chrome: installatievraag bewaren zodat we een eigen knop kunnen tonen
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; lsFlag('kh.installed', false); if ((!S.token || S.view === 'instellingen') && !$('dlg').open) render(); });
+window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; lsFlag('kh.installed', false); renderInstallBar(); if (S.view === 'instellingen' && !$('dlg').open) render(); });
 window.addEventListener('appinstalled', () => { installEvt = null; lsFlag('kh.installed', true); render(); });
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-// Kaart om Kraamhulp als app te installeren; null als hij al geïnstalleerd is.
-// inSettings: ook een uitleg tonen als de browser (nog) geen installatieknop aanbiedt.
-function installCard(inSettings) {
+async function installApp() {
+  const ev = installEvt;
+  if (!ev) return;
+  installEvt = null;   // de browser laat elke installatievraag maar één keer gebruiken
+  ev.prompt();
+  const r = await ev.userChoice.catch(() => null);
+  if (r?.outcome === 'accepted') { lsFlag('kh.installed', true); toast('Kraamhulp wordt geïnstalleerd'); }
+  render();
+}
+
+// Banner bovenaan de startpagina en Vandaag, tot hij wordt weggeklikt of de app is geïnstalleerd.
+// Alleen als installeren hier ook echt kan: met de installatievraag van de browser, of met uitleg op iPhone/iPad.
+function renderInstallBar() {
+  const bar = $('installbar'), loggedIn = !!S.token || (S.loaded && !!S.sheetId);
+  const show = !isStandalone() && !lsFlag('kh.installWeg') && !lsFlag('kh.installed') && (installEvt || isIOS())
+    && (!loggedIn || S.view === 'vandaag');
+  bar.hidden = !show;
+  if (!show) return bar.replaceChildren();
+  bar.replaceChildren(h('section', { class:'card', 'aria-label':'App installeren' },
+    h('div', { class:'safe' }, h('span', {}, '📲'), h('div', {}, h('strong', {}, 'Installeer Kraamhulp als app'),
+      h('p', { class:'muted' }, installEvt ? 'Dan staat hij op je beginscherm en opent hij als een gewone app, ook ’s nachts met één tik.'
+        : ['Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Log daarna in vanuit de app.']))),
+    installEvt ? h('button', { class:'doe', onclick:installApp }, 'Installeren') : null,
+    h('button', { class:'link sluit', 'aria-label':'Banner sluiten', title:'Sluiten', onclick:() => {
+      lsFlag('kh.installWeg', true); renderInstallBar(); toast('Installeren kan later nog via Instellingen'); } }, '✕')));
+}
+
+// Kaart bij Instellingen om Kraamhulp als app te installeren; null als hij al als app draait.
+function installCard() {
   if (isStandalone()) return null;
-  if (lsFlag('kh.installed') && !installEvt) return inSettings ? card('📲 App installeren', h('p', { class:'muted' },
-    '✓ Kraamhulp is op dit apparaat geïnstalleerd. Open hem vanaf je beginscherm of uit je lijst met apps.')) : null;
-  const head = (title, ...txt) => h('div', { class:'safe' }, h('span', {}, '📲'), h('div', { style:'flex:1' }, h('strong', {}, title), h('p', { class:'muted' }, ...txt)));
+  if (lsFlag('kh.installed') && !installEvt) return card('📲 App installeren', h('p', { class:'muted' },
+    '✓ Kraamhulp is op dit apparaat geïnstalleerd. Open hem vanaf je beginscherm of uit je lijst met apps.'));
   const why = 'Dan opent hij als een gewone app, zonder adresbalk, en werken meldingen beter.';
-  if (installEvt) return card(inSettings ? '📲 App installeren' : null,
-    inSettings ? h('p', { class:'muted' }, why) : head('Zet Kraamhulp op je beginscherm', 'Dan opent hij als een gewone app, ook ’s nachts met één tik.'),
-    h('button', { class:inSettings ? '' : 'secondary', style:'width:100%;margin-top:10px', onclick:async () => {
-      installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null;
-      if (r?.outcome === 'accepted') { lsFlag('kh.installed', true); toast('Kraamhulp wordt geïnstalleerd'); } render(); } }, 'Installeren'));
-  if (isIOS()) return card(inSettings ? '📲 App installeren' : null,
-    inSettings ? h('p', { class:'muted' }, why + ' Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Open Kraamhulp daarna vanaf je beginscherm; je logt daar één keer opnieuw in.')
-               : head('Tip: zet Kraamhulp op je beginscherm', 'Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Log daarna in vanuit de app.'));
-  if (inSettings) return card('📲 App installeren', h('p', { class:'muted' }, why + ' Open het menu van je browser (meestal ⋮ rechtsboven) en kies ',
+  if (installEvt) return card('📲 App installeren', h('p', { class:'muted' }, why),
+    h('button', { style:'width:100%;margin-top:10px', onclick:installApp }, 'Installeren'));
+  if (isIOS()) return card('📲 App installeren', h('p', { class:'muted' }, why + ' Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ',
+    h('b', {}, 'Zet op beginscherm'), '. Open Kraamhulp daarna vanaf je beginscherm; je logt daar één keer opnieuw in.'));
+  return card('📲 App installeren', h('p', { class:'muted' }, why + ' Open het menu van je browser (meestal ⋮ rechtsboven) en kies ',
     h('b', {}, 'App installeren'), ' of ', h('b', {}, 'Toevoegen aan startscherm'), '. Zie je dat niet, open Kraamhulp dan in Chrome (Android) of Safari (iPhone).'));
-  return null;
 }
 
 function viewWelcome() {
   const back = !!localStorage.getItem('kh.auth');
   const offline = !navigator.onLine;
   const feat = (icon, title, txt) => h('div', {}, h('span', {}, icon), h('strong', {}, title), h('small', {}, txt));
-  const install = installCard(false);
   return [
     h('section', { class:'hero fade' },
       h('img', { src:'icons/icon-192.png', alt:'', width:96, height:96 }),
@@ -1786,7 +1811,6 @@ function viewWelcome() {
     h('section', { class:'card fade d2' }, h('div', { class:'safe' }, h('span', {}, '🔒'),
       h('div', {}, h('strong', {}, 'Jouw gegevens blijven van jou'),
         h('p', { class:'muted' }, 'Alles wordt bewaard in een Google Sheet in je eigen Google Drive. Kraamhulp heeft geen eigen server en kan alleen bij het logboek dat je zelf aanmaakt of kiest.')))),
-    install ? h('div', { class:'fade d3' }, install) : null,
     h('p', { class:'links fade d3' }, h('a', { href:'privacy.html' }, 'Privacybeleid'), ' · ', h('a', { href:'terms.html' }, 'Voorwaarden'),
       ' · geen medisch advies'),
   ];
@@ -2702,7 +2726,7 @@ function viewSettings() {
         h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
         multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
     fold('Signaalgrenzen', false, h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
-    asFold(installCard(true)),
+    asFold(installCard()),
     asFold(notifyCard()),
     fold('Vitamines', false, h('p', { class:'muted' }, 'Afvinken op het scherm Vandaag. Volg altijd het advies van je verloskundige of consultatiebureau.'),
       kvForm([
@@ -2773,6 +2797,7 @@ function render() {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   $('babyline').textContent = babyLine();
   renderBabyBar();
+  renderInstallBar();
   let nodes;
   if (!loggedIn) nodes = viewWelcome();
   else if (!S.sheetId || !S.loaded) { const inv = inviteCard(); nodes = inv && !S.sheetId ? [inv] : [inv, ...viewSetup()]; }
