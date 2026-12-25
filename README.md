@@ -62,7 +62,7 @@ The installed app opens fullscreen. After installing on iPhone you need to sign 
 
 ### Signing in
 
-Google gives web apps without a server a login that lasts one hour. To keep you signed in, Kraamhulp can use a small sign-in server (`inlogserver/`, a single function on Vercel). It holds the client secret. Google's refresh token is kept on your device, encrypted so that only the sign-in server can use it; the server itself stores nothing. You stay signed in until you sign out, revoke access, or don't use the app for about six months.
+Google gives web apps without a server a login that lasts one hour. To keep you signed in, Kraamhulp uses a small sign-in server (`inlogserver/`, a single PHP file). It holds the client secret. Google's refresh token is kept on your device, encrypted so that only the sign-in server can use it; the server itself stores nothing. You stay signed in until you sign out, revoke access, or don't use the app for about six months.
 
 If the sign-in server is missing or down, the app falls back to Google's one-hour login: it reconnects automatically when possible, and otherwise one tap on **Opnieuw verbinden** is enough.
 
@@ -146,15 +146,13 @@ The client ID and API key are meant to be public, as long as they are restricted
 
 ### 4. Optional: stay signed in
 
-Without this step the app works, but logins last one hour. You need a free [Vercel](https://vercel.com) account.
+Without this step the app works, but logins last one hour. You need any web hosting with HTTPS and PHP 7.4 or newer (with curl and openssl).
 
-1. Change `CLIENT_ID` and `APP_URL` at the top of `inlogserver/api/index.mjs` to your own and push to `main`.
-2. Google Cloud → **Google Auth Platform → Clients → your web client**: create a client secret with **Add secret**. The full secret is shown only once.
-3. Vercel: import the repository, set **Root Directory** to `inlogserver`, add the environment variable `GOOGLE_CLIENT_SECRET` with the secret, and deploy.
-4. Open the project's `vercel.app` address. It shows the address to add to your Google client as **Authorized redirect URI**.
-5. Set `LOGIN_SERVER` in `index.html` to that same address (ending in `/api`). The app checks by itself whether the server is available.
-
-The function also runs unchanged as a Cloudflare Worker.
+1. Pick an address for the server, for example `https://login.example.com/`, with an HTTPS certificate. In DirectAdmin, add the subdomain as a separate domain if your main domain points elsewhere (such as GitHub Pages); otherwise the certificate request fails on the main domain.
+2. Google Cloud → **Google Auth Platform → Clients → your web client**: add that address (with trailing slash) as **Authorized redirect URI**, and create a client secret with **Add secret**. The full secret is shown only once.
+3. Upload `inlogserver/index.php`. Upload `inlogserver/config.voorbeeld.php` as `config.php` next to it, with the secret, your client ID and your own URLs filled in. Never commit `config.php`.
+4. Open the address. It should say that the server is ready (*klaar voor gebruik*).
+5. Set `LOGIN_SERVER` in `index.html` to that address, or to `''` to do without. The app checks by itself whether the server is available.
 
 Changing the client secret signs everyone out once.
 
@@ -188,7 +186,7 @@ Open apps check for a new version when they start and reload themselves automati
 index.html             the whole app (HTML, CSS, JS)
 manifest.webmanifest   web app manifest (name, colours, icons)
 sw.js                  service worker (offline start and updates)
-inlogserver/           optional sign-in server (Vercel) that keeps you signed in
+inlogserver/           optional sign-in server (PHP) that keeps you signed in
 privacy.html           privacy policy
 terms.html             terms of service
 icons/

@@ -1,23 +1,33 @@
-// De echte inlogserver/api/index.mjs, met een nagebootst Google.
+// De echte inlogserver/index.php onder php -S, met een nagebootst Google.
 const { test, expect } = require('@playwright/test');
+const { spawn } = require('child_process');
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 
-const APP = 'https://kraamhulp.online', SERVER = 'https://inlog.test/api', SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const env = { GOOGLE_CLIENT_SECRET: 'geheim' }, KENMERK = 'kenmerk-1234567890';
-const echteFetch = globalThis.fetch;
-let worker, antwoord, gevraagd;
+const APP = 'https://app.test', PORT = 4174, GPORT = 4175, SERVER = `http://127.0.0.1:${PORT}/`;
+const SCOPE = 'https://www.googleapis.com/auth/drive.file', KENMERK = 'kenmerk-1234567890';
+let php, google, dir, antwoord, gevraagd;
+const config = geheim => fs.writeFileSync(path.join(dir, 'config.php'),
+  `<?php return ['client_id'=>'cid','client_secret'=>'${geheim}','app_url'=>'${APP}/','server_url'=>'${SERVER}'];`);
 
+test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
-  worker = (await import('../inlogserver/api/index.mjs')).default;
-  globalThis.fetch = async (url, opts) => {
-    expect(url).toBe('https://oauth2.googleapis.com/token');
-    gevraagd = Object.fromEntries(opts.body);
-    return Response.json(antwoord[1], { status: antwoord[0] });
-  };
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kh-'));
+  fs.copyFileSync(path.join(__dirname, '../inlogserver/index.php'), path.join(dir, 'index.php'));
+  google = http.createServer((req, res) => {
+    let b = ''; req.on('data', d => b += d).on('end', () => {
+      gevraagd = Object.fromEntries(new URLSearchParams(b));
+      res.writeHead(antwoord[0], { 'Content-Type': 'application/json' }).end(JSON.stringify(antwoord[1]));
+    });
+  }).listen(GPORT, '127.0.0.1');
+  php = spawn('php', ['-d', 'opcache.enable=0', '-S', `127.0.0.1:${PORT}`, '-t', dir],
+    { env: { ...process.env, KH_TEST_GOOGLE: `http://127.0.0.1:${GPORT}` }, stdio: 'ignore' });
+  await expect.poll(() => fetch(SERVER + '?status').then(r => r.status, () => 0)).toBe(503);   // nog zonder config.php
+  config('geheim');
 });
-test.afterAll(() => { globalThis.fetch = echteFetch; });
+test.afterAll(() => { php?.kill(); google?.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const get = (q, e = env) => worker.fetch(new Request(SERVER + q), e);
-const token = (sessie, origin = APP) => worker.fetch(new Request(SERVER + '?token', { method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ sessie }) }), env);
+const get = q => fetch(SERVER + q, { redirect: 'manual' });
+const token = (sessie, origin = APP) => fetch(SERVER + '?token', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ sessie }) });
 async function inloggen(a) {
   const url = new URL((await get('?start=' + KENMERK)).headers.get('location'));
   antwoord = a;
@@ -29,7 +39,7 @@ test('inloggen en vernieuwen', async () => {
   const { url, terug, hash } = await inloggen([200, { access_token: 'a', refresh_token: 'ververs-1', scope: SCOPE }]);
   expect(Object.fromEntries(url.searchParams)).toMatchObject({ access_type: 'offline', redirect_uri: SERVER, scope: SCOPE });
   expect(url.searchParams.get('prompt')).toContain('consent');
-  expect(terug.origin + terug.search).toBe(APP + '?login=ok');
+  expect(terug.origin + terug.pathname + terug.search).toBe(APP + '/?login=ok');
   expect(gevraagd).toMatchObject({ grant_type: 'authorization_code', code: 'abc', client_secret: 'geheim', redirect_uri: SERVER });
   expect(hash.get('k')).toBe(KENMERK);
   expect(hash.get('s')).not.toContain('ververs-1');
@@ -50,10 +60,11 @@ test('misbruik wordt geweigerd', async () => {
   const { url, hash } = await inloggen([200, { access_token: 'a', refresh_token: 'r', scope: SCOPE }]);
   expect((await token(hash.get('s'), 'https://kwaad.test')).status).toBe(403);
   expect((await token('A'.repeat(80))).status).toBe(401);
+  expect((await token(undefined)).status).toBe(401);
   expect((await token(url.searchParams.get('state'))).status).toBe(401);
   expect((await get('?state=x&code=y')).headers.get('location')).toBe(APP + '/?login=mislukt');
   expect((await get('?start=')).headers.get('location')).toBe(APP + '/?login=mislukt');
-  const vreemd = await worker.fetch(new Request(SERVER + '?token', { method: 'OPTIONS', headers: { Origin: 'https://kwaad.test' } }), env);
+  const vreemd = await fetch(SERVER + '?token', { method: 'OPTIONS', headers: { Origin: 'https://kwaad.test' } });
   expect(vreemd.status).toBe(403);
   expect(vreemd.headers.get('access-control-allow-origin')).toBeNull();
 });
@@ -63,9 +74,8 @@ test('zonder toestemming voor Drive of zonder vernieuwingssleutel geen sessie', 
   expect((await inloggen([200, { access_token: 'a', scope: SCOPE }])).terug.href).toBe(APP + '/?login=mislukt');
 });
 
-test('zonder geheim meldt de server dat hij niet klaar is', async () => {
-  expect((await get('?status', {})).status).toBe(503);
-  expect((await get('', {})).status).toBe(503);
-  expect((await get('?start=' + KENMERK, {})).status).toBe(503);
-  expect(await (await get('')).text()).toContain(SERVER);
+test('zolang het geheim niet is ingevuld meldt de server dat hij niet klaar is', async () => {
+  config('PLAK_HIER_HET_CLIENT_SECRET');
+  expect((await get('?status')).status).toBe(503);
+  expect((await get('?start=' + KENMERK)).status).toBe(503);
 });
