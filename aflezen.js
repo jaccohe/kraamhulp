@@ -182,7 +182,7 @@
     #aflezen .kader { position:absolute; left:14%; width:72%; top:50%; aspect-ratio:2.5; transform:translateY(-50%);
                       border:3px solid #fff; border-radius:12px; box-shadow:0 0 0 999px #0007; }
     #aflezen .klopt { width:100%; margin-top:10px; font-size:1.25rem; }
-    #aflezen .klopt:disabled { opacity:.45; }
+    #aflezen .klopt[hidden] { display:none; }
     #aflezen .kader.bijna { border-color:#7bd88f; }`;
   const KADER = .72;   // deel van de breedte, gelijk aan .kader hierboven
   const UITLEG = {
@@ -198,17 +198,19 @@
     return c;
   }
 
-  // Opent de camera en leest live mee tot de gebruiker op Klopt tikt. Geeft dan { waarde, uit, vreemd, beeld } terug, of
-  // null als de gebruiker sluit.
+  // Opent de camera en leest live mee. Een stabiele lezing binnen de verwachting wordt meteen teruggegeven als
+  // { waarde, uit, vreemd, beeld }. Een afwijkende lezing (koorts, een flink ander gewicht) of een waarvan de komma is
+  // geraden, geeft hij pas terug na een tik, zodat een leesfout daar niet ongemerkt in het veld komt.
+  // Sluit de gebruiker het scherm, dan komt er null terug.
   // beeld is de uitsnede om mee te vergelijken; die staat alleen in het geheugen.
   function open(soort, verwacht) {
     return new Promise(klaar => {
-      let stream = null, dicht = false, uitslag = null, nu = null, begin = 0, reeks = [];
+      let stream = null, dicht = false, uitslag = null, nu = null, begin = 0, reeks = [], stabiel = null, sinds = 0;
       const tekst = el('p', { class:'muted', role:'status' }, 'Camera starten…');
       const video = el('video', { playsinline:'', muted:'', autoplay:'' }), kader = el('div', { class:'kader' });
       video.muted = true;
       const beeld = el('div', { class:'beeld' }, video, kader);
-      const klopt = el('button', { type:'button', class:'klopt', disabled:'', onclick:() => { uitslag = nu; dlg.close(); } }, 'Nog niets gelezen');
+      const klopt = el('button', { type:'button', class:'klopt', hidden:'', onclick:() => { uitslag = nu; dlg.close(); } });
       const kies = el('input', { type:'file', accept:'image/*', hidden:'', onchange:() => kies.files[0] && foto(kies.files[0]) });
       const dlg = el('dialog', { id:'aflezen' }, el('style', {}, STIJL),
         el('h2', {}, soort === 'temp' ? '📷 Thermometer aflezen' : '📷 Weegschaal aflezen'), beeld, klopt, tekst, kies,
@@ -223,14 +225,15 @@
       document.addEventListener('visibilitychange', verborgen);
       const kanNiet = t => `Ik lees ${t.replace('.', ',')}, maar dat is niet ${MAG[soort]}. Kijk of alle cijfers in beeld zijn, of typ de waarde zelf.`;
       const vraag = () => nu.geenKomma ? 'Ik zie geen komma en heb hem zelf geplaatst. Kijk of dat klopt met het schermpje.'
-        : nu.vreemd ? 'Let op: dit is anders dan verwacht. Kijk extra goed of elk cijfer en de komma kloppen met het schermpje.'
-        : 'Zelfde als op het schermpje? Tik op Klopt. Daarna kun je de waarde nog aanpassen.';
-      // De laatste zekere lezing blijft staan als het beeld even wegvalt, zodat er rustig op Klopt te tikken is
+        : 'Let op: dit is anders dan verwacht. Kijk goed of elk cijfer en de komma kloppen met het schermpje.';
+      const direct = w => w && !w.vreemd && !w.geenKomma;
+      const vulIn = (w, bron, vlak) => { uitslag = { ...w, beeld:knip(bron, vlak) }; navigator.vibrate?.(40); dlg.close(); };
+      // De laatste afwijkende lezing blijft staan als het beeld even wegvalt, zodat er rustig op te tikken is
       const toon = (t, bron, vlak) => {
         const w = t && interpreteer(soort, t, verwacht);
         nu = w ? { ...w, tekst:t, beeld:knip(bron, vlak) } : null;
-        klopt.disabled = !nu;
-        klopt.textContent = nu ? `✓ Klopt: ${w.uit}` : 'Nog niets gelezen';
+        klopt.hidden = !nu;
+        klopt.textContent = nu ? `Toch invullen: ${w.uit}` : '';
       };
 
       // Eén keer per beeld het vierkant dat te zien is (object-fit:cover) overnemen; daaruit komen alle uitsneden
@@ -248,12 +251,18 @@
           kader.classList.toggle('bijna', goed.length > 0);
           if (goed.length >= 3 && goed.every(x => x === goed[0])) {
             begin = Date.now();
-            if (goed[0] !== nu?.tekst) {
-              toon(goed[0], beeldje, vlak);
-              tekst.textContent = nu ? vraag() : kanNiet(goed[0]);
+            if (goed[0] !== stabiel) { stabiel = goed[0]; sinds = begin; }
+            const w = interpreteer(soort, stabiel, verwacht);
+            if (direct(w)) {
+              // Een weegschaal schommelt eerst: het getal moet even blijven staan. En stond er net een afwijkende lezing,
+              // dan moeten alle vijf de beelden het eens zijn: het verwachte getal mag koorts niet wegdrukken.
+              if (begin - sinds >= (soort === 'gewicht' ? 700 : 0) && (!nu || goed.length === 5)) return vulIn(w, beeldje, vlak);
+            } else if (stabiel !== nu?.tekst) {
+              toon(stabiel, beeldje, vlak);
+              tekst.textContent = nu ? vraag() : kanNiet(stabiel);
               if (nu) navigator.vibrate?.(40);
             }
-          }
+          } else stabiel = null;
           if (!nu && Date.now() - begin > 9000) tekst.textContent = 'Lukt het niet? Kom dichterbij, houd de telefoon recht boven het scherm en voorkom schaduw en spiegeling. Je kunt de waarde ook zelf typen.';
         }
         volgende();
@@ -283,7 +292,9 @@
             try { await laad(); } catch (e) { tekst.textContent = e.message; return; }
             const vlakken = [.13, .15, .17, .2, .23, .26, .3, .35, .4, .46, .53, .61, .7, .8, .92].flatMap(s => { const w = s * c.width; return [-.05, .05].map(d => [x - w / 2 + d * w, y - w / 5, w, w / 2.5]); });
             const t = stem(c, vlakken, soort, verwacht);
-            toon(t, c, t && vlakken.find(v => leesVlak(c, v).tekst === t));
+            const vlak = t && vlakken.find(v => leesVlak(c, v).tekst === t), w = t && interpreteer(soort, t, verwacht);
+            if (direct(w)) return vulIn(w, c, vlak);
+            toon(t, c, vlak);
             if (t) tekst.textContent = nu ? vraag() : kanNiet(t);
             else tekst.textContent = 'Niet goed te lezen. Tik precies op het midden van de cijfers, kies een foto van dichterbij of typ de waarde zelf.';
           }, 30);

@@ -2,7 +2,7 @@
 // thermometer (35,2 °C) en een echte keukenweegschaal (551 g).
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { openApp } = require('./helpers');
+const { openApp, seedLog } = require('./helpers');
 
 // Speelt een foto af als camerabeeld, met een beetje beweging. midden: het midden van de cijfers, breed: hoe ver ingezoomd.
 async function camera(page, naam, midden, breed) {
@@ -35,12 +35,12 @@ const open = async (page, soort) => {
   await page.getByRole('button', { name:/Aflezen met de camera/ }).click();
 };
 
-test('thermometer live aflezen: pas na Klopt ingevuld, daarna aan te passen', async ({ page }) => {
+test('thermometer live aflezen: een afwijkende waarde pas na een tik ingevuld, daarna aan te passen', async ({ page }) => {
   await camera(page, 'thermometer.jpg', [.52, .51], .6);
   const errors = await openApp(page);
   await open(page, 'temp');
   const klopt = page.locator('#aflezen .klopt');
-  await expect(klopt).toHaveText('✓ Klopt: 35,2 °C', { timeout:20000 });
+  await expect(klopt).toHaveText('Toch invullen: 35,2 °C', { timeout:20000 });
   await expect(page.locator('#dlg').getByLabel(/Temperatuur/)).toHaveValue('');
   await klopt.click();
   await expect(page.locator('.afgelezen')).toContainText('Afgelezen: 35,2 °C');
@@ -69,12 +69,36 @@ test('weegschaal aflezen van een foto, met waarschuwing bij een onverwacht gewic
   await expect(foto).toBeVisible();
   const vak = await foto.boundingBox();
   await foto.click({ position:{ x:vak.width * .59, y:vak.height * .52 } });
-  await expect(page.locator('#aflezen .klopt')).toHaveText('✓ Klopt: 551 g', { timeout:20000 });
+  await expect(page.locator('#aflezen .klopt')).toHaveText('Toch invullen: 551 g', { timeout:20000 });
   await page.locator('#aflezen .klopt').click();
   await expect(page.locator('.afgelezen')).toContainText('Afgelezen: 551 g');
   await expect(page.locator('.afgelezen')).toContainText('anders dan verwacht');
   await expect(page.locator('#dlg').getByLabel(/Gewicht/)).toHaveValue('551');
   expect(errors).toEqual([]);
+});
+
+test('een meting binnen de verwachting wordt direct ingevuld, maar niet opgeslagen', async ({ page }) => {
+  await camera(page, 'thermometer.jpg', [.52, .51], .6);
+  const st = seedLog(), log = JSON.parse(st['kh.cache.test-logboek']);
+  log.set = { tempMin:35, tempMax:37.5 };
+  const errors = await openApp(page, { ...st, 'kh.cache.test-logboek':JSON.stringify(log) });
+  await open(page, 'temp');
+  await expect(page.locator('#dlg').getByLabel(/Temperatuur/)).toHaveValue('35,2', { timeout:20000 });
+  await expect(page.locator('#aflezen')).toHaveCount(0);
+  await expect(page.locator('.afgelezen')).toContainText('Vergelijk het met het schermpje');
+  expect(await page.evaluate(() => sporen.every(t => t.readyState === 'ended'))).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('kh.queue.test-logboek'))).toBeFalsy();
+  expect(errors).toEqual([]);
+});
+
+test('ook een gewicht binnen de verwachting wordt live direct ingevuld', async ({ page }) => {
+  await camera(page, 'weegschaal.jpg', [.59, .52], 1.1);
+  const st = seedLog(), log = JSON.parse(st['kh.cache.test-logboek']);
+  log.babies[0].geboortegewicht = 560;
+  await openApp(page, { ...st, 'kh.cache.test-logboek':JSON.stringify(log) });
+  await open(page, 'gewicht');
+  await expect(page.locator('#dlg').getByLabel(/Gewicht/)).toHaveValue('551', { timeout:20000 });
+  await expect(page.locator('#aflezen')).toHaveCount(0);
 });
 
 test('zonder schermpje in beeld wordt er niets ingevuld', async ({ page }) => {
@@ -83,7 +107,7 @@ test('zonder schermpje in beeld wordt er niets ingevuld', async ({ page }) => {
   await open(page, 'gewicht');
   await expect(page.locator('#aflezen .muted')).toContainText('Houd de cijfers');
   await page.waitForTimeout(4000);
-  await expect(page.locator('#aflezen .klopt')).toBeDisabled();
+  await expect(page.locator('#aflezen .klopt')).toBeHidden();
   await page.locator('#aflezen').getByRole('button', { name:'Sluiten' }).click();
   await expect(page.locator('#dlg').getByLabel(/Gewicht/)).toHaveValue('');
 });
@@ -176,7 +200,7 @@ test.describe('zonder internet', () => {
     const foto = page.locator('#aflezen .beeld canvas');
     const vak = await foto.boundingBox();
     await foto.click({ position:{ x:vak.width * .52, y:vak.height * .51 } });
-    await expect(page.locator('#aflezen .klopt')).toHaveText('✓ Klopt: 35,2 °C', { timeout:20000 });
+    await expect(page.locator('#aflezen .klopt')).toHaveText('Toch invullen: 35,2 °C', { timeout:20000 });
     await page.goto('/privacy.html');
     await expect(page.locator('h1').first()).toHaveText('Privacybeleid');
   });
