@@ -42,7 +42,7 @@ test('na wegklikken kan installeren nog via Instellingen', async ({ page }) => {
   await openApp(page, { ...seedLog(), 'kh.installWeg': '1' });
   await biedAan(page);
   await expect(bar(page)).toBeHidden();
-  await page.locator('#nav button[data-view="instellingen"]').click();
+  await page.locator('#gear').click();
   await page.locator('summary', { hasText: 'App installeren' }).click();
   await page.getByRole('button', { name: 'Installeren', exact: true }).click();
   expect(await page.evaluate(() => window.gevraagd)).toBe(1);
