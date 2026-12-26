@@ -1,6 +1,8 @@
 // Voorbeeldgegevens voor de demo (index.html?demo). Dit bestand wordt pas opgehaald als iemand de demo opent
 // en wordt niet op het apparaat bewaard (zie sw.js). Alles is verzonnen en wordt hier berekend, teruggerekend
 // vanaf nu, zodat de demo nooit veroudert. index.html roept demoGegevens() aan.
+// De spreiding volgt ruwweg gepubliceerde cijfers: slaap 0-2 maanden gemiddeld 14,6 uur per etmaal (9,3-20,0;
+// Galland e.a. 2012) en 4-13 voedingen per dag van 12-67 minuten (Kent e.a. 2006 en 2013, voldragen baby's).
 function demoGegevens() {
   const DAG = 864e5, UUR = 36e5, MIN = 6e4, nu = Date.now(), DAGEN = 38;
   // Vaste reeks "toevallige" getallen: de demo ziet er elke keer hetzelfde uit
@@ -29,36 +31,54 @@ function demoGegevens() {
 
   babies.forEach((b, nr) => {
     const id = b.babyId, start = b.geboortemoment;
-    // Voedingen, van de laatste terug naar de geboorte: elke 2,5 tot 3,5 uur
-    let volgende = null, i = 0;
+    // Voedingen, van de laatste terug naar de geboorte. Elke baby heeft een eigen tempo, en geen dag is gelijk:
+    // clusteren in de avond, regeldagen, onrustige nachten en dagen waarop niet alles is ingevuld.
+    const tempo = [0.98, 1.04, 1.1][nr], regel = [[10, 11, 22, 23], [12, 21, 33], [9, 20, 34]][nr], onrustig = [[6, 19, 31], [15, 16, 28], [8, 25, 35]][nr], half = [[17, 29], [18, 30], [17, 27]][nr];
+    const perDag = Array.from({ length:DAGEN + 2 }, () => ({ f:tussen(0.86, 1.14), cluster:rnd() < [0.65, 0.45, 0.2][nr] }));
+    let volgende = null, i = 0, zonderPoep = 0;
     for (let t = nu - [40, 50, 55][nr] * MIN; t > start + UUR; i++) {
-      const dag = (t - start) / DAG, uur = new Date(t).getHours(), nacht = uur >= 22 || uur < 6;
-      const borst = nr === 0 ? i % 8 !== 5 : nr === 1 ? i % 2 === 0 : false;
-      const duur = Math.round(tussen(15, 22) + Math.max(0, 14 - dag) * 0.6);
-      if (borst) zet(t, id, 'borst', duur, { kant:Math.floor(i / (nr + 1)) % 2 ? 'links' : 'rechts' });
-      else zet(t, id, 'fles', rond(Math.min(10 + dag * 7, 38 + dag * 0.85) + tussen(-5, 5) - (nr === 2 ? 3 : 0), 5),
-        { soort:nr === 2 || (nr === 1 && i % 4 === 1) ? 'kunstvoeding' : 'afgekolfd' });
-      // Luiers
-      const wissel = t + (duur + 3) * MIN;
-      if (i % 3 === nr || (dag < 14 && rnd() < 0.25)) {
-        const kleur = dag < 2.5 ? 'zwart/groen (meconium)' : dag < 5 ? 'groenbruin (overgang)' : 'geel';
-        zet(wissel, id, 'poep', '', { nat:'ja', kleur, consistentie:dag < 2.5 ? 'kleverig' : 'zacht/brijig' });
-      } else if (rnd() < 0.93) zet(wissel, id, 'plas');
-      if (rnd() < 0.05 + nr * 0.03) zet(t + (duur + 9) * MIN, id, 'spugen', '', { hoeveel:rnd() < 0.8 ? 'beetje' : 'flink' });
-      // Slaap tot vlak voor de volgende voeding; overdag is de baby na de voeding even wakker
-      const inSlaap = t + (duur + (nacht ? tussen(5, 14) : tussen(18, 32) + dag * 0.4)) * MIN;
-      if (volgende) zet(inSlaap, id, 'slaap', Math.max(20, Math.round((volgende - inSlaap) / MIN - tussen(4, 14))));
+      const dag = (t - start) / DAG, d = Math.floor(dag), uur = new Date(t).getHours(), nacht = uur >= 23 || uur < 6, avond = uur >= 18 && uur < 23;
+      const slordig = half.includes(d), wakkereNacht = nacht && onrustig.includes(d);
+      const log1 = (...a) => { if (!slordig || rnd() < 0.55) zet(...a); };
+      // achteraf ingevulde tijden zijn vaak afgerond op vijf minuten
+      const tijd = x => rnd() < 0.35 && x < nu - 5 * MIN ? rond(x, 5 * MIN) : x;
+      const kansBorst = nr === 0 ? Math.min(0.92, 0.45 + dag * 0.04) : nr === 1 ? Math.min(0.6, 0.25 + dag * 0.02) : 0.04;
+      const borst = i ? rnd() < kansBorst : nr < 2;
+      const duur = Math.round(borst ? tussen(9, 24) + (rnd() < 0.2 ? tussen(5, 18) : 0) + Math.max(0, 12 - dag) * 0.5 : tussen(12, 25));
+      if (borst) zet(tijd(t), id, 'borst', duur, { kant:rnd() < 0.12 ? 'beide' : i % 2 ? 'links' : 'rechts' });
+      else zet(tijd(t), id, 'fles', Math.max(5, rond(Math.min(8 + dag * 7, 40 + dag * 0.9) * tussen(0.72, 1.25) * (avond ? 0.88 : 1), 5)),
+        { soort:rnd() < [0.05, 0.4, 0.8][nr] ? 'kunstvoeding' : 'afgekolfd' });
+      // Luiers; de laatste dagen altijd genoeg, anders begint de demo met een waarschuwing
+      const wissel = t + (rnd() < 0.3 ? -tussen(3, 9) : duur + tussen(1, 12)) * MIN, vast = dag > DAGEN - 3;
+      if (vast ? i % 3 === nr : zonderPoep > 4 || rnd() < (dag < 14 ? 0.4 : 0.32) - nr * 0.03) {
+        zonderPoep = 0;
+        const details = { nat:vast || rnd() < 0.85 ? 'ja' : 'nee' };
+        if (rnd() < 0.7) details.kleur = dag < 2.5 ? 'zwart/groen (meconium)' : dag < 5 ? 'groenbruin (overgang)' : 'geel';
+        if (rnd() < 0.5) details.consistentie = dag < 2.5 ? 'kleverig' : rnd() < 0.85 ? 'zacht/brijig' : 'waterig';
+        log1(Math.min(wissel, nu), id, 'poep', '', details);
+      } else { zonderPoep++; if (vast || rnd() < 0.92) log1(tijd(wissel), id, 'plas'); }
+      if (rnd() < 0.05 + nr * 0.03) log1(t + (duur + tussen(4, 30)) * MIN, id, 'spugen', '', { hoeveel:rnd() < 0.8 ? 'beetje' : 'flink' });
+      // Slaap tussen twee voedingen: soms kort, soms in twee stukken, soms helemaal niet
+      if (volgende) {
+        const a = t + (duur + (wakkereNacht ? tussen(35, 80) : nacht ? tussen(2, 14) : avond ? tussen(12, 55) : tussen(5, 38))) * MIN, z = volgende - tussen(2, 16) * MIN, m = (z - a) / MIN;
+        const slaap = (van, min) => log1(tijd(van), id, 'slaap', Math.round(min));
+        if (m > 100 && rnd() < (nacht ? 0.12 : 0.3)) { const deel = tussen(0.3, 0.6), pauze = tussen(12, 35); slaap(a, m * deel); slaap(a + (m * deel + pauze) * MIN, m * (1 - deel) - pauze); }
+        else if (m > 18 && rnd() < 0.95) slaap(a, !nacht && rnd() < 0.18 ? Math.min(m, tussen(18, 45)) : m);
+      }
       volgende = t;
-      t -= (tussen(152, 192) + dag * 0.35) * MIN;
+      const { f, cluster } = perDag[d], basis = avond && cluster ? tussen(55, 115) : nacht ? tussen(165, 235) + dag * 0.8 : tussen(125, 215);
+      t -= Math.max(50, basis * f * tempo * (regel.includes(d) ? 0.8 : 1) * (wakkereNacht ? 0.75 : 1)) * MIN;
     }
     if (nr === 2) zet(nu - 14 * MIN, id, 'slaap', '', {}, { status:'lopend' });
 
     // Metingen
-    const g = b.geboortegewicht, laagste = g * [0.94, 0.95, 0.93][nr], perDag = [29, 32, 27][nr];
-    for (const d of [2, 3, 5, 7, 9, 12, 15, 20, 26, 32, DAGEN - 1]) {
-      const kg = d <= 3 ? g - (g - laagste) * d / 3 : laagste + (d - 3) * perDag * Math.min(1, 0.6 + d * 0.03) + tussen(-12, 12);
-      zet(op(DAGEN - d, 10, 5 + nr * 4), id, 'gewicht', rond(kg, 5));
-    }
+    // Gewicht in gram: Fien heeft een dip rond dag 16 en haalt die daarna deels in
+    const g = b.geboortegewicht, meting = [
+      [[2, -95], [3, -140], [5, -105], [8, -20], [11, 45], [15, 180], [20, 330], [27, 565], [DAGEN - 1, 875]],
+      [[2, -70], [3, -115], [4, -125], [7, -60], [10, 25], [14, 175], [21, 445], [26, 590], [DAGEN - 1, 1010]],
+      [[2, -90], [3, -150], [5, -135], [8, -75], [12, 20], [16, 55], [18, 110], [22, 245], [29, 480], [DAGEN - 1, 745]],
+    ][nr];
+    for (const [d, bij] of meting) zet(op(DAGEN - d, 10, 5 + nr * 4), id, 'gewicht', g + bij);
     for (const d of [12, 26, DAGEN - 1]) {
       zet(op(DAGEN - d, 10, 6 + nr * 4), id, 'lengte', rond(b.lengte + d * 0.135 + nr * 0.1, 0.5));
       zet(op(DAGEN - d, 10, 7 + nr * 4), id, 'hoofdomtrek', rond(b.hoofdomtrek + d * 0.085, 0.1));
@@ -97,11 +117,14 @@ function demoGegevens() {
   // Moeder: kolven, melkvoorraad, herstel en medicijnen
   for (let d = 0; d <= DAGEN; d++) {
     let portie = 0;
+    const goed = tussen(0.8, 1.15);
     for (const u of [7, 10, 13, 16, 19, 22]) {
-      const t = op(DAGEN - d, u, Math.floor(tussen(0, 40))), vol = Math.min(8 + d * 7, 78 + d * 0.9) * tussen(0.85, 1.15);
-      const links = rond(vol * 0.46, 5), rechts = rond(vol * 0.54, 5);
-      zet(t, 'moeder', 'kolven', links + rechts, { links, rechts, min:Math.round(tussen(14, 22)) });
       const geleden = DAGEN - d;
+      if (u !== 13 && u !== 22 && geleden !== 13 && rnd() < (u === 16 ? 0.35 : 0.12)) continue;   // een keer overgeslagen
+      const t = op(geleden, u, Math.floor(tussen(0, 58)));
+      const vol = Math.min(6 + d * 7, 74 + d * 0.8) * goed * (u === 7 ? 1.35 : u >= 19 ? 0.8 : 1) * tussen(0.75, 1.2);   // 's ochtends het meest
+      const links = Math.max(0, rond(vol * tussen(0.38, 0.5), 5)), rechts = Math.max(5, rond(vol * tussen(0.48, 0.6), 5));
+      zet(t, 'moeder', 'kolven', links + rechts, { links, rechts, ...(rnd() < 0.6 ? { min:Math.round(tussen(12, 27)) } : {}) });
       const plek = geleden <= 1 && (u === 13 || u === 22) ? 'koelkast' : [4, 6, 9, 13].includes(geleden) && u === 10 ? 'vriezer' : null;
       if (plek) zet(t + MIN, 'moeder', 'voorraad', links + rechts, { plek, nr:++portie, ...(geleden === 13 ? { ontdooid:new Date(nu - 5 * UUR).toISOString() } : {}) });
     }
