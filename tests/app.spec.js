@@ -222,6 +222,20 @@ test('hoofdomtrek registreren en de grafieken hoofdomtrek en gewicht naar lengte
   expect(errors).toEqual([]);
 });
 
+test('keuzeknoppen op Groei passen op smalle schermen', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.locator('#nav button[data-view="groei"]').click();
+  await expect(page.getByRole('button', { name: 'Gewicht/lengte', exact: true })).toBeVisible();
+  for (const width of [320, 360, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    const buiten = await page.locator('.seg').evaluateAll(rijen => rijen.flatMap(rij => [...rij.children]
+      .filter(b => b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > rij.getBoundingClientRect().right + 1)
+      .map(b => b.textContent)));
+    expect(buiten, `schermbreedte ${width}`).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('vitamines per baby afvinken bij een tweeling, ook zonder inlog wisselen', async ({ page }) => {
   const DAG = 864e5, geb = new Date(Date.now() - 10 * DAG).toISOString();
   const storage = seedLog({ dagenOud: 10 });

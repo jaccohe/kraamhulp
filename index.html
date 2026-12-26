@@ -138,8 +138,8 @@
   #babybar { width:100%; display:flex; gap:6px; overflow-x:auto; padding-top:8px; }
   #babybar button { background:var(--accent-soft); color:var(--text); padding:6px 14px; border-radius:20px; white-space:nowrap; }
   #babybar button.active { background:var(--accent); color:#fff; font-weight:600; }
-  .seg { display:flex; gap:6px; margin-bottom:10px; }
-  .seg button { flex:1; background:var(--accent-soft); color:var(--text); padding:8px 4px; font-size:.85rem; white-space:nowrap; min-width:0; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .seg button { flex:1; background:var(--accent-soft); color:var(--text); padding:8px 4px; font-size:.85rem; white-space:nowrap; min-width:max-content; }
   .seg button.active { background:var(--accent); color:#fff; font-weight:600; }
   .chart svg { width:100%; height:auto; display:block; }
   .chart .g-band2 { fill:var(--accent-soft); opacity:.55; }
