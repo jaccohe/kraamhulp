@@ -27,7 +27,7 @@ test('demoknop op de startpagina opent drie baby’s met ruim 30 dagen gegevens'
   await page.locator('.naardemo').click();
   await startDemo(page);
   await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
-  await expect(page.locator('#babybar button')).toHaveText(['Saar', 'Mees', 'Fien']);
+  await expect(page.locator('#babybar button')).toHaveText(['Fien', 'Mees', 'Saar']);
   expect(verzoeken.some(u => u.includes('/demo.js'))).toBe(true);
   const dagen = await page.evaluate(() => S.babies.map(b => new Set(S.log.filter(e => e.babyId === b.babyId).map(e => new Date(e.tijdstip).toDateString())).size));
   for (const n of dagen) expect(n).toBeGreaterThanOrEqual(30);
@@ -44,7 +44,7 @@ test('demo laat het echte logboek met rust en stuurt niets naar buiten', async (
   await page.goto('/index.html?demo');
   await startDemo(page);
   await page.locator('.quick button[data-q="plas"]').click();
-  await expect(page.locator('#toast')).toContainText('Plas opgeslagen voor Saar');
+  await expect(page.locator('#toast')).toContainText('Plas opgeslagen voor Fien');
   await page.locator('#toast button').click();
   await page.locator('#babybar button', { hasText: 'Mees' }).click();
   await naarTab(page, 'instellingen');
@@ -60,6 +60,27 @@ test('demo laat het echte logboek met rust en stuurt niets naar buiten', async (
   await page.locator('#banner button').click();
   await expect(page.locator('#babyline')).toContainText('Noor');
   expect(errors).toEqual([]);
+});
+
+test('demo laat zien dat ongebruikte knoppen naar Meer gaan en terugkomen', async ({ page }) => {
+  await openApp(page, {});
+  await page.goto('/index.html?demo');
+  await startDemo(page);
+  const knoppen = () => page.locator('.quick button[data-q]').evaluateAll(l => l.map(b => b.dataset.q));
+  const kies = naam => page.locator('#babybar button', { hasText: naam }).click();
+  expect(await knoppen()).toEqual(['borst', 'fles', 'plas', 'poep', 'slaap', 'kolven', 'temp']);
+  await kies('Saar');
+  expect(await knoppen()).toEqual(['fles', 'kolven', 'medicijn']);
+  await expect(page.locator('.stats')).not.toContainText('Slaap');
+  await expect(page.locator('.stats')).not.toContainText('Luiers');
+  await kies('Mees');
+  expect(await knoppen()).toEqual(['borst', 'plas', 'poep', 'slaap', 'kolven']);
+  await expect(page.locator('main')).toContainText('staan daarom onder Meer');
+  await page.locator('.quick .meer').click();
+  await page.locator('#dlg').getByRole('button', { name: 'Fles' }).click();
+  await page.getByLabel('Hoeveelheid (ml)').fill('90');
+  await page.locator('#dlg').getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('.quick button[data-q="fles"]')).toBeVisible();
 });
 
 test('ingevulde naam staat bij de registraties, maar alleen in de demo', async ({ page }) => {

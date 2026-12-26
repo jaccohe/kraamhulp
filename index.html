@@ -2218,7 +2218,8 @@ function viewToday() {
     out.push(card(null, naam ? cardHead(`Registreren voor ${naam}`) : null, h('div', { class:'quick' },
       knoppen.map(quickButton),
       // Meer vult de rest van de rij, zodat er geen gat ontstaat
-      h('button', { class:'meer', style:`--rest:${4 - knoppen.length % 4};--rest2:${2 - knoppen.length % 2}`, onclick:openMore, 'aria-label':'Meer registreren, zoals medicijn, gewicht, lengte en notitie' }, h('span', {}, '＋'), 'Meer'))));
+      h('button', { class:'meer', style:`--rest:${4 - knoppen.length % 4};--rest2:${2 - knoppen.length % 2}`, onclick:openMore, 'aria-label':'Meer registreren, zoals medicijn, gewicht, lengte en notitie' }, h('span', {}, '＋'), 'Meer')),
+      DEMO && S.uitleg?.[S.babyId] ? h('div', { class:'signal info', style:'margin:12px 0 0' }, S.uitleg[S.babyId]) : null));
   } else {
     out.push(card(null, h('span', { class:'badge' }, 'Alleen-lezen'),
       h('p', { class:'muted' }, 'Je hebt leesrechten op dit logboek. Vraag de eigenaar om bewerkrechten als je zelf wilt registreren.')));
@@ -3386,7 +3387,7 @@ function startDemo() {
   el.onload = () => {
     const d = demoGegevens();
     localStorage.setItem('kh.naam', d.naam);
-    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0].babyId, set:d.set, loaded:true });
+    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0].babyId, set:d.set, uitleg:d.uitleg, loaded:true });
     render();
     // De naam geldt alleen in de demo; leeg of overslaan: de naam uit de voorbeeldgegevens
     openForm({
