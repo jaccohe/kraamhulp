@@ -25,8 +25,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  // De demo neemt geen ruimte in op het apparaat: demo.js en de demopagina worden niet bewaard
-  if (url.pathname.endsWith('/demo.js')) return;
+  // De demo en het aflezen met de camera nemen geen ruimte in op het apparaat: die bestanden worden niet bewaard
+  if (/\/(demo\.js|aflezen\.(js|bin))$/.test(url.pathname)) return;
   const bewaren = !url.searchParams.has('demo');
   e.respondWith(
     fetch(req, { cache:'no-cache' }).then(res => {

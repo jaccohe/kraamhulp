@@ -42,6 +42,7 @@ The app itself is in Dutch.
 - **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts, Plasluier or Fles
 - **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
 - **Vaccinations** (optional, off by default): the Dutch national schedule per baby on the **Groei** tab, to tick off with a date
+- **Read a thermometer or scale with the camera**: the 📷 button in the temperature and weight forms reads the display and fills in the value; you compare it with the picture and save it yourself. It runs entirely on the device (`aflezen.js` and a small network, `aflezen.bin`, about 200 KB together), which is only downloaded when used and not cached by the app. Pictures are never sent or saved
 - Light, dark or automatic theme
 - **Demo without signing in**: a tile below the sign-in button (or `?demo` in the address) opens the app with made-up data of three babies of different ages (5 weeks, 10 weeks and almost 6 months), which shows how unused buttons move to **Meer**. Each has at least 30 days of entries. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
 
@@ -199,6 +200,8 @@ index.html             the whole app (HTML, CSS, JS)
 manifest.webmanifest   web app manifest (name, colours, icons)
 sw.js                  service worker (offline start and updates)
 demo.js                example data for the demo, only loaded when the demo is opened
+aflezen.js             reads a thermometer or scale with the camera, only loaded when used
+aflezen.bin            the trained network for aflezen.js (int8 weights)
 inlogserver/           optional sign-in server (PHP) that keeps you signed in
 privacy.html           privacy policy
 terms.html             terms of service
