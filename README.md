@@ -42,6 +42,7 @@ The app itself is in Dutch.
 - **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts, Plasluier or Fles
 - **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
 - Light, dark or automatic theme
+- **Demo without signing in**: a small link below the sign-in button (or `?demo` in the address) opens the app with made-up data of triplets over 38 days. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
 
 ## How your data is stored
 
@@ -190,6 +191,7 @@ Open apps check for a new version when they start and reload themselves automati
 index.html             the whole app (HTML, CSS, JS)
 manifest.webmanifest   web app manifest (name, colours, icons)
 sw.js                  service worker (offline start and updates)
+demo.js                example data for the demo, only loaded when the demo is opened
 inlogserver/           optional sign-in server (PHP) that keeps you signed in
 privacy.html           privacy policy
 terms.html             terms of service
