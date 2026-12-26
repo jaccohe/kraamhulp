@@ -113,3 +113,48 @@ test('de verwachte waarde helpt met de komma, maar verandert of verbergt nooit w
   // de app zelf: 5 dagen oud, geboren met 3400 gram
   expect(await page.evaluate(() => afleesVerwachting('gewicht'))).toEqual({ min:2992, max:expect.closeTo(3972, 0) });
 });
+
+test('snelle en gewone rekenwijze lezen hetzelfde', async ({ page }) => {
+  await openApp(page);
+  await page.addScriptTag({ url:'/aflezen.js' });
+  const r = await page.evaluate(async () => {
+    await KHAflezen.laad();
+    const i = new Image();
+    i.src = '/tests/thermometer.jpg';
+    await i.decode();
+    const c = document.createElement('canvas');
+    c.width = 120; c.height = 48;
+    const x = c.getContext('2d');
+    x.drawImage(i, 200, 145, 340, 136, 0, 0, 120, 48);
+    const d = x.getImageData(0, 0, 120, 48).data, g = new Float32Array(5760).map((_, n) => d[n * 4]);
+    return [KHAflezen.snel(), KHAflezen.lees(g), KHAflezen.lees(g, true)];
+  });
+  expect(r[0]).toBe(true);
+  expect(r[1].tekst).toMatch(/\d/);
+  expect(r[1].tekst).toBe(r[2].tekst);
+  expect(r[1].zeker).toBeCloseTo(r[2].zeker, 3);
+});
+
+test.describe('zonder internet', () => {
+  test.use({ serviceWorkers:'allow' });
+  test('aflezen werkt na het eerste gebruik ook offline, ook na een nieuwe versie van de app', async ({ page, context }) => {
+    await page.goto('/privacy.html');
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) await new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once:true }));
+    });
+    const status = u => page.evaluate(x => fetch(x).then(r => r.status, () => 0), u);
+    expect(await status('/aflezen.js?v=1')).toBe(200);
+    expect(await status('/aflezen.bin?v=1')).toBe(200);
+    expect(await status('/aflezen.bin?v=2')).toBe(200);
+    // de oude versie is vervangen, niet erbij gekomen
+    expect(await page.evaluate(async () => (await (await caches.open('kraamhulp-aflezen')).keys()).map(r => new URL(r.url).pathname + new URL(r.url).search).sort()))
+      .toEqual(['/aflezen.bin?v=2', '/aflezen.js?v=1']);
+    await context.setOffline(true);
+    expect(await status('/aflezen.js?v=1')).toBe(200);
+    expect(await status('/aflezen.js?v=3')).toBe(200);
+    expect(await status('/aflezen.bin?v=3')).toBe(200);
+    expect(await status('/demo.js')).toBe(0);
+  });
+});

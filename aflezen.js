@@ -1,5 +1,6 @@
 // Cijfers aflezen van een thermometer of weegschaal, helemaal op het apparaat zelf. Er gaat geen beeld naar een server
-// en er wordt niets bewaard. Dit bestand en aflezen.bin (het getrainde netwerk) worden pas opgehaald bij gebruik.
+// en er wordt niets bewaard. Dit bestand en aflezen.bin (het getrainde netwerk) worden pas opgehaald bij het eerste
+// gebruik en daarna door sw.js bewaard, zodat aflezen ook zonder internet werkt.
 //
 // Het netwerk is een kleine reeks convoluties die van links naar rechts per kolom een cijfer, een punt of niets kiest.
 // Het is getraind op nagemaakte schermpjes. Het leest dus nooit zonder controle: zie interpreteer() en de camera hieronder.
@@ -10,61 +11,80 @@
   const ZEKER = .8;   // een uitsnede met een minder zeker teken telt niet mee
   let net = null;
 
-  async function laad() {
-    if (net) return;
-    const r = await fetch('aflezen.bin');
+  // Eén laag, gecompileerd naar WebAssembly met SIMD: vijf tot tien keer zo snel als gewoon JavaScript. Doet precies
+  // hetzelfde als laagJs() hieronder, die het overneemt op toestellen zonder SIMD.
+  const LAAG_WASM = 'AGFzbQEAAAABEwFgD39/f39/f39/f39/f39/fwACDwEDZW52Bm1lbW9yeQIAIAMCAQAHEQIEbGFhZwAABm1lbW9yeQIACrkDAbYDAwx/AX0BeyABIApBAXRqIAZrIAhtQQFqIRcgAiALQQF0aiAHayAJbUEBaiEYIAVBAnQhGgNAIBIgF0gEQEEAIREDQCARIBhIBEAgBCANIBr8CgAAQQAhBQNAIAUgBkgEQCAIIBJsIAprIAVqIhZBAEggASAWTHJFBEBBACEQA0AgByAQSgRAIAkgEWwgC2sgEGoiD0EASCACIA9MckUEQCAAIAIgFmwgD2ogA2xBAnRqIRMgDCAFIAdsIBBqIANsIBpsaiEUQQAhFQNAIAMgFUoEQCATKgIAIhtDAAAAAFwEQCAb/RMhHEEAIQ8DQCAPIBpJBEAgBCAPaiIZIBn9AAQAIBwgDyAUav0ABAD95gH95AH9CwQAIA9BEGohDwwBCwsLIBVBAWohFSATQQRqIRMgFCAaaiEUDAELCwsgEEEBaiEQDAELCwsgBUEBaiEFDAELCyAORQRAQQAhBQNAIAUgGkkEQCAEIAVqIg8gD/0ABAD9DAAAAAAAAAAAAAAAAAAAAAD96QH9CwQAIAVBEGohBQwBCwsLIBFBAWohESAEIBpqIQQMAQsLIBJBAWohEgwBCwsL';
+  const mijnVersie = new URL(document.currentScript?.src || location.href).search;   // ?v=…: hoort bij dezelfde versie
+
+  let laden = null;
+  const laad = () => laden ??= haal().catch(e => { laden = null; throw e; });
+  async function haal() {
+    const r = await fetch('aflezen.bin' + mijnVersie);
     if (!r.ok) throw new Error('Het afleesonderdeel is niet opgehaald. Controleer je internetverbinding.');
     const buf = await r.arrayBuffer();
-    let o = 0, cin = 1;
+    // Geheugen: twee wisselende tussenlagen van 1 MB en daarna de gewichten
+    const geheugen = new WebAssembly.Memory({ initial:48 }), alles = new Float32Array(geheugen.buffer);
+    let o = 0, cin = 1, plek = 2 ** 21;
     const lagen = LAGEN.map(([kh, kw, sh, sw, uit]) => {
-      const n = kh * kw * cin, schaal = new Float32Array(buf, o, uit), bias = new Float32Array(buf, o + 4 * uit, uit);
-      const q = new Int8Array(buf, o + 8 * uit, uit * n), w = new Float32Array(uit * n);
-      for (let c = 0; c < uit; c++) for (let i = 0; i < n; i++) w[c * n + i] = q[c * n + i] * schaal[c];
+      const n = kh * kw * cin, schaal = new Float32Array(buf, o, uit);
+      const b = plek, w = plek + 4 * uit;
+      alles.set(new Float32Array(buf, o + 4 * uit, uit), b / 4);
+      const q = new Int8Array(buf, o + 8 * uit, uit * n);
+      // per ingangskanaal alle uitgangskanalen naast elkaar, zodat ze vier tegelijk te verwerken zijn
+      for (let c = 0; c < uit; c++) for (let i = 0; i < n; i++) alles[w / 4 + i * uit + c] = q[c * n + i] * schaal[c];
       o += 8 * uit + Math.ceil(uit * n / 4) * 4;
-      const l = { kh, kw, sh, sw, uit, cin, w, bias, ph:kh === 1 || sh === 3 ? 0 : 1, pw:kw >> 1 };
+      plek = w + 4 * uit * n;
+      const l = { kh, kw, sh, sw, uit, cin, w, b, ph:kh === 1 || sh === 3 ? 0 : 1, pw:kw >> 1 };
       cin = uit;
       return l;
     });
-    net = lagen;
+    let laag = laagJs(alles), snel = false;
+    try {
+      const bytes = Uint8Array.from(atob(LAAG_WASM), c => c.charCodeAt(0));
+      laag = (await WebAssembly.instantiate(bytes, { env:{ memory:geheugen } })).instance.exports.laag;
+      snel = true;
+    } catch {}
+    net = { lagen, alles, laag, snel, js:laagJs(alles) };
   }
 
-  // Eén laag: x is hoogte × breedte × kanalen. Nullen (na de drempel veel voorkomend) worden overgeslagen.
-  function laag(l, x, H, W, laatste) {
-    const { kh, kw, sh, sw, uit, cin, w, bias, ph, pw } = l;
+  // x is hoogte × breedte × kanalen; alle adressen in bytes. Nullen (na de drempel veel voorkomend) worden overgeslagen.
+  const laagJs = m => (x, H, W, cin, y, uit, kh, kw, sh, sw, ph, pw, w, b, laatste) => {
     const H2 = Math.floor((H + 2 * ph - kh) / sh) + 1, W2 = Math.floor((W + 2 * pw - kw) / sw) + 1;
-    const y = new Float32Array(H2 * W2 * uit), n = kh * kw * cin, plek = new Int32Array(n), val = new Float32Array(n);
-    for (let i = 0, p = 0; i < H2; i++) for (let j = 0; j < W2; j++, p += uit) {
-      let m = 0;
+    for (let i = 0, p = y / 4; i < H2; i++) for (let j = 0; j < W2; j++, p += uit) {
+      for (let c = 0; c < uit; c++) m[p + c] = m[b / 4 + c];
       for (let a = 0; a < kh; a++) {
         const r = i * sh - ph + a;
         if (r < 0 || r >= H) continue;
-        for (let b = 0; b < kw; b++) {
-          const k = j * sw - pw + b;
+        for (let d = 0; d < kw; d++) {
+          const k = j * sw - pw + d;
           if (k < 0 || k >= W) continue;
-          const van = (r * W + k) * cin, naar = (a * kw + b) * cin;
-          for (let c = 0; c < cin; c++) { const v = x[van + c]; if (v !== 0) { plek[m] = naar + c; val[m++] = v; } }
+          for (let c = 0, van = x / 4 + (r * W + k) * cin, g = w / 4 + (a * kw + d) * cin * uit; c < cin; c++, g += uit) {
+            const v = m[van + c];
+            if (v !== 0) for (let q = 0; q < uit; q++) m[p + q] += v * m[g + q];
+          }
         }
       }
-      for (let c = 0; c < uit; c++) {
-        let s = bias[c];
-        const basis = c * n;
-        for (let q = 0; q < m; q++) s += w[basis + plek[q]] * val[q];
-        y[p + c] = laatste || s > 0 ? s : 0;
-      }
+      if (!laatste) for (let c = 0; c < uit; c++) if (m[p + c] < 0) m[p + c] = 0;
     }
-    return [y, H2, W2];
-  }
+  };
 
   // grijs: Float32Array van HO × BR. Geeft { tekst, zeker }. Naast elkaar liggende kolommen met hetzelfde teken horen bij
   // elkaar; zeker is de kans van het minst zekere teken.
-  function lees(grijs) {
+  function lees(grijs, traag = false) {
     let som = 0, kw = 0;
     for (const v of grijs) som += v;
     const gem = som / grijs.length;
     for (const v of grijs) kw += (v - gem) ** 2;
     const sd = Math.sqrt(kw / grijs.length) + 4;
-    let x = grijs.map(v => (v - gem) / sd), H = HO, W = BR;
-    net.forEach((l, i) => { [x, H, W] = laag(l, x, H, W, i === net.length - 1); });
+    const { lagen, alles } = net, laag = traag ? net.js : net.laag;
+    let van = 0, naar = 2 ** 20, H = HO, W = BR;
+    for (let i = 0; i < grijs.length; i++) alles[i] = (grijs[i] - gem) / sd;
+    lagen.forEach((l, i) => {
+      laag(van, H, W, l.cin, naar, l.uit, l.kh, l.kw, l.sh, l.sw, l.ph, l.pw, l.w, l.b, i === lagen.length - 1 ? 1 : 0);
+      H = Math.floor((H + 2 * l.ph - l.kh) / l.sh) + 1; W = Math.floor((W + 2 * l.pw - l.kw) / l.sw) + 1;
+      [van, naar] = [naar, van];
+    });
+    const x = alles.subarray(van / 4);
     let tekst = '', vorige = -1, zeker = 1, top = 1;
     for (let j = 0; j < W; j++) {
       const k = x.subarray(j * 12, j * 12 + 12);
@@ -236,7 +256,13 @@
           }
           if (!nu && Date.now() - begin > 9000) tekst.textContent = 'Lukt het niet? Kom dichterbij, houd de telefoon recht boven het scherm en voorkom schaduw en spiegeling. Je kunt de waarde ook zelf typen.';
         }
-        setTimeout(kijk, 60);
+        volgende();
+      }
+      // Steeds een nieuw camerabeeld, met minstens 80 ms ertussen: drie keer hetzelfde beeld lezen bewijst niets
+      let laatst = 0;
+      function volgende() {
+        const door = () => { if (performance.now() - laatst < 80) return volgende(); laatst = performance.now(); kijk(); };
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(door); else setTimeout(door, 40);
       }
 
       async function foto(bestand) {
@@ -253,7 +279,8 @@
         c.onclick = ev => {
           const r = c.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * c.width, y = (ev.clientY - r.top) / r.height * c.height;
           tekst.textContent = 'Lezen…';
-          setTimeout(() => {
+          setTimeout(async () => {
+            try { await laad(); } catch (e) { tekst.textContent = e.message; return; }
             const vlakken = [.13, .15, .17, .2, .23, .26, .3, .35, .4, .46, .53, .61, .7, .8, .92].flatMap(s => { const w = s * c.width; return [-.05, .05].map(d => [x - w / 2 + d * w, y - w / 5, w, w / 2.5]); });
             const t = stem(c, vlakken, soort, verwacht);
             toon(t, c, t && vlakken.find(v => leesVlak(c, v).tekst === t));
@@ -267,7 +294,9 @@
       dlg.showModal();
       (async () => {
         try {
-          await laad();
+          // Tegelijk: de camera starten en de lezer klaarzetten
+          const lezer = laad();
+          lezer.catch(() => {});
           const s = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:'environment', width:{ ideal:1920 }, height:{ ideal:1080 } } });
           if (dicht || beeld.classList.contains('foto')) { s.getTracks().forEach(t => t.stop()); return; }
           stream = s; video.srcObject = s; begin = Date.now();
@@ -275,9 +304,12 @@
           const spoor = s.getVideoTracks()[0], zoom = spoor.getCapabilities?.().zoom;
           if (zoom?.max >= 2) spoor.applyConstraints({ advanced:[{ zoom:2 }] }).catch(() => {});
           tekst.textContent = UITLEG[soort] + ' De app leest live mee.';
-          kijk();
+          await lezer;
+          begin = Date.now();
+          volgende();
         } catch (e) {
           if (dicht) return;
+          await laad().catch(stopCamera);
           tekst.textContent = net ? 'De camera is niet beschikbaar of niet toegestaan. Kies een foto, of typ de waarde zelf.'
             : 'Het afleesonderdeel is niet opgehaald. Controleer je internetverbinding, of typ de waarde zelf.';
         }
@@ -285,5 +317,5 @@
     });
   }
 
-  window.KHAflezen = { laad, lees, leesVlak, interpreteer, stem, rond, open };
+  window.KHAflezen = { laad, snel:() => net.snel, lees, leesVlak, interpreteer, stem, rond, open };
 })();

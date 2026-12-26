@@ -14,10 +14,32 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== AFLEZEN).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+// De lezer voor thermometer en weegschaal (aflezen.js en aflezen.bin, 190 KB): pas opgehaald bij het eerste gebruik en
+// daarna bewaard, los van CACHE zodat een nieuwe versie van de app hem niet wist. Het adres bevat het versienummer:
+// dezelfde versie komt meteen van het apparaat, een nieuwe versie van internet, en zonder internet de vorige.
+const AFLEZEN = 'kraamhulp-aflezen';
+async function lezer(req) {
+  const c = await caches.open(AFLEZEN), hier = await c.match(req);
+  if (hier) return hier;
+  try {
+    const res = await fetch(req, { cache:'no-cache' });
+    if (res.ok) {
+      await c.delete(req, { ignoreSearch:true });
+      await c.put(req, res.clone()).catch(() => {});   // geen ruimte: aflezen werkt dan gewoon alleen met internet
+      return res;
+    }
+    return (await c.match(req, { ignoreSearch:true })) || res;
+  } catch (err) {
+    const vorige = await c.match(req, { ignoreSearch:true });
+    if (vorige) return vorige;
+    throw err;
+  }
+}
 
 // Alleen eigen bestanden: eerst netwerk (dan altijd de nieuwste versie), anders cache.
 // Google-verzoeken (inloggen, Sheets, Drive) worden nooit onderschept.
@@ -25,8 +47,9 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  // De demo en het aflezen met de camera nemen geen ruimte in op het apparaat: die bestanden worden niet bewaard
-  if (/\/(demo\.js|aflezen\.(js|bin))$/.test(url.pathname)) return;
+  // De demo neemt geen ruimte in op het apparaat: demo.js en de demopagina worden niet bewaard
+  if (url.pathname.endsWith('/demo.js')) return;
+  if (/\/aflezen\.(js|bin)$/.test(url.pathname)) return e.respondWith(lezer(req));
   const bewaren = !url.searchParams.has('demo');
   e.respondWith(
     fetch(req, { cache:'no-cache' }).then(res => {
