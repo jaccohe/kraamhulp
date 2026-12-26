@@ -41,6 +41,7 @@ The app itself is in Dutch.
 - **Night mode**: only red light on black, with big buttons; on demand (🌙 at the top) or automatically between 22:00 and 7:00
 - **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts, Plasluier or Fles
 - **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
+- **Vaccinations** (optional, off by default): the Dutch national schedule per baby on the **Groei** tab, to tick off with a date
 - Light, dark or automatic theme
 - **Demo without signing in**: a tile below the sign-in button (or `?demo` in the address) opens the app with made-up data of three babies of different ages (5 weeks, 10 weeks and almost 6 months), which shows how unused buttons move to **Meer**. Each has at least 30 days of entries. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
 
@@ -79,6 +80,12 @@ The **Vandaag** screen shows a card to tick off vitamins for the selected baby, 
 - **Vitamin K:** 150 micrograms a day from day 8 up to 12 weeks for (partly) breastfed babies ([letter to parliament, 10 December 2025](https://zoek.officielebekendmakingen.nl/dossier/kst-32279-269.pdf)).
 
 Each one can be hidden under **Instellingen → Onderdelen**, for example vitamin K for formula-fed babies. After 19:00 the app shows a reminder for vitamins that haven't been ticked off yet.
+
+### Vaccinations
+
+Turn this on under **Instellingen → Onderdelen**. The **Groei** tab then gets a **Vaccinaties** list with the Dutch national immunisation programme (Rijksvaccinatieprogramma) up to 3 years, with dates calculated from the date of birth. What was actually given can be adjusted when ticking off, and other vaccinations can be added. **Vandaag** shows at most one small line, from two weeks before a vaccination is usually offered; it can be dismissed. There are no notifications or warnings when nothing is ticked off.
+
+The schedule is `vacMomenten()` in `index.html`, checked on 26 December 2026 against the [RIVM schedule per year of birth](https://rijksvaccinatieprogramma.nl/vaccinatieschema-per-geboortejaar) for children born from 1 January 2024. For older children the app links to RIVM instead. The RSV injection applies to babies born from 1 April 2025 and depends on the month of birth ([RIVM](https://rijksvaccinatieprogramma.nl/professionals/richtlijnen/uitvoering/addendum-rsv-immunisatie-babys)). The extra DKTP-Hib-HepB at 6–9 weeks is included for babies born before 37 weeks and mentioned as a possibility for others ([RIVM](https://rijksvaccinatieprogramma.nl/professionals/richtlijnen/uitvoering/7-tijdstip-van-vaccinaties)). When the schedule changes, update the function, `VAC_CHECK` and this section.
 
 ### Handover and printable overview
 
