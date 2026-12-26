@@ -42,7 +42,7 @@ The app itself is in Dutch.
 - **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts, Plasluier or Fles
 - **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
 - Light, dark or automatic theme
-- **Demo without signing in**: a button below the sign-in button (or `?demo` in the address) opens the app with made-up data of triplets over 38 days. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
+- **Demo without signing in**: a tile below the sign-in button (or `?demo` in the address) opens the app with made-up data of triplets over 38 days. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
 
 ## How your data is stored
 
