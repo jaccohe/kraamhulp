@@ -116,13 +116,21 @@ function demoGegevens() {
     [0, 21, 16, 'draagzak', 'Meteen in slaap bij papa'], [0, 26, 10, 'cb'], [0, DAGEN - 5, 13, 'opa-oma', 'Opa wilde haar niet meer loslaten'],
     [1, 1, 21, 'thuis'], [1, 4, 11, 'badje', 'Protesteerde luid'], [1, 8, 9, 'navel'], [1, 8, 14, 'kraamtijd'], [1, 11, 15, 'wandeling'], [1, 28, 10, 'cb'],
     [1, 44, 8, 'lach', 'Naar papa, tijdens het verschonen'], [1, 58, 17, 'brabbel'], [1, 65, 6, 'nacht', 'Van half twaalf tot vijf uur!'],
-    [2, 1, 20, 'thuis'], [2, 5, 11, 'badje'], [2, 9, 9, 'navel'], [2, 12, 14, 'wandeling'], [2, 27, 10, 'cb'], [2, 41, 9, 'lach'], [2, 63, 11, 'prikjes', 'Even huilen, daarna lang geslapen'],
+    [2, 1, 20, 'thuis'], [2, 5, 11, 'badje'], [2, 9, 9, 'navel'], [2, 12, 14, 'wandeling'], [2, 27, 10, 'cb'], [2, 41, 9, 'lach'], [2, 45, 11, 'prikjes', 'Even huilen, daarna lang geslapen'],
     [2, 96, 18, 'schaterlach', 'Om de hond van de buren'], [2, 109, 10, 'grijpen'], [2, 121, 7, 'doorslapen'], [2, 143, 16, 'omrollen', 'Van buik naar rug, schrok er zelf van'],
     [2, 172, 12, 'hapje', 'Wortel, vooral op de slab'],
   ]) {
     const m = MIJLPALEN.find(x => x.id === mid);
     if (m) zet(op(profielen[b].oud - d, u, 30), babies[b].babyId, 'mijlpaal', '', { id:m.id, label:m.label, icon:m.icon }, { notitie });
   }
+
+  // Vaccinaties: wat volgens het schema al is geweest, een paar dagen na het begin van de periode en altijd overdag
+  babies.forEach((b, nr) => {
+    for (const m of vacMomenten(b)) {
+      const t = new Date(m.van); t.setDate(t.getDate() + (m.id !== 'rsv' ? 3 : m.wanneer.startsWith('in september') ? 20 : 9)); t.setHours(10, 20, 0, 0);
+      zet(t.getTime(), b.babyId, 'vaccinatie', '', { id:m.id, label:m.label, vaccins:m.vaccins }, { notitie:nr === 2 && m.id === 'm3' ? 'Daarna wat hangerig, de volgende dag weer vrolijk.' : '' });
+    }
+  });
 
   // Moeder: kolven, melkvoorraad, herstel en medicijnen
   for (let d = 0; d <= DAGEN; d++) {
@@ -158,7 +166,8 @@ function demoGegevens() {
       'demo-b':'Een week niet gebruikt? Dan staat een knop onder Meer.',
       'demo-c':'Slaap en luiers worden niet meer gelogd en zijn dus weg.',
     },
-    // vitamines, slaapvoorspelling en herinneringen staan uit, net als in een nieuw logboek; de gegevens zijn er wel als je ze aanzet
-    set:{ ...DEFAULT_SET }, naam:'Lotte',
+    // vitamines, slaapvoorspelling en herinneringen staan uit, net als in een nieuw logboek; de gegevens zijn er wel als je ze aanzet.
+    // Vaccinaties staan aan: die staan bij Groei en geven op Vandaag hooguit één kleine regel.
+    set:{ ...DEFAULT_SET, toonVac:'ja' }, naam:'Lotte',
   };
 }

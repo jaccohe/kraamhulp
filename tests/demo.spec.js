@@ -136,6 +136,8 @@ for (const [naam, tijd] of [['ochtend', '2026-12-26T08:30:00Z'], ['nacht', '2027
     await expect(page.locator('.chart svg').first()).toBeVisible();
     await page.getByRole('button', { name: /Mijlpalen/ }).click();
     await expect(page.locator('main')).toContainText('Terug op geboortegewicht');
+    await page.getByRole('button', { name: 'Vaccinaties', exact: true }).click();
+    await expect(page.locator('main')).toContainText('6 tot 9 weken');
     expect(errors).toEqual([]);
   });
 

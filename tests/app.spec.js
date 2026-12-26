@@ -540,6 +540,75 @@ test('mijlpalen: meer leeftijden automatisch en meer momenten om vast te leggen,
   expect(errors).toEqual([]);
 });
 
+// ---- Vaccinaties ----
+const metVaccinaties = (geboren, { zwangerschap = '', aan = true } = {}) => {
+  const seed = seedLog(), k = 'kh.cache.test-logboek', c = JSON.parse(seed[k]);
+  Object.assign(c.babies[0], { geboortemoment: geboren, zwangerschap });
+  if (aan) c.set = { toonVac: 'ja' };
+  return { ...seed, [k]: JSON.stringify(c) };
+};
+const vacKaart = page => page.locator('section.card', { has: page.locator('h2', { hasText: 'Vaccinaties' }) });
+
+test('vaccinaties staan standaard uit', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00Z'));
+  const errors = await openApp(page, metVaccinaties('2026-11-13T09:00:00Z', { aan: false }));   // 6 weken: zou nu aan de beurt zijn
+  await expect(page.locator('#babyline')).toContainText('Noor');
+  await expect(page.locator('main')).not.toContainText('Vaccinaties');
+  await naarTab(page, 'groei');
+  await expect(page.getByRole('button', { name: 'Vaccinaties', exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('vaccinaties: van de regel op Vandaag naar het schema, afvinken en aanpassen', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00Z'));
+  const errors = await openApp(page, metVaccinaties('2026-11-13T09:00:00Z'));
+  await page.locator('.vacregel .sigline').click();
+  const rij = vacKaart(page).locator('.vit', { hasText: '6 tot 9 weken' });
+  await expect(rij).toContainText('Tussen 25 december 2026 en 21 januari 2027');
+  await expect(vacKaart(page).getByRole('button', { name: '5 maanden gehad' })).toHaveCount(0);   // nog lang niet aan de beurt
+  await rij.getByRole('button', { name: '6 tot 9 weken gehad' }).click();
+  await dlg(page).getByLabel('Tijdstip').fill('2027-01-05T10:00');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('al is geweest');
+  await dlg(page).getByLabel('Tijdstip').fill('2026-12-25T10:00');
+  await dlg(page).getByLabel(/Wat is er gegeven/).fill('Rotavirus, DKTP-Hib-HepB');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(rij).toContainText('Gegeven op 25 december 2026');
+  await rij.getByRole('button', { name: /bewerken/ }).click();
+  await dlg(page).getByLabel('Wat is er gegeven?').fill('Rotavirus');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(rij).not.toContainText('DKTP');
+  await naarTab(page, 'vandaag');
+  await expect(page.locator('.vacregel')).toHaveCount(0);
+  await expect(page.locator('ul.list')).toContainText('Vaccinatie 6 tot 9 weken · Rotavirus');
+  expect(errors).toEqual([]);
+});
+
+test('vaccinaties: de regel op Vandaag is weg te klikken en komt niet terug', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00Z'));
+  await openApp(page, metVaccinaties('2026-11-13T09:00:00Z'));
+  await page.locator('.vacregel').getByRole('button', { name: /sluiten/ }).click();
+  await expect(page.locator('.vacregel')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#babyline')).toContainText('Noor');
+  await expect(page.locator('.vacregel')).toHaveCount(0);
+});
+
+test('vaccinaties: schema volgt geboortedatum en zwangerschapsduur', async ({ page }) => {
+  await openApp(page, metVaccinaties('2026-11-13T09:00:00Z'));
+  const schema = (geboortemoment, zwangerschap = '') => page.evaluate(b => vacMomenten(b).map(m => [m.id, m.vaccins, m.wanneer]), { geboortemoment, zwangerschap });
+  const winter = await schema('2026-11-13T09:00:00Z');
+  expect(winter.map(x => x[0])).toEqual(['rsv', 'w6', 'm3', 'm5', 'm12', 'm14', 'm36']);
+  expect(winter[0][2]).toContain('eerste 2 weken');
+  expect(winter[1][1]).toBe('Rotavirus');
+  expect(winter[2]).toEqual(['m3', 'Rotavirus, DKTP-Hib-HepB, Pneumokokken', 'rond 13 februari 2027']);
+  expect((await schema('2026-11-13T09:00:00Z', 35))[1][1]).toBe('Rotavirus, DKTP-Hib-HepB');
+  expect((await schema('2026-06-10T09:00:00Z'))[0][2]).toBe('in september of oktober 2026');
+  expect((await schema('2026-11-30T09:00:00Z'))[2][2]).toBe('rond 28 februari 2027');
+  expect((await schema('2024-06-10T09:00:00Z'))[0][0]).toBe('w6');   // RS-virus pas voor geboren vanaf april 2025
+  expect(await schema('2023-06-10T09:00:00Z')).toEqual([]);
+});
+
 // ---- Indeling ----
 const reg = (type, dagenGeleden, extra = {}) => {
   const t = new Date(Date.now() - dagenGeleden * DAY).toISOString();
