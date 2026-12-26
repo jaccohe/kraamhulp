@@ -1398,7 +1398,7 @@ function tijdlijnKaart(b) {
     g += `<rect class="b-hit" data-i="${i}" x="0" y="${y - 2}" width="${W}" height="${stap}"/>`;
   });
   for (let u = 0; u <= 24; u += 6)
-    g += `<text class="b-lbl" x="${f(pl + u / 24 * (W - pl - pr))}" y="${H - 2}" text-anchor="${u === 0 ? 'start' : u === 24 ? 'end' : 'middle'}">${hhmm(dagen[0] + u * 36e5)}</text>`;
+    g += `<text class="b-lbl" x="${f(pl + u / 24 * (W - pl - pr))}" y="${H - 2}" text-anchor="${u === 0 ? 'start' : u === 24 ? 'end' : 'middle'}">${String((new Date(d0).getHours() + u) % 24).padStart(2, '0')}:${ritmeStart().slice(3)}</text>`;
   const box = h('div', { class:'bars' });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tijdlijn per dag">${g}</svg>`;
   const read = h('div', { class:'readout' });
