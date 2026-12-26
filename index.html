@@ -139,6 +139,11 @@
   dialog { border:0; border-radius:18px; padding:18px; width:min(92vw,440px); background:var(--card); color:var(--text); }
   dialog::backdrop { background:#0007; }
   dialog form > * { margin-bottom:10px; }
+  .fields .afgelezen, .fields div > label + button { margin-top:8px; }
+  .afgelezen > div { display:flex; gap:10px; align-items:center; font-size:.85rem; margin-top:8px; }
+  .afgelezen .stap button { flex:1; font-size:1.3rem; padding:6px; }
+  .afgelezen canvas { width:44%; border-radius:10px; }
+  .afgelezen p { margin:8px 0; }
   nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line);
         padding-bottom:env(safe-area-inset-bottom); z-index:5; }
   nav button { flex:1; background:none; color:var(--muted); border-radius:0; display:flex; flex-direction:column; align-items:center; font-size:.75rem; padding:8px; }
@@ -1719,6 +1724,40 @@ function schuifIn(transform, opacity) {
 // ================== FORMULIEREN ==================
 const tijdField = (value = toLocalInput(), label = 'Tijdstip') => ({ name:'tijdstip', label, type:'datetime', value });
 
+// Waarde aflezen met de camera. aflezen.js (en het netwerk erbij) wordt pas opgehaald bij de eerste keer gebruiken.
+// De waarde komt alleen in het invulveld, met de uitsnede ernaast om te vergelijken; opslaan doet de gebruiker zelf.
+let aflezenLaden;
+// Wat er ongeveer te verwachten is, om gram en kg uit elkaar te houden en te waarschuwen; het verandert nooit wat er is gelezen.
+// Gewicht: vanaf 12% onder de vorige weging, met ruimte voor 60 gram groei per dag; zonder weging ruim rond het gemiddelde.
+function afleesVerwachting(soort) {
+  if (soort === 'temp') return { min:num(S.set.tempMin), max:num(S.set.tempMax) };
+  const b = baby(), w = forBaby().find(e => e.type === 'gewicht'), g = w ? num(w.waarde) : num(b.geboortegewicht);
+  if (!(g > 0)) { const m = gewichtVoorbeeld(b); return { min:m * .6, max:m * 1.5 }; }
+  const dagen = Math.max(0, (Date.now() - new Date(w ? w.tijdstip : b.geboortemoment || Date.now())) / 864e5);
+  return { min:g * .88, max:g * 1.08 + dagen * 60 };
+}
+function aflezenKnop(f, el) {
+  const uit = h('div', { class:'afgelezen', role:'status' });
+  // Bijstellen zonder toetsenbord: 0,1 °C of 10 gram per tik
+  const stap = n => { el.value = f.aflezen === 'temp' ? (Math.round(num(el.value) * 10 + n) / 10).toFixed(1).replace('.', ',') : String(Math.round(num(el.value)) + n * 10); };
+  const knop = (n, naam) => h('button', { type:'button', class:'secondary', 'aria-label':naam, onclick:() => { if (!isNaN(num(el.value))) stap(n); } }, n < 0 ? '−' : '+');
+  return [h('button', { type:'button', class:'secondary', onclick:() => run(async () => {
+    aflezenLaden ??= new Promise((ok, fout) => {
+      document.head.append(h('script', { src:'aflezen.js?v=' + APP_VERSION, onload:ok,
+        onerror:() => { aflezenLaden = null; fout(new Error('het afleesonderdeel is niet opgehaald. Controleer je internetverbinding.')); } }));
+    });
+    await aflezenLaden;
+    const r = await KHAflezen.open(f.aflezen, afleesVerwachting(f.aflezen));
+    if (!r) return;
+    el.value = String(r.waarde).replace('.', ',');
+    r.beeld.setAttribute('role', 'img');
+    r.beeld.setAttribute('aria-label', 'Uitsnede van het schermpje');
+    uit.replaceChildren(h('div', { class:'stap' }, knop(-1, 'Iets lager'), knop(1, 'Iets hoger')),
+      h('div', {}, r.beeld, h('p', {}, h('strong', {}, `Afgelezen: ${r.uit}. `),
+        r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Aanpassen kan met − en + of door in het veld te typen.')));
+  }) }, '📷 Aflezen met de camera'), uit];
+}
+
 function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, annuleer = 'Annuleren' }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
@@ -1733,7 +1772,8 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     if (f.onChange) el.onchange = () => f.onChange(el.value, inputs);
     if (f.onInput) el.oninput = () => f.onInput(el.value, inputs);
     inputs[f.name] = el;
-    return h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
+    const lab = h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
+    return f.aflezen ? h('div', {}, lab, aflezenKnop(f, el)) : lab;
   });
   const form = h('form', { method:'dialog', onsubmit:async ev => {
       ev.preventDefault();
@@ -1858,7 +1898,7 @@ function onQuick(type, opts = {}) {
 
     case 'temp': return openForm({
       title:'🌡️ Temperatuur',
-      fields:[{ name:'c', label:'Temperatuur (°C)', type:'number', placeholder:'bijv. 36,8', focus:true }, tijdField()],
+      fields:[{ name:'c', label:'Temperatuur (°C)', type:'number', placeholder:'bijv. 36,8', focus:true, aflezen:'temp' }, tijdField()],
       onSubmit:async v => {
         const c = num(v.c);
         if (!(c >= 34 && c <= 43)) return invalid('Controleer de temperatuur (bijv. 36,8).');
@@ -1869,7 +1909,7 @@ function onQuick(type, opts = {}) {
 
     case 'gewicht': return openForm({
       title:'⚖️ Gewicht',
-      fields:[{ name:'g', label:'Gewicht (gram)', type:'number', placeholder:`bijv. ${gewichtVoorbeeld(baby())}`, focus:true },
+      fields:[{ name:'g', label:'Gewicht (gram)', type:'number', placeholder:`bijv. ${gewichtVoorbeeld(baby())}`, focus:true, aflezen:'gewicht' },
         { ...tijdField(), onChange:(t, inputs) => { inputs.g.placeholder = `bijv. ${gewichtVoorbeeld(baby(), t ? fromLocalInput(t) : undefined)}`; } }],
       onSubmit:async v => {
         const g = num(v.g);
@@ -1980,7 +2020,7 @@ function onQuick(type, opts = {}) {
       title:'❤️‍🩹 Herstel moeder', noBaby:true,
       intro:'Vul in wat je wilt bijhouden. De kraamverzorgende vraagt hier vaak naar.',
       fields:[
-        { name:'temp', label:'Temperatuur (°C, optioneel)', type:'number', placeholder:'bijv. 37,2' },
+        { name:'temp', label:'Temperatuur (°C, optioneel)', type:'number', placeholder:'bijv. 37,2', aflezen:'temp' },
         { name:'pijn', label:'Pijn (0 = geen, 10 = ergst denkbaar)', type:'select', options:[['', ' – '], ...Array.from({ length:11 }, (_, i) => [String(i), String(i)])] },
         { name:'bloed', label:'Bloedverlies', type:'select', options:[['', ' – '], ['weinig','Weinig'], ['normaal','Normaal'], ['veel','Veel'], ['stolsels','Met stolsels']] },
         { name:'stemming', label:'Hoe voel je je?', type:'select', options:[['', ' – '], ['goed','Goed'], ['wisselend','Wisselend'], ['moe','Erg moe'], ['somber','Somber']] },
