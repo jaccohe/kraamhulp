@@ -4,7 +4,7 @@
 // De spreiding volgt ruwweg gepubliceerde cijfers: slaap 0-2 maanden gemiddeld 14,6 uur per etmaal (9,3-20,0;
 // Galland e.a. 2012) en 4-13 voedingen per dag van 12-67 minuten (Kent e.a. 2006 en 2013, voldragen baby's).
 function demoGegevens() {
-  const DAG = 864e5, UUR = 36e5, MIN = 6e4, nu = Date.now(), DAGEN = 38;
+  const DAG = 864e5, UUR = 36e5, MIN = 6e4, nu = Date.now(), DAGEN = 36;
   // Vaste reeks "toevallige" getallen: de demo ziet er elke keer hetzelfde uit
   let zaad = 20;
   const rnd = () => { zaad = (zaad + 0x6D2B79F5) | 0; let t = Math.imul(zaad ^ (zaad >>> 15), 1 | zaad); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -13,106 +13,117 @@ function demoGegevens() {
   // n dagen geleden om u:m
   const op = (n, u, m = 0) => middernacht(n).setHours(u, m, 0, 0);
 
-  const geboren = op(DAGEN, 9, 12);
-  const babies = [
-    { babyId:'demo-a', naam:'Saar', geboortemoment:geboren, geboortegewicht:2280, lengte:45, geslacht:'v', zwangerschap:35, hoofdomtrek:31.5 },
-    { babyId:'demo-b', naam:'Mees', geboortemoment:geboren + 2 * MIN, geboortegewicht:2410, lengte:46, geslacht:'m', zwangerschap:35, hoofdomtrek:32 },
-    { babyId:'demo-c', naam:'Fien', geboortemoment:geboren + 5 * MIN, geboortegewicht:2130, lengte:44, geslacht:'v', zwangerschap:35, hoofdomtrek:31 },
+  // Drie baby's van verschillende leeftijden, zodat te zien is hoe de app meegroeit: Fien zit in de eerste 6 weken
+  // (vaste knoppen), bij Mees staan ongebruikte knoppen onder Meer, bij Saar worden slaap en luiers niet meer bijgehouden.
+  // vanaf: de levensdag vanaf wanneer elke voeding, luier en slaap er staat; stop: tot hoeveel dagen geleden iets is bijgehouden
+  const profielen = [
+    { b:{ babyId:'demo-a', naam:'Fien', geboortegewicht:2280, lengte:45, geslacht:'v', zwangerschap:35, hoofdomtrek:31.5 },
+      oud:DAGEN, om:[9, 12], vanaf:0, laatste:55, kraam:[8, 16], stop:{ spugen:8 },
+      nacht:[165, 235], dag:[125, 215], cluster:0.55, borst:[9, 24], kansBorst:d => Math.min(0.75, 0.3 + d * 0.025), ml:d => Math.min(8 + d * 7, 40 + d * 0.9), kunst:0.3, poep:0.38, wakker:[5, 38],
+      gewicht:[[2, -95], [3, -140], [5, -105], [8, -20], [11, 45], [15, 180], [20, 330], [27, 565], [DAGEN - 1, 830]],
+      lengte:[[12, 46.5], [26, 48.5], [DAGEN - 1, 49.5]], hoofd:[[12, 32.5], [26, 33.8], [DAGEN - 1, 34.5]] },
+    { b:{ babyId:'demo-b', naam:'Mees', geboortegewicht:3450, lengte:51, geslacht:'m', zwangerschap:'', hoofdomtrek:35.5 },
+      oud:70, om:[23, 41], vanaf:0, laatste:50, kraam:[0, 8], stop:{ fles:12, temp:38, spugen:9 },
+      nacht:[215, 330], dag:[130, 215], cluster:0.45, borst:[10, 26], kansBorst:() => 0.86, ml:d => Math.min(15 + d * 12, 85 + d * 0.6), kunst:0.1, poep:0.3, wakker:[25, 70],
+      gewicht:[[2, -180], [4, -230], [7, -90], [10, 20], [14, 190], [21, 460], [28, 760], [42, 1290], [56, 1770], [69, 2150]],
+      lengte:[[28, 54.5], [42, 56], [69, 58.5]], hoofd:[[28, 37.4], [42, 38.4], [69, 39.7]] },
+    { b:{ babyId:'demo-c', naam:'Saar', geboortegewicht:3280, lengte:50, geslacht:'v', zwangerschap:'', hoofdomtrek:34.5 },
+      oud:178, om:[14, 5], vanaf:124, laatste:75, kraam:[0, 8], stop:{ slaap:20, plas:18, poep:18, spugen:18, borst:10, temp:60 },
+      nacht:[150, 240], dag:[185, 265], cluster:0, borst:[7, 15], kansBorst:() => 0.3, ml:() => 185, kunst:0.9, poep:0.2, wakker:[85, 135],
+      gewicht:[[3, -210], [7, -60], [10, 30], [14, 170], [28, 700], [42, 1180], [56, 1590], [91, 2420], [126, 3110], [154, 3610], [175, 3940]],
+      lengte:[[28, 53.2], [56, 56.5], [91, 60], [126, 63], [154, 65], [175, 66.5]], hoofd:[[28, 36.3], [56, 38], [91, 39.6], [126, 41], [154, 41.9], [175, 42.5]] },
   ];
+  for (const p of profielen) p.start = op(p.oud, ...p.om);
+  const babies = profielen.map(p => ({ ...p.b, geboortemoment:new Date(p.start).toISOString() }));
+
   const log = [];
   const zet = (t, babyId, type, waarde = '', details = {}, extra = {}) => {
-    if (t > nu || t < geboren) return;
-    const uur = new Date(t).getHours(), dag = (t - geboren) / DAG;
-    // de kraamverzorgende is er overdag in de eerste week thuis
-    const door = dag > 8 && dag < 16 && uur >= 9 && uur < 15 ? 'Marja (kraamzorg)' : rnd() < 0.55 ? 'Lotte' : 'Daan';
+    const p = profielen.find(x => x.b.babyId === babyId) || profielen[0];   // de moeder telt vanaf de jongste
+    if (t > nu || t < p.start) return;
+    const uur = new Date(t).getHours(), dag = (t - p.start) / DAG;
+    const door = dag > p.kraam[0] && dag < p.kraam[1] && uur >= 9 && uur < 15 ? 'Marja (kraamzorg)' : rnd() < 0.55 ? 'Lotte' : 'Daan';
     const iso = new Date(t).toISOString();
     log.push({ id:'demo-' + log.length, tijdstip:iso, babyId, type, waarde, eenheid:TYPES[type].eenheid, details, notitie:'', door, aangemaakt:iso, status:'actief', ...extra });
   };
 
-  babies.forEach((b, nr) => {
-    const id = b.babyId, start = b.geboortemoment;
-    // Voedingen, van de laatste terug naar de geboorte. Elke baby heeft een eigen tempo, en geen dag is gelijk:
+  profielen.forEach((p, nr) => {
+    const id = p.b.babyId, start = p.start;
+    const stopt = (type, t) => p.stop[type] && t > nu - p.stop[type] * DAG;
+    // Voedingen, van de laatste terug in de tijd. Elke baby heeft een eigen tempo, en geen dag is gelijk:
     // clusteren in de avond, regeldagen, onrustige nachten en dagen waarop niet alles is ingevuld.
-    const tempo = [0.98, 1.04, 1.1][nr], regel = [[10, 11, 22, 23], [12, 21, 33], [9, 20, 34]][nr], onrustig = [[6, 19, 31], [15, 16, 28], [8, 25, 35]][nr], half = [[17, 29], [18, 30], [17, 27]][nr];
-    const perDag = Array.from({ length:DAGEN + 2 }, () => ({ f:tussen(0.86, 1.14), cluster:rnd() < [0.65, 0.45, 0.2][nr] }));
+    const perDag = Array.from({ length:p.oud + 2 }, (_, d) => ({ f:tussen(0.86, 1.14) * (rnd() < 0.1 ? 0.8 : 1), cluster:rnd() < p.cluster, onrustig:rnd() < 0.12, slordig:rnd() < 0.06 && d < p.oud - 3 }));
     let volgende = null, i = 0, zonderPoep = 0;
-    for (let t = nu - [40, 50, 55][nr] * MIN; t > start + UUR; i++) {
+    for (let t = nu - p.laatste * MIN; t > start + Math.max(UUR, p.vanaf * DAG); i++) {
       const dag = (t - start) / DAG, d = Math.floor(dag), uur = new Date(t).getHours(), nacht = uur >= 23 || uur < 6, avond = uur >= 18 && uur < 23;
-      const slordig = half.includes(d), wakkereNacht = nacht && onrustig.includes(d);
-      const log1 = (...a) => { if (!slordig || rnd() < 0.55) zet(...a); };
+      const { f, cluster, onrustig, slordig } = perDag[d], wakkereNacht = nacht && onrustig;
+      const log1 = (x, wie, type, ...rest) => { if (!stopt(type, x) && (!slordig || rnd() < 0.55)) zet(x, wie, type, ...rest); };
       // achteraf ingevulde tijden zijn vaak afgerond op vijf minuten
       const tijd = x => rnd() < 0.35 && x < nu - 5 * MIN ? rond(x, 5 * MIN) : x;
-      const kansBorst = nr === 0 ? Math.min(0.92, 0.45 + dag * 0.04) : nr === 1 ? Math.min(0.6, 0.25 + dag * 0.02) : 0.04;
-      const borst = i ? rnd() < kansBorst : nr < 2;
-      const duur = Math.round(borst ? tussen(9, 24) + (rnd() < 0.2 ? tussen(5, 18) : 0) + Math.max(0, 12 - dag) * 0.5 : tussen(12, 25));
+      const borst = !stopt('borst', t) && (stopt('fles', t) || rnd() < p.kansBorst(dag));
+      const duur = Math.round(borst ? tussen(...p.borst) + (rnd() < 0.2 ? tussen(3, 15) : 0) + Math.max(0, 12 - dag) * 0.5 : tussen(12, 25));
       if (borst) zet(tijd(t), id, 'borst', duur, { kant:rnd() < 0.12 ? 'beide' : i % 2 ? 'links' : 'rechts' });
-      else zet(tijd(t), id, 'fles', Math.max(5, rond(Math.min(8 + dag * 7, 40 + dag * 0.9) * tussen(0.72, 1.25) * (avond ? 0.88 : 1), 5)),
-        { soort:rnd() < [0.05, 0.4, 0.8][nr] ? 'kunstvoeding' : 'afgekolfd' });
-      // Luiers; de laatste dagen altijd genoeg, anders begint de demo met een waarschuwing
-      const wissel = t + (rnd() < 0.3 ? -tussen(3, 9) : duur + tussen(1, 12)) * MIN, vast = dag > DAGEN - 3;
-      if (vast ? i % 3 === nr : zonderPoep > 4 || rnd() < (dag < 14 ? 0.4 : 0.32) - nr * 0.03) {
+      else zet(tijd(t), id, 'fles', Math.max(5, rond(p.ml(dag) * tussen(0.75, 1.22) * (avond ? 0.9 : 1), 5)), { soort:rnd() < p.kunst ? 'kunstvoeding' : 'afgekolfd' });
+      // Luiers; bij de jongste de laatste dagen altijd genoeg, anders begint de demo met een waarschuwing
+      const wissel = Math.min(nu, t + (rnd() < 0.3 ? -tussen(3, 9) : duur + tussen(1, 12)) * MIN), vast = !nr && dag > p.oud - 3;
+      if (vast ? i % 3 === 0 : zonderPoep > 4 || rnd() < p.poep) {
         zonderPoep = 0;
         const details = { nat:vast || rnd() < 0.85 ? 'ja' : 'nee' };
         if (rnd() < 0.7) details.kleur = dag < 2.5 ? 'zwart/groen (meconium)' : dag < 5 ? 'groenbruin (overgang)' : 'geel';
         if (rnd() < 0.5) details.consistentie = dag < 2.5 ? 'kleverig' : rnd() < 0.85 ? 'zacht/brijig' : 'waterig';
-        log1(Math.min(wissel, nu), id, 'poep', '', details);
+        log1(wissel, id, 'poep', '', details);
       } else { zonderPoep++; if (vast || rnd() < 0.92) log1(tijd(wissel), id, 'plas'); }
-      if (rnd() < 0.05 + nr * 0.03) log1(t + (duur + tussen(4, 30)) * MIN, id, 'spugen', '', { hoeveel:rnd() < 0.8 ? 'beetje' : 'flink' });
+      if (rnd() < 0.08) log1(t + (duur + tussen(4, 30)) * MIN, id, 'spugen', '', { hoeveel:rnd() < 0.8 ? 'beetje' : 'flink' });
       // Slaap tussen twee voedingen: soms kort, soms in twee stukken, soms helemaal niet
       if (volgende) {
-        const a = t + (duur + (wakkereNacht ? tussen(35, 80) : nacht ? tussen(2, 14) : avond ? tussen(12, 55) : tussen(5, 38))) * MIN, z = volgende - tussen(2, 16) * MIN, m = (z - a) / MIN;
+        const lang = volgende - t > 6 * UUR;   // de nacht door
+        const a = t + (duur + (wakkereNacht ? tussen(35, 80) : nacht || lang ? tussen(2, 14) : tussen(...p.wakker) * (avond ? 1.3 : 1))) * MIN, z = volgende - tussen(2, 16) * MIN, m = (z - a) / MIN;
         const slaap = (van, min) => log1(tijd(van), id, 'slaap', Math.round(min));
-        if (m > 100 && rnd() < (nacht ? 0.12 : 0.3)) { const deel = tussen(0.3, 0.6), pauze = tussen(12, 35); slaap(a, m * deel); slaap(a + (m * deel + pauze) * MIN, m * (1 - deel) - pauze); }
-        else if (m > 18 && rnd() < 0.95) slaap(a, !nacht && rnd() < 0.18 ? Math.min(m, tussen(18, 45)) : m);
+        if (m > 100 && !lang && rnd() < (nacht ? 0.12 : 0.3)) { const deel = tussen(0.3, 0.6), pauze = tussen(12, 35); slaap(a, m * deel); slaap(a + (m * deel + pauze) * MIN, m * (1 - deel) - pauze); }
+        else if (m > 18 && rnd() < 0.95) slaap(a, !nacht && !lang && rnd() < 0.18 ? Math.min(m, tussen(18, 45)) : m);
       }
       volgende = t;
-      const { f, cluster } = perDag[d], basis = avond && cluster ? tussen(55, 115) : nacht ? tussen(165, 235) + dag * 0.8 : tussen(125, 215);
-      t -= Math.max(50, basis * f * tempo * (regel.includes(d) ? 0.8 : 1) * (wakkereNacht ? 0.75 : 1)) * MIN;
+      // Saar slaapt de meeste nachten door
+      const nachtDoor = nr === 2 && uur >= 5 && uur < 9 && !onrustig;
+      const basis = nachtDoor ? tussen(500, 620) : avond && cluster ? tussen(55, 115) : nacht ? tussen(...p.nacht) : tussen(...p.dag);
+      t -= Math.max(50, basis * (nachtDoor ? 1 : f) * (wakkereNacht ? 0.75 : 1)) * MIN;
     }
-    if (nr === 2) zet(nu - 14 * MIN, id, 'slaap', '', {}, { status:'lopend' });
+    if (!nr) zet(nu - 14 * MIN, id, 'slaap', '', {}, { status:'lopend' });
 
-    // Metingen
-    // Gewicht in gram: Fien heeft een dip rond dag 16 en haalt die daarna deels in
-    const g = b.geboortegewicht, meting = [
-      [[2, -95], [3, -140], [5, -105], [8, -20], [11, 45], [15, 180], [20, 330], [27, 565], [DAGEN - 1, 875]],
-      [[2, -70], [3, -115], [4, -125], [7, -60], [10, 25], [14, 175], [21, 445], [26, 590], [DAGEN - 1, 1010]],
-      [[2, -90], [3, -150], [5, -135], [8, -75], [12, 20], [16, 55], [18, 110], [22, 245], [29, 480], [DAGEN - 1, 745]],
-    ][nr];
-    for (const [d, bij] of meting) zet(op(DAGEN - d, 10, 5 + nr * 4), id, 'gewicht', g + bij);
-    for (const d of [12, 26, DAGEN - 1]) {
-      zet(op(DAGEN - d, 10, 6 + nr * 4), id, 'lengte', rond(b.lengte + d * 0.135 + nr * 0.1, 0.5));
-      zet(op(DAGEN - d, 10, 7 + nr * 4), id, 'hoofdomtrek', rond(b.hoofdomtrek + d * 0.085, 0.1));
+    // Metingen: [levensdag, gram erbij sinds de geboorte] en [levensdag, cm]
+    for (const [d, bij] of p.gewicht) zet(op(p.oud - d, 10, 5 + nr * 4), id, 'gewicht', p.b.geboortegewicht + bij);
+    for (const [d, cm] of p.lengte) zet(op(p.oud - d, 10, 6 + nr * 4), id, 'lengte', cm);
+    for (const [d, cm] of p.hoofd) zet(op(p.oud - d, 10, 7 + nr * 4), id, 'hoofdomtrek', cm);
+    for (let d = 1; d <= p.oud; d++) if (d <= 14 || d % 5 === 0) for (const u of d <= 9 ? [8, 20] : [8]) {
+      const t = op(p.oud - d, u, 10 + nr * 3);
+      if (!stopt('temp', t)) zet(t, id, 'temp', rond(tussen(36.7, 37.2), 0.1));
     }
-    for (let d = 1; d <= DAGEN; d++) if (d <= 16 || d % 5 === 0) {
-      zet(op(DAGEN - d, 8, 10 + nr * 3), id, 'temp', rond(tussen(36.7, 37.2), 0.1));
-      if (d <= 9) zet(op(DAGEN - d, 20, 5 + nr * 3), id, 'temp', rond(tussen(36.7, 37.2), 0.1));
-    }
-    // Vitamines vanaf dag 8; vandaag zijn ze alleen nog voor Saar afgevinkt
-    for (let d = 8; d <= DAGEN; d++) if (d < DAGEN || !nr) for (const soort of ['D', 'K']) zet(op(DAGEN - d, 7, 40 + nr), id, 'vitamine', '', { soort });
+    // Vitamine D vanaf dag 8, vitamine K tot 12 weken; vandaag zijn ze alleen nog voor Fien afgevinkt
+    for (let d = Math.max(8, p.vanaf); d <= p.oud; d++) if (d < p.oud || !nr) for (const soort of d <= 84 ? ['D', 'K'] : ['D']) zet(op(p.oud - d, 7, 40 + nr), id, 'vitamine', '', { soort });
   });
 
-  // Neusdruppels: vaak gebruikt in de laatste dagen, dus Mees krijgt er een eigen knop voor
-  for (let n = 5; n >= 0; n--) for (const u of [7, 13, 19]) zet(op(n, u, 20), 'demo-b', 'medicijn', '', { naam:'Neusdruppels (zoutoplossing)', dosis:'2 druppels per neusgat' });
+  // Neusdruppels: vaak gebruikt in de laatste dagen, dus Saar krijgt er een eigen knop voor
+  for (let n = 5; n >= 0; n--) for (const u of [7, 13, 19]) zet(op(n, u, 20), 'demo-c', 'medicijn', '', { naam:'Neusdruppels (zoutoplossing)', dosis:'2 druppels per neusgat' });
 
-  // Notities en mijlpalen: [baby, dagen na de geboorte, uur, ...]
-  for (const [b, d, u, tekst] of [
-    [0, 4, 14, 'Drinkt steeds beter aan de borst.'], [2, 10, 11, 'Fien drinkt rustiger met de kleine speen.'], [1, 13, 12, 'Navel ziet er goed uit volgens de kraamzorg.'],
-    [0, 24, 16, 'Vraag voor het consultatiebureau: hoe lang doorgaan met wakker maken voor de voeding?'], [1, DAGEN - 5, 9, 'Snottert een beetje, geen koorts. Neusdruppels gestart.'],
-    [2, DAGEN - 1, 21, 'Lag een half uur tevreden om zich heen te kijken.'],
-  ]) zet(op(DAGEN - d, u, 15), babies[b].babyId, 'notitie', '', {}, { notitie:tekst });
-  const mijlpaal = (b, d, u, mid, notitie = '') => {
+  // Notities en mijlpalen: [baby, dagen geleden, uur, ...]
+  for (const [b, n, u, tekst] of [
+    [0, 32, 14, 'Drinkt steeds beter aan de borst.'], [0, 25, 11, 'Drinkt rustiger met de kleine speen.'], [0, 1, 21, 'Lag een half uur tevreden om zich heen te kijken.'],
+    [0, 12, 16, 'Vraag voor het consultatiebureau: hoe lang doorgaan met wakker maken voor de voeding?'],
+    [1, 20, 19, 'Huilt vooral ’s avonds. In de draagzak wordt hij rustig.'], [1, 3, 9, 'Volgt met zijn ogen de mobiel boven de box.'],
+    [2, 5, 9, 'Snottert, geen koorts. Neusdruppels gestart.'], [2, 14, 12, 'Kijkt mee met ons eten en pakt alles vast.'],
+  ]) zet(op(n, u, 15), babies[b].babyId, 'notitie', '', {}, { notitie:tekst });
+  // [baby, levensdag, uur, mijlpaal, notitie]
+  for (const [b, d, u, mid, notitie = ''] of [
+    [0, 8, 21, 'thuis', 'Eindelijk thuis uit het ziekenhuis!'], [0, 10, 11, 'badje', 'Vond het heerlijk'], [0, 12, 9, 'navel'], [0, 18, 14, 'wandeling', 'Rondje park'],
+    [0, 21, 16, 'draagzak', 'Meteen in slaap bij papa'], [0, 26, 10, 'cb'], [0, DAGEN - 1, 13, 'opa-oma', 'Opa wilde haar niet meer loslaten'],
+    [1, 1, 21, 'thuis'], [1, 4, 11, 'badje', 'Protesteerde luid'], [1, 8, 9, 'navel'], [1, 8, 14, 'kraamtijd'], [1, 11, 15, 'wandeling'], [1, 28, 10, 'cb'],
+    [1, 44, 8, 'lach', 'Naar papa, tijdens het verschonen'], [1, 58, 17, 'brabbel'], [1, 65, 6, 'nacht', 'Van half twaalf tot vijf uur!'],
+    [2, 1, 20, 'thuis'], [2, 5, 11, 'badje'], [2, 9, 9, 'navel'], [2, 12, 14, 'wandeling'], [2, 27, 10, 'cb'], [2, 41, 9, 'lach'], [2, 63, 11, 'prikjes', 'Even huilen, daarna lang geslapen'],
+    [2, 96, 18, 'schaterlach', 'Om de hond van de buren'], [2, 109, 10, 'grijpen'], [2, 121, 7, 'doorslapen'], [2, 143, 16, 'omrollen', 'Van buik naar rug, schrok er zelf van'],
+    [2, 177, 12, 'hapje', 'Wortel, vooral op de slab'],
+  ]) {
     const m = MIJLPALEN.find(x => x.id === mid);
-    if (m) zet(op(DAGEN - d, u, 30), babies[b].babyId, 'mijlpaal', '', { id:m.id, label:m.label, icon:m.icon }, { notitie });
-  };
-  for (const b of [0, 1, 2]) {
-    mijlpaal(b, 8, 21, 'thuis', b ? '' : 'Eindelijk met z’n vijven thuis!');
-    mijlpaal(b, 10 + b, 11, 'badje', ['Vond het heerlijk', 'Protesteerde luid', 'Viel bijna in slaap'][b]);
-    mijlpaal(b, 11 + b, 9, 'navel');
-    mijlpaal(b, 18, 14, 'wandeling', b ? '' : 'Rondje park, veel bekijks');
-    mijlpaal(b, 26, 10, 'cb');
+    if (m) zet(op(profielen[b].oud - d, u, 30), babies[b].babyId, 'mijlpaal', '', { id:m.id, label:m.label, icon:m.icon }, { notitie });
   }
-  mijlpaal(1, 21, 16, 'draagzak', 'Meteen in slaap bij papa');
-  mijlpaal(0, DAGEN - 1, 13, 'opa-oma', 'Drie baby’s, vier armen');
 
   // Moeder: kolven, melkvoorraad, herstel en medicijnen
   for (let d = 0; d <= DAGEN; d++) {
@@ -141,7 +152,13 @@ function demoGegevens() {
   herinner('Consultatiebureau bellen', op(-1, 10));
 
   return {
-    babies:babies.map(b => ({ ...b, geboortemoment:new Date(b.geboortemoment).toISOString() })), log:log.sort(byTimeDesc),
+    babies, log:log.sort(byTimeDesc),
+    // Staat op Vandaag onder de knoppen, zodat een ontbrekende knop geen fout lijkt
+    uitleg:{
+      'demo-a':'Fien is 5 weken. In de eerste 6 weken staan de vaste knoppen er altijd.',
+      'demo-b':'Mees is 10 weken. Fles en temperatuur zijn al meer dan een week niet gebruikt en staan daarom onder Meer. Geef je weer een fles, dan komt die knop vanzelf terug.',
+      'demo-c':'Saar is bijna 6 maanden. Borst, luiers en slaap worden niet meer bijgehouden. Die knoppen staan daarom onder Meer en de totalen zijn weg. Medicijn heeft juist een eigen knop, omdat die nu elke dag wordt gebruikt.',
+    },
     set:{ ...DEFAULT_SET, vitD:'ja', vitK:'ja', toonSlaap:'ja', toonHer:'ja' }, naam:'Lotte',
   };
 }
