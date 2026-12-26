@@ -146,7 +146,7 @@
   .afgelezen p { margin:8px 0; }
   .row > button.heel { flex:1 1 100%; }
   .stapveld { display:grid; grid-template-columns:48px minmax(0,1fr) 48px; gap:6px; margin-top:4px; }
-  .stapveld button { padding:8px 0; font-size:1.3rem; line-height:1.2; }
+  .stapveld button { touch-action:manipulation; user-select:none; -webkit-user-select:none; padding:8px 0; font-size:1.3rem; line-height:1.2; }
   .fields .stapveld input { margin-top:0; text-align:center; font-size:1.2rem; font-weight:600; }
   .fleshulp { margin-top:8px; padding:12px; border-radius:12px; background:var(--accent-soft); color:var(--text); font-size:.88rem; }
   .fleshulp p { margin:0; } .fleshulp .muted { font-size:.8rem; }
@@ -1860,10 +1860,27 @@ const openWeging = (id = S.babyId) => openWegingen().find(e => e.babyId === id);
 const weegGoed = g => g >= 500 && g <= 20000;
 const WEEG_TIP = 'Houd dezelfde kleertjes en luier aan. Verschoon pas na de tweede keer wegen.';
 
+// Verwacht gewicht nu, in lijn met de vorige wegingen: de laatste weging groeit mee met de groeicurve. Een weging rond een
+// voeding van de laatste twee weken gaat voor, want die was ook met kleertjes en luier.
+function verwachtGewicht(b = baby()) {
+  const w = forBaby(b.babyId).filter(e => e.status === 'actief');
+  const rond = w.find(e => e.type === 'weging' && num(e.details?.voor) > 0 && Date.now() - new Date(e.tijdstip) < 14 * 864e5);
+  const los = rond ? null : w.find(e => e.type === 'gewicht' && num(e.waarde) > 0);
+  const g = rond ? num(rond.details.voor) : los ? num(los.waarde) : num(b.geboortegewicht);
+  if (!(g > 0)) return gewichtVoorbeeld(b);
+  const geboren = new Date(b.geboortemoment || NaN).getTime(), toen = rond || los ? new Date((rond || los).tijdstip).getTime() : geboren;
+  // Buiten de curve (eerste 1 à 2 weken, na 2 jaar) telt het dichtstbijzijnde punt
+  const gem = t => (b.geslacht ? [b.geslacht] : ['m', 'v']).reduce((som, geslacht) => {
+    const tab = refFor({ ...b, geslacht }, 'wgt').tab;
+    return som + lmsAt(tab, Math.min(tab.at(-1)[0], Math.max(tab[0][0], (t - geboren) / YEAR_MS))).M; }, 0);
+  return Math.round(geboren > 0 ? g * gem(Date.now()) / gem(toen) : g);
+}
+
 function wegenVoor() {
   return openForm({
     title:'⚖️ Wegen voor het voeden', intro:WEEG_TIP, submit:'Opslaan',
-    fields:[{ name:'voor', label:'Gewicht voor (gram)', type:'number', stap:1, focus:true, aflezen:'gewicht',
+    fields:[{ name:'voor', label:'Gewicht voor (gram)', type:'number', stap:1, focus:true, begin:verwachtGewicht,
+      beginTekst:'Dit is het verwachte gewicht. Zet het gelijk aan de weegschaal.', aflezen:'gewicht',
       verwacht:() => { const v = afleesVerwachting('gewicht'); return { min:v.min, max:v.max + 600 }; } }],   // ruimte voor kleertjes en luier
     onSubmit:async v => {
       const g = Math.round(num(v.voor));
@@ -1889,7 +1906,7 @@ function wegenNa(e) {
     const r = lees(velden);
     const rest = forBaby(e.babyId).filter(x => x.type === 'weging' && x.id !== e.id && x.details?.na && Date.now() - new Date(x.tijdstip) < 864e5);
     const n = rest.length + 1;
-    uit.replaceChildren(...(r.goed ? [
+    uit.replaceChildren(...(nogBegin(velden.na) ? [h('p', {}, 'Vul het gewicht na het voeden in.')] : r.goed ? [
       h('p', {}, 'Gedronken, ongeveer'), h('strong', { style:'display:block;font-size:1.6rem;line-height:1.25' }, `${r.ml} ml`),
       d.na ? '' : h('p', { class:'muted', style:'margin-top:6px' }, `Laatste 24 uur: ${fmtNum(sumVal(rest) + r.ml, 0)} ml bij ${n} gewogen voeding${n === 1 ? '' : 'en'}. Voedingen die je niet weegt, tellen niet mee.`),
     ] : [h('p', {}, !weegGoed(r.na) ? 'Vul het gewicht na het voeden in.'
@@ -1902,6 +1919,7 @@ function wegenNa(e) {
     fields:[
       { name:'voor', label:'Voor (gram)', om:hhmm(e.tijdstip), type:'number', stap:1, value:d.voor, onInput:() => reken() },
       { name:'na', label:'Na (gram)', om:d.naOm && hhmm(d.naOm), type:'number', stap:1, value:d.na ?? '', focus:!d.na, onInput:() => reken(),
+        begin:() => num(velden.voor.value), beginTekst:'Dit is het gewicht van voor het voeden. Zet het gelijk aan de weegschaal.',
         aflezen:'gewicht', verwacht:() => { const g = num(velden.voor.value); return { min:g - 50, max:g + 400 }; } },
     ],
     onder:inputs => { velden = inputs; reken(); return uit; },
@@ -1920,6 +1938,10 @@ const wegingCard = e => card(null, h('div', { class:'vit' },
     h('div', { class:'muted', style:'font-size:.82rem' }, `${multi() ? babyName(e.babyId) + ' · ' : ''}gewogen om ${hhmm(e.tijdstip)}`)),
   S.canEdit ? h('button', { style:'padding:9px 14px;white-space:nowrap', onclick:() => wegenNa(e) }, 'Weeg na') : null));
 
+// Staat er nog het begingetal dat − of + heeft klaargezet?
+const nogBegin = el => !!el.dataset.begin && el.dataset.begin === el.value.trim();
+const knopLeeft = el => el.isConnected && $('dlg').open;
+
 function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, onder }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
@@ -1934,16 +1956,34 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     if (f.onChange) el.onchange = () => f.onChange(el.value, inputs);
     if (f.onInput) el.oninput = () => f.onInput(el.value, inputs);
     inputs[f.name] = el;
-    // stap: − en + naast het veld
-    const stapKnop = n => h('button', { type:'button', class:'secondary', 'aria-label':`${f.label}: ${n < 0 ? 'minder' : 'meer'}`,
-      onclick:() => { const v = num(el.value); if (v > 0) { el.value = String(Math.round(v) + n * f.stap); el.dispatchEvent(new Event('input')); } } }, n < 0 ? '−' : '+');
+    // stap: − en + naast het veld; vasthouden gaat met 10 stappen tegelijk. Is het veld nog leeg, dan zet de eerste tik
+    // het begingetal klaar (f.begin). Dat is geen meting: het staat erbij, en ongewijzigd opslaan vraagt een tweede tik.
+    const hint = f.begin ? h('p', { class:'muted', role:'status', style:'margin:6px 0 0;font-size:.82rem' }) : null;
+    if (hint) el.addEventListener('input', () => { hint.textContent = nogBegin(el) ? f.beginTekst : ''; });
+    const stapKnop = n => {
+      let wacht, vast = false;
+      const zet = d => {
+        const v = num(el.value);
+        if (v > 0) el.value = String(Math.max(1, Math.round(v) + d));
+        else if (f.begin && !el.value.trim() && f.begin() > 0) el.value = el.dataset.begin = String(Math.round(f.begin()));
+        else return;
+        el.dispatchEvent(new Event('input'));
+      };
+      const los = () => clearInterval(wacht);
+      return h('button', { type:'button', class:'secondary', 'aria-label':`${f.label}: ${n < 0 ? 'minder' : 'meer'}`,
+        onpointerdown:() => { los(); vast = false; wacht = setInterval(() => { if (!knopLeeft(el)) return los(); vast = true; zet(n * f.stap * 10); }, 350); },
+        onpointerup:los, onpointerleave:los, onpointercancel:los, oncontextmenu:ev => ev.preventDefault(),
+        onclick:() => { los(); if (!vast) zet(n * f.stap); vast = false; } }, n < 0 ? '−' : '+');
+    };
     if (f.stap) el.setAttribute('aria-label', f.label);
-    const lab = f.stap ? h('div', {}, h('span', { class:'muted', style:'font-size:.88rem' }, f.label, f.om ? ` · ${f.om}` : null), h('div', { class:'stapveld' }, stapKnop(-1), el, stapKnop(1)))
+    const lab = f.stap ? h('div', {}, h('span', { class:'muted', style:'font-size:.88rem' }, f.label, f.om ? ` · ${f.om}` : null), h('div', { class:'stapveld' }, stapKnop(-1), el, stapKnop(1)), hint)
       : h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
     return f.aflezen ? h('div', {}, lab, aflezenKnop(f, el)) : f.hulp ? h('div', {}, lab, f.hulp(el)) : lab;
   });
   const form = h('form', { method:'dialog', onsubmit:async ev => {
       ev.preventDefault();
+      const gok = Object.values(inputs).find(el => nogBegin(el) && el.dataset.zeker !== el.value);
+      if (gok) { gok.dataset.zeker = gok.value; return toast('Klopt dit met de weegschaal? Tik dan nog een keer op Opslaan.'); }
       const vals = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
       const ok = await run(() => onSubmit(vals));
       if (ok !== false) dlg.close();
