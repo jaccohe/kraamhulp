@@ -722,14 +722,42 @@ test('trendlijn in de staafgrafieken telt alleen volle dagen en vraagt genoeg da
   await page.getByRole('button', { name: 'Grafieken' }).click();
   const lijn = page.locator('[data-graf="voedingen"] .b-trend');
   await expect(lijn).toHaveCount(1);
-  // vijf volle dagen met elk 6 voedingen: een vlakke lijn van vijf punten
+  // vijf volle dagen met elk 6 voedingen: een vlakke lijn, vandaag en de eerste dag trekken hem niet scheef
   const y = (await lijn.getAttribute('d')).slice(1).split('L').map(p => p.split(',')[1]);
-  expect(y).toHaveLength(5);
   expect(new Set(y).size).toBe(1);
   await expect(page.locator('[data-graf="luiers"] .b-trend')).toHaveCount(0);
   // nog maar vier volle dagen: geen lijn en geen uitleg
   await page.evaluate(() => { S.log = S.log.filter(e => !/^v[56]-/.test(e.id)); render(); });
   await expect(page.locator('.b-trend')).toHaveCount(0);
   await expect(page.locator('.l-trend')).toHaveCount(0);
+  await expect(page.locator('.trend')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('de trend noemt alleen een duidelijke richting en negeert een uitschieter', async ({ page }) => {
+  const errors = await openApp(page);
+  const uit = await page.evaluate(() => {
+    const rij = w => w.map(x => ({ v: { a: x }, trend: { a: true } }));
+    const lijn = w => trendLijn(rij(w), 'a').filter(p => Number.isInteger(p[0])).map(p => p[1]);
+    const t = (w, ...r) => trendTekst(rij(w), 'a', ...r);
+    return {
+      op: t([100, 112, 118, 131, 140, 149, 161], 'ml'), neer: t([12, 12, 11, 11, 10, 10, 9, 9, 8, 8], '', true),
+      vlak: t([8, 7, 8, 8, 9, 8, 7, 8]), wissel: t([100, 240, 90, 250, 120, 230, 100, 220], 'ml'),
+      uitschieter: t([100, 102, 99, 300, 101, 100, 98, 102], 'ml'), weinig: t([1, 2, 3, 4]),
+      lijn: Math.max(...lijn([100, 102, 99, 101, 300, 100, 98, 102, 101])),
+      bocht: lijn([100, 120, 140, 160, 180, 200, 200, 200, 200, 200, 200, 200]),
+    };
+  });
+  expect(uit.op).toBe('stijgt: elke dag ongeveer 10 ml meer');
+  expect(uit.neer).toBe('daalt: elke week ongeveer 4 minder');
+  expect(uit.vlak).toBe('blijft ongeveer gelijk');
+  expect(uit.wissel).toBe('wisselt per dag, geen duidelijke richting');
+  expect(uit.uitschieter).toBe('blijft ongeveer gelijk');
+  expect(uit.weinig).toBeNull();
+  // één dag van 300 trekt de lijn niet omhoog
+  expect(uit.lijn).toBeLessThan(110);
+  // de lijn buigt mee: eerst omhoog, daarna vlak
+  expect(uit.bocht[4] - uit.bocht[0]).toBeGreaterThan(50);
+  expect(Math.abs(uit.bocht[11] - uit.bocht[9])).toBeLessThan(5);
   expect(errors).toEqual([]);
 });
