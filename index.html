@@ -144,6 +144,14 @@
   .afgelezen .stap button { flex:1; font-size:1.3rem; padding:6px; }
   .afgelezen canvas { width:44%; border-radius:10px; }
   .afgelezen p { margin:8px 0; }
+  .fleshulp { margin-top:8px; padding:12px; border-radius:12px; background:var(--accent-soft); color:var(--text); font-size:.88rem; }
+  .fleshulp p { margin:0; } .fleshulp .muted { font-size:.8rem; }
+  .fleshulp .regel { display:grid; grid-template-columns:minmax(0,1fr) 40px 54px 40px; gap:5px; align-items:center; margin-top:8px; }
+  .fleshulp .regel button { padding:8px 0; font-size:1.3rem; line-height:1.2; background:var(--card); color:var(--text); border:1px solid var(--line); }
+  .fleshulp .regel input { padding:10px 4px; text-align:center; background:var(--card); }
+  .fleshulp .uitkomst { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+  .fleshulp .uitkomst strong { display:block; font-size:1.6rem; line-height:1.25; }
+  .fleshulp .uitkomst button { width:100%; margin-top:10px; }
   nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line);
         padding-bottom:env(safe-area-inset-bottom); z-index:5; }
   nav button { flex:1; background:none; color:var(--muted); border-radius:0; display:flex; flex-direction:column; align-items:center; font-size:.75rem; padding:8px; }
@@ -1761,6 +1769,56 @@ function aflezenKnop(f, el) {
   }) }, '📷 Aflezen met de camera'), uit];
 }
 
+// Fleshulp: gewicht × ml per kilo ÷ voedingen. De app stelt zelf geen ml per kilo voor; dat vul je in zoals het is afgesproken.
+// De afspraak gaat mee in de details van de fles die je opslaat (mlkg en keer): zo geldt hij per baby, werkt hij offline
+// en ziet je partner hem ook. flesConcept bewaart wat is ingevuld maar nog niet met een fles is opgeslagen.
+const flesConcept = {};
+const flesAfspraak = (id = S.babyId) => flesConcept[id] || (d => d ? { mlkg:num(d.mlkg), keer:num(d.keer) } : null)(forBaby(id).find(e => e.type === 'fles' && num(e.details?.mlkg) > 0)?.details);
+function flesPerKeer(gram, mlkg, keer) {
+  if (!(gram > 0 && mlkg > 0 && mlkg <= 300 && Number.isInteger(keer) && keer >= 1 && keer <= 24)) return null;
+  const dag = gram / 1000 * mlkg;
+  return { dag:Math.round(dag), fles:Math.round(dag / keer) };
+}
+function flesHulp(ml) {
+  const id = S.babyId, b = baby(), w = forBaby(id).find(e => e.type === 'gewicht' && num(e.waarde) > 0);
+  const gram = w ? num(w.waarde) : num(b.geboortegewicht), afspraak = flesAfspraak(id);
+  const uit = h('div', { class:'uitkomst', role:'status' });
+  // Enter in deze velden mag de fles niet opslaan
+  const veld = (label, waarde, stap, min, max) => {
+    const el = h('input', { type:'text', inputmode:'decimal', autocomplete:'off', 'aria-label':label, oninput:() => reken(true),
+      onkeydown:ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } } });
+    el.value = waarde > 0 ? String(waarde).replace('.', ',') : '';
+    const knop = n => h('button', { type:'button', 'aria-label':`${label}: ${n < 0 ? 'minder' : 'meer'}`,
+      onclick:() => { el.value = String(Math.min(max, Math.max(min, num(el.value) + n * stap))).replace('.', ','); reken(true); } }, n < 0 ? '−' : '+');
+    const knoppen = [knop(-1), knop(1)];
+    return { el, knoppen, rij:h('div', { class:'regel' }, h('span', {}, label), knoppen[0], el, knoppen[1]) };
+  };
+  const mlkg = veld('Ml per kilo per dag', afspraak?.mlkg, 5, 5, 300);
+  const keer = veld('Voedingen per dag', afspraak?.keer || Math.min(24, Math.max(1, Math.round(24 / (num(S.set.voedingUren) || 3)))), 1, 1, 24);
+  function reken(gewijzigd) {
+    const m = num(mlkg.el.value), k = num(keer.el.value), r = flesPerKeer(gram, m, k);
+    // zonder getal valt er niets te verhogen; zo stelt de app ook geen beginwaarde voor
+    for (const v of [mlkg, keer]) v.knoppen.forEach(x => { x.disabled = !(num(v.el.value) > 0); });
+    if (gewijzigd && r) flesConcept[id] = { mlkg:m, keer:k };
+    uit.replaceChildren(...(r ? [
+      h('p', {}, 'Per fles ongeveer', h('strong', {}, `${r.fles} ml`)),
+      h('p', { class:'muted' }, `${fmtNum(r.dag, 0)} ml per dag`),
+      h('button', { type:'button', onclick:() => { ml.value = String(r.fles); paneel.hidden = true; open.setAttribute('aria-expanded', 'false'); } }, `${r.fles} ml invullen`),
+    ] : [h('p', {}, mlkg.el.value.trim() === '' ? 'Vul de ml per kilo in die je met de kraamverzorgende hebt afgesproken.'
+      : !(m > 0 && m <= 300) ? 'Controleer de ml per kilo.' : 'Vul een heel aantal voedingen in, van 1 tot 24.')]));
+  }
+  const paneel = h('div', { class:'fleshulp', hidden:true }, gram > 0 ? [
+    h('p', {}, 'Gewicht: ', h('b', {}, `${fmtNum(gram, 0)} gram`)),
+    h('p', { class:'muted' }, w ? `Gewogen op ${new Date(w.tijdstip).toLocaleDateString('nl-NL', { day:'numeric', month:'long' })}` : 'Geboortegewicht, want er is nog geen weging'),
+    mlkg.rij, keer.rij, uit,
+    h('p', { class:'muted', style:'margin-top:10px' }, 'Dit gaat uit van alleen flesvoeding, zonder borst. Het is een rekenhulp: volg wat met je kraamverzorgende of het consultatiebureau is afgesproken.'),
+  ] : h('p', {}, 'Er is nog geen gewicht bekend. Registreer eerst een gewicht, dan kan de app dit uitrekenen.'));
+  const open = h('button', { type:'button', class:'secondary', style:'width:100%', 'aria-expanded':'false', onclick:() => {
+    paneel.hidden = !paneel.hidden; open.setAttribute('aria-expanded', String(!paneel.hidden)); } }, '🧮 Hoeveel per fles?');
+  reken();
+  return [open, paneel];
+}
+
 function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
@@ -1776,7 +1834,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     if (f.onInput) el.oninput = () => f.onInput(el.value, inputs);
     inputs[f.name] = el;
     const lab = h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
-    return f.aflezen ? h('div', {}, lab, aflezenKnop(f, el)) : lab;
+    return f.aflezen ? h('div', {}, lab, aflezenKnop(f, el)) : f.hulp ? h('div', {}, lab, f.hulp(el)) : lab;
   });
   const form = h('form', { method:'dialog', onsubmit:async ev => {
       ev.preventDefault();
@@ -1835,7 +1893,7 @@ function onQuick(type, opts = {}) {
         title:'🍼 Flesvoeding', klaar:!!(pick || vorige),
         intro:vorige ? `Ingevuld zoals de vorige keer (${ago(vorige.tijdstip)}). Klopt het, tik dan op Opslaan.` : null,
         fields:[
-          { name:'ml', label:'Hoeveelheid (ml)', type:'number', focus:!pick && !vorige, value:pick || vorige ? String((pick || vorige).waarde).replace('.', ',') : '' },
+          { name:'ml', label:'Hoeveelheid (ml)', type:'number', hulp:flesHulp, focus:!pick && !vorige, value:pick || vorige ? String((pick || vorige).waarde).replace('.', ',') : '' },
           { name:'soort', label:'Soort', type:'select', value:vorige?.details?.soort === 'kunstvoeding' ? 'kunstvoeding' : 'afgekolfd', options:[['afgekolfd','Afgekolfde melk'],['kunstvoeding','Kunstvoeding']] },
           ...(stock.length ? [{ name:'voorraad', label:'Uit de melkvoorraad', type:'select', value:pick ? pick.id : '',
             onChange:(id, inputs) => { const p = stock.find(e => e.id === id); if (p) { inputs.ml.value = String(p.waarde).replace('.', ','); inputs.soort.value = 'afgekolfd'; } },
@@ -1846,7 +1904,8 @@ function onQuick(type, opts = {}) {
           const ml = num(v.ml);
           if (!(ml > 0 && ml < 500)) return invalid('Vul de hoeveelheid in ml in.');
           const uit = stock.find(e => e.id === v.voorraad);
-          await addEntry('fles', { waarde:ml, details:{ soort:uit ? 'afgekolfd' : v.soort }, tijdstip:fromLocalInput(v.tijdstip) });
+          await addEntry('fles', { waarde:ml, details:{ soort:uit ? 'afgekolfd' : v.soort, ...flesConcept[S.babyId] }, tijdstip:fromLocalInput(v.tijdstip) });
+          delete flesConcept[S.babyId];
           if (uit) await voorraadAf(uit, 'gebruikt');
           toast(uit ? '🍼 Fles opgeslagen en uit de voorraad gehaald' : '🍼 Fles opgeslagen');
         },

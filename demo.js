@@ -100,6 +100,9 @@ function demoGegevens() {
     for (let d = Math.max(8, p.vanaf); d <= p.oud; d++) if (d < p.oud || !nr) for (const soort of d <= 84 ? ['D', 'K'] : ['D']) zet(op(p.oud - d, 7, 40 + nr), id, 'vitamine', '', { soort });
   });
 
+  // Fleshulp: bij Fien is al ingevuld wat er is afgesproken
+  Object.assign(log.filter(e => e.babyId === 'demo-a' && e.type === 'fles').sort(byTimeDesc)[0].details, { mlkg:150, keer:8 });
+
   // Neusdruppels: vaak gebruikt in de laatste dagen, dus Saar krijgt er een eigen knop voor
   for (let n = 5; n >= 0; n--) for (const u of [7, 13, 19]) zet(op(n, u, 20), 'demo-c', 'medicijn', '', { naam:'Neusdruppels (zoutoplossing)', dosis:'2 druppels per neusgat' });
 
