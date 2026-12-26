@@ -25,12 +25,14 @@
     --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
     --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
     --danger:#f08080; --danger-bg:#3d1f1f; --info-bg:#1e2a38;
+    color-scheme:dark;   /* ook het kalendericoon, keuzelijsten en schuifbalken */
   }
   @media (prefers-color-scheme: dark) {
     [data-theme="auto"] {
       --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
       --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
       --danger:#f08080; --danger-bg:#3d1f1f; --info-bg:#1e2a38;
+      color-scheme:dark;
     }
   }
   /* Nachtmodus: alleen rood licht op zwart, grote knoppen */
@@ -374,7 +376,7 @@ const $ = id => document.getElementById(id);
 const uid = () => crypto.randomUUID();
 const num = v => (v === '' || v == null) ? NaN : Number(String(v).replace(',', '.'));
 const fmtNum = (v, d = 1) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits:d });
-const toLocalInput = (d = new Date()) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0,16); };
+const toLocalInput = (d = new Date()) => { const x = new Date(d); return new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0,16); };
 const fromLocalInput = v => v ? new Date(v).toISOString() : new Date().toISOString();
 const fmtTime = iso => new Date(iso).toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit' });
 const fmtDay = iso => new Date(iso).toLocaleDateString('nl-NL', { weekday:'long', day:'numeric', month:'long' });
@@ -1512,6 +1514,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
                            list:f.list?.length ? 'dl-' + f.name : null });
     el.value = f.value ?? '';
     if (f.onChange) el.onchange = () => f.onChange(el.value, inputs);
+    if (f.onInput) el.oninput = () => f.onInput(el.value, inputs);
     inputs[f.name] = el;
     return h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
   });
@@ -1689,12 +1692,16 @@ function onQuick(type, opts = {}) {
         intro:`Slaapt sinds ${fmtTime(lopend.tijdstip)} (${dur(Date.now() - new Date(lopend.tijdstip))}).`,
         actions:[{ label:'⏰ Wakker', onClick:() => stopTimer(lopend) }],
       });
+      let begin = toLocalInput();   // schuift mee met de duur, tot iemand de tijd zelf aanpast
       return openForm({
         title:'😴 Slaap',
         actions:[{ label:'▶ Slaapt nu', onClick:() => startSlaap() }],
         fields:[
-          { name:'min', label:'Of achteraf invoeren: duur (minuten)', type:'number' },
-          tijdField(toLocalInput(Date.now() - 60 * 6e4), 'In slaap gevallen om'),
+          { name:'min', label:'Of achteraf invoeren: duur (minuten)', type:'number', onInput:(v, inputs) => {
+            const m = num(v);
+            if (inputs.tijdstip.value === begin) inputs.tijdstip.value = begin = toLocalInput(Date.now() - (m > 0 && m <= 1440 ? m : 0) * 6e4);
+          } },
+          tijdField(begin, 'In slaap gevallen om'),
         ],
         onSubmit:async v => {
           const m = num(v.min);
