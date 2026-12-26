@@ -1,0 +1,90 @@
+// Demo zonder inloggen: index.html?demo met voorbeeldgegevens uit demo.js.
+const { test, expect } = require('@playwright/test');
+const { seedLog, openApp } = require('./helpers');
+
+const opslag = page => page.evaluate(() => JSON.stringify(Object.entries(window.localStorage).sort()));
+const naarTab = (page, view) => page.locator(`button[data-view="${view}"]`).click();
+
+// Houdt bij welke verzoeken de pagina naar andere servers stuurt
+function buiten(page) {
+  const urls = [];
+  page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1:4173/')) urls.push(r.url()); });
+  return urls;
+}
+
+test('demoknop op de startpagina opent drie baby’s met ruim 30 dagen gegevens', async ({ page }) => {
+  const errors = await openApp(page, {});
+  const verzoeken = [];
+  page.on('request', r => verzoeken.push(r.url()));
+  await expect(page.locator('.naardemo')).toBeVisible();
+  expect(await page.evaluate(() => typeof demoGegevens)).toBe('undefined');   // pas ophalen na een tik
+  await page.locator('.naardemo').click();
+  await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
+  await expect(page.locator('#babybar button')).toHaveText(['Saar', 'Mees', 'Fien']);
+  expect(verzoeken.some(u => u.includes('/demo.js'))).toBe(true);
+  const dagen = await page.evaluate(() => S.babies.map(b => new Set(S.log.filter(e => e.babyId === b.babyId).map(e => new Date(e.tijdstip).toDateString())).size));
+  for (const n of dagen) expect(n).toBeGreaterThanOrEqual(30);
+  await page.locator('#banner button').click();
+  await expect(page.locator('.hero h1')).toHaveText('Kraamhulp');
+  await expect(page.locator('#banner')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('demo laat het echte logboek met rust en stuurt niets naar buiten', async ({ page }) => {
+  const errors = await openApp(page, { ...seedLog(), 'kh.queue.test-logboek': JSON.stringify([{ tab: 'Log', rows: [['x', new Date().toISOString(), 'b1', 'plas']] }]) });
+  await expect(page.locator('#babyline')).toContainText('Noor');
+  const voor = await opslag(page), urls = buiten(page);
+  await page.goto('/index.html?demo');
+  await page.locator('.quick button[data-q="plas"]').click();
+  await expect(page.locator('#toast')).toContainText('Plas opgeslagen voor Saar');
+  await page.locator('#toast button').click();
+  await page.locator('#babybar button', { hasText: 'Mees' }).click();
+  await naarTab(page, 'instellingen');
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); });
+  await page.locator('summary', { hasText: 'Tijd tussen voedingen' }).click();
+  await page.getByLabel('Tijd tussen voedingen (uur)').fill('4');
+  await page.locator('form', { hasText: 'Tijd tussen voedingen (uur)' }).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('opgeslagen');
+  await page.locator('summary', { hasText: 'Logboek' }).click();
+  await expect(page.getByRole('button', { name: '👥 Logboek delen' })).toHaveCount(0);
+  expect(await opslag(page)).toBe(voor);
+  expect(urls).toEqual([]);
+  await page.locator('#banner button').click();
+  await expect(page.locator('#babyline')).toContainText('Noor');
+  expect(errors).toEqual([]);
+});
+
+for (const [naam, tijd] of [['ochtend', '2026-12-26T08:30:00Z'], ['nacht', '2027-03-28T02:10:00Z'], ['avond', '2027-07-01T18:45:00Z']])
+  test(`demo: alle schermen gevuld en geen waarschuwingen (${naam})`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(tijd));
+    const errors = await openApp(page, {});
+    await page.goto('/index.html?demo');
+    await expect(page.locator('#babybar button')).toHaveCount(3);
+    expect(await page.evaluate(() => [...S.babies.flatMap(b => signals(b.babyId)), ...moederSignals()].filter(x => x.lvl !== 'info').map(x => x.txt))).toEqual([]);
+    expect(await page.evaluate(() => S.log.filter(e => new Date(e.tijdstip) > Date.now()).length)).toBe(0);
+    await naarTab(page, 'tijdlijn');
+    for (const knop of ['Per dag', 'Ritme', 'Grafieken']) await page.getByRole('button', { name: knop, exact: true }).click();
+    await page.getByRole('button', { name: '30 dagen' }).click();
+    await expect(page.locator('.trend').first()).toBeVisible();
+    await naarTab(page, 'moeder');
+    await expect(page.locator('main')).toContainText('Melkvoorraad');
+    await naarTab(page, 'groei');
+    await expect(page.locator('.chart svg').first()).toBeVisible();
+    await page.getByRole('button', { name: /Mijlpalen/ }).click();
+    await expect(page.locator('main')).toContainText('Terug op geboortegewicht');
+    expect(errors).toEqual([]);
+  });
+
+test.describe('met service worker', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('de demo wordt niet op het apparaat bewaard', async ({ page }) => {
+    await page.context().route(/google\.com|login\.kraamhulp\.online/, route => route.abort());
+    await page.goto('/index.html');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.goto('/index.html?demo');
+    await expect(page.locator('#babybar button')).toHaveCount(3);
+    const urls = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => r.url)))).flat());
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.filter(u => u.includes('demo'))).toEqual([]);
+  });
+});

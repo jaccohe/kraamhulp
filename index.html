@@ -145,6 +145,8 @@
   #toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 14px;
            border-radius:12px; display:flex; gap:8px; align-items:center; z-index:20; max-width:92vw; }
   #banner { background:var(--warn-bg); padding:10px 16px; text-align:center; }
+  #banner.demo { width:100%; display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding:4px 4px 4px 12px; border-radius:12px; font-size:.85rem; }
+  #banner.demo[hidden] { display:none; }
   #banner button { margin-left:8px; padding:6px 10px; }
   .badge { font-size:.75rem; background:var(--accent-soft); color:var(--text); padding:3px 8px; border-radius:20px; font-weight:normal; }
   #babybar { width:100%; display:flex; gap:6px; overflow-x:auto; padding-top:8px; }
@@ -274,6 +276,11 @@
   .feat span { display:block; font-size:1.6rem; margin-bottom:6px; }
   .feat strong { display:block; margin-bottom:2px; }
   .feat small { color:var(--muted); }
+  .feat .naardemo { grid-column:1 / -1; display:flex; align-items:center; gap:12px; text-align:left; padding:12px 14px; font-size:.88rem; line-height:1.35;
+          background:var(--card); color:var(--text); border:1.5px solid var(--accent); border-radius:16px; }
+  .feat .naardemo span { margin:0; }
+  .feat .naardemo b { flex:1; } .feat .naardemo small { display:block; font-weight:normal; }
+  .feat .naardemo i { font-style:normal; font-size:1.5rem; line-height:1; color:var(--accent); }
   #installbar { max-width:560px; margin:14px auto 0; padding:0 14px; }
   #installbar .card { position:relative; margin-bottom:0; }
   #installbar .safe { padding-right:28px; }
@@ -313,6 +320,18 @@
 <div id="print"></div>
 
 <script>
+// ================== DEMO ==================
+// index.html?demo toont de app met voorbeeldgegevens uit demo.js, zonder inloggen. In de demo is localStorage hier
+// een tijdelijk geheugen: het echte logboek, de wachtrij en de inlog op dit apparaat worden niet gelezen of gewijzigd.
+// Er gaat ook niets naar Google of de inlogserver (zie api, write en checkServer).
+const DEMO = new URLSearchParams(location.search).has('demo');
+const localStorage = DEMO ? demoOpslag() : window.localStorage;
+function demoOpslag() {
+  const m = new Map();
+  try { const t = window.localStorage.getItem('kh.theme'); if (t) m.set('kh.theme', t); } catch {}
+  return { getItem:k => m.get(k) ?? null, setItem:(k, v) => { m.set(k, String(v)); }, removeItem:k => { m.delete(k); } };
+}
+
 // ================== CONFIG (invullen) ==================
 const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleusercontent.com';
 const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je eigen domein
@@ -503,7 +522,7 @@ const hasSession = () => !!session();
 const canSync = () => tokenValid() || hasSession();
 const askServer = (actie, opts) => fetch(LOGIN_SERVER + '?' + actie, { cache:'no-store', signal:AbortSignal.timeout(15000), ...opts });
 async function checkServer() {
-  if (!LOGIN_SERVER || !navigator.onLine) return;
+  if (DEMO || !LOGIN_SERVER || !navigator.onLine) return;
   try { S.server = (await askServer('status')).ok; } catch { S.server = false; }
   if (S.server && !S.token && !S.loaded) render();   // de inlogknop kan nu gebruikt worden
 }
@@ -557,6 +576,7 @@ function showExpired() {
 }
 
 async function api(url, opts = {}, retry = true) {
+  if (DEMO) return {};   // de demo stuurt nooit iets
   if (!(await ensureToken())) { showExpired(); throw new Error('sessie verlopen'); }
   const res = await fetch(url, { ...opts,
     headers:{ Authorization:`Bearer ${S.token}`, 'Content-Type':'application/json', ...(opts.headers || {}) } });
@@ -596,7 +616,7 @@ function applyPending() {
   S.log = S.log.filter(e => e.status !== 'verwijderd' && (S.canEdit || !priveMoeder(e))).sort(byTimeDesc);
 }
 function saveCache() {
-  if (!S.sheetId || !S.loaded) return;
+  if (DEMO || !S.sheetId || !S.loaded) return;
   lsSet(cKey(), { log:S.log, babies:S.babies, babyRows:S.babyRows, set:S.set, sheetName:S.sheetName, canEdit:S.canEdit, t:Date.now() });
 }
 function restoreCache() {
@@ -617,6 +637,7 @@ function confirmLoseQueue(action) {
   return !n || confirm(`Er ${n === 1 ? 'is nog 1 registratie' : `zijn nog ${n} registraties`} die nog niet naar Google Sheets zijn verstuurd. ${action} Die gaan dan verloren.`);
 }
 async function write(tab, rows) {
+  if (DEMO) return;   // alleen op het scherm, tot de demo sluit
   const q = queue(); q.push({ tab, rows });
   if (!lsSet(qKey(), q)) return append(tab, rows);   // geen opslag op dit apparaat: direct versturen
   renderSync();
@@ -1986,7 +2007,7 @@ async function installApp() {
 // Alleen als installeren hier ook echt kan: met de installatievraag van de browser, of met uitleg op iPhone/iPad.
 function renderInstallBar() {
   const bar = $('installbar'), loggedIn = !!S.token || (S.loaded && !!S.sheetId);
-  const show = !isStandalone() && !lsFlag('kh.installWeg') && !lsFlag('kh.installed') && (installEvt || isIOS())
+  const show = !DEMO && !isStandalone() && !lsFlag('kh.installWeg') && !lsFlag('kh.installed') && (installEvt || isIOS())
     && (!loggedIn || S.view === 'vandaag');
   bar.hidden = !show;
   if (!show) return bar.replaceChildren();
@@ -2028,6 +2049,9 @@ function viewWelcome() {
     h('div', { class:'feat fade d1' },
       feat('🍼', 'Met één tik', 'Borst, fles, luiers en temperatuur'),
       feat('👨‍👩‍👧', 'Samen', 'Met je partner en de kraamzorg'),
+      // de enige tegel waar je op kunt tikken, dus met rand en pijltje
+      offline ? null : h('button', { type:'button', class:'naardemo', onclick:() => location.assign('?demo') },
+        h('span', {}, '👀'), h('b', {}, 'Bekijk de demo', h('small', {}, 'Rondkijken zonder inloggen')), h('i', { 'aria-hidden':'true' }, '›')),
       feat('📈', 'Groei', 'Naast het Nederlandse gemiddelde'),
       feat('📴', 'Ook offline', 'Wordt later vanzelf verstuurd')),
     h('section', { class:'card fade d2' }, h('div', { class:'safe' }, h('span', {}, '🔒'),
@@ -2902,7 +2926,7 @@ function printReport(days, wie) {
   const from = days ? Date.now() - days * 864e5 : 0, inP = e => new Date(e.tijdstip).getTime() >= from;
   const table = (head, rows) => rows.length ? `<table><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>` : '<p class="sub">Geen gegevens in deze periode.</p>';
   const dt = t => new Date(t).toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-  let html = `<h1>Kraamhulp – overzicht</h1><div class="sub">${days ? `Afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'Alle registraties'} · gemaakt op ${esc(new Date().toLocaleString('nl-NL'))} door ${esc(myName())}</div>`;
+  let html = `<h1>Kraamhulp – overzicht${DEMO ? ' (demo, voorbeeldgegevens)' : ''}</h1><div class="sub">${days ? `Afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'Alle registraties'} · gemaakt op ${esc(new Date().toLocaleString('nl-NL'))} door ${esc(myName())}</div>`;
   for (const b of S.babies.filter(x => wie === 'alle' || x.babyId === wie)) {
     const list = forBaby(b.babyId).filter(e => e.status === 'actief'), inPer = list.filter(inP);
     const ga = parseInt(b.zwangerschap, 10);
@@ -3035,12 +3059,15 @@ function viewSettings() {
         await saveKV('Instellingen', all); S.set = all; render(); toast('Onderdelen opgeslagen');
       }, ro),
       h('p', { class:'note' }, 'Volg voor vitamines altijd het advies van je verloskundige of consultatiebureau.')),
-    asFold(installCard()),
-    asFold(notifyCard()),
+    DEMO ? null : asFold(installCard()),
+    DEMO ? null : asFold(notifyCard()),
     fold('Jij en dit apparaat', false, h('div', { class:'fields' },
       h('label', {}, 'Je naam (zichtbaar bij je registraties)', nameInput),
       h('button', { class:'secondary', onclick:() => { const n = nameInput.value.trim(); if (n) { localStorage.setItem('kh.naam', n); toast('Naam opgeslagen'); } } }, 'Naam opslaan'),
       h('label', {}, 'Weergave', themeSel))),
+    DEMO ? fold('Logboek', false,
+      h('p', { class:'muted' }, 'In het echt staat je logboek in een Google Sheet in je eigen Google Drive en deel je het hier met je partner of de kraamzorg. In de demo is er geen logboek en wordt niets bewaard.'),
+      h('button', { style:'width:100%', onclick:stopDemo }, 'Stoppen en inloggen')) :
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
       h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Zij openen het daarna in deze app via "Gedeeld logboek openen".'),
@@ -3217,7 +3244,7 @@ function checkHerinneringen() {
       toast(`⏰ ${e.details.tekst}`, S.canEdit ? { label:'Gedaan', onClick:() => herKlaar(e) } : null);
       try { navigator.vibrate?.([300, 150, 300]); } catch {}
       if (S.view === 'vandaag' && !$('dlg').open) setTimeout(render, 0);
-    } else if (isStandalone() && notifyAllowed() && !lsFlag('kh.notifyHerUit')) {
+    } else if (!DEMO && isStandalone() && notifyAllowed() && !lsFlag('kh.notifyHerUit')) {
       lsFlag(key, true);
       showNote(`⏰ ${e.details.tekst}`, `Herinnering van ${hhmm(e.details.om)}${e.details.herhaal ? ` (${herhaalTxt(num(e.details.herhaal))})` : ''}.`, 'herinnering-' + e.id);
     }
@@ -3226,7 +3253,7 @@ function checkHerinneringen() {
 function checkNotes() {
   checkHerinneringen();
   // alleen in de geïnstalleerde app; in de browser nooit meldingen
-  if (!S.loaded || !isStandalone() || !notifyAllowed() || Date.now() - lastNoteCheck < 15000) return;
+  if (DEMO || !S.loaded || !isStandalone() || !notifyAllowed() || Date.now() - lastNoteCheck < 15000) return;
   lastNoteCheck = Date.now();
   for (const b of S.babies) {
     const naam = multi() ? ` van ${b.naam || 'de baby'}` : '';
@@ -3317,7 +3344,7 @@ setInterval(() => {
   if (!document.hidden && canSync() && S.loaded && !$('dlg').open) load({ silent:true }).catch(() => {});
 }, 45000);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !S.loaded) return;
+  if (DEMO || document.hidden || !S.loaded) return;
   if (canSync()) load({ silent:true }).catch(() => {});
   else if (navigator.onLine) requestToken('none').then(() => load({ silent:true })).catch(() => showExpired());
 });
@@ -3344,15 +3371,40 @@ try {
       || 'Inloggen is niet gelukt. Probeer het opnieuw.';
   }
 } catch {}
+// Terug naar de startpagina; wie op dit apparaat al was ingelogd, komt weer in het eigen logboek
+function stopDemo() { location.assign(location.pathname); }
+function startDemo() {
+  const b = $('banner');
+  b.classList.add('demo');
+  b.replaceChildren(h('span', {}, h('strong', {}, 'Demo'), ' met voorbeeldgegevens'), h('button', { onclick:stopDemo }, 'Stop demo'));
+  document.querySelector('header').append(b);   // zo blijft de balk bij het scrollen in beeld
+  b.hidden = false;
+  $('view').replaceChildren(card(null, h('p', { class:'muted' }, 'Demo laden…')));
+  const el = h('script', { src:'demo.js?v=' + APP_VERSION });
+  el.onerror = () => $('view').replaceChildren(card(null, h('p', {}, 'De demo kon niet worden geladen. Controleer je internetverbinding.'),
+    h('button', { onclick:() => location.reload() }, 'Opnieuw proberen')));
+  el.onload = () => {
+    const d = demoGegevens();
+    localStorage.setItem('kh.naam', d.naam);
+    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0].babyId, set:d.set, loaded:true });
+    render();
+  };
+  document.head.append(el);
+}
+if (DEMO) startDemo();
+else {
 restoreCache();   // laat meteen de laatst bekende gegevens zien, ook zonder internet
 render();
 if (loginMelding) toast(loginMelding);
 if (canSync() && S.sheetId) { S.booted = true; run(loadOrFail); }
 else if (hasSession()) ensureToken().then(render, () => {});
 checkServer();
+}
 </script>
-<script src="https://accounts.google.com/gsi/client" async defer onload="gisLoaded()"></script>
 <script>
+// Google-scripts om in te loggen en een logboek te kiezen; de demo heeft ze niet nodig
+if (!DEMO) for (const [src, klaar] of [['https://accounts.google.com/gsi/client', 'gisLoaded'], ['https://apis.google.com/js/api.js', 'gapiLoaded']])
+  document.head.append(h('script', { src, async:true, onload:() => window[klaar]() }));
 if ('serviceWorker' in navigator) {
   let reloaded = !navigator.serviceWorker.controller; // eerste installatie: niet herladen
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
@@ -3361,6 +3413,5 @@ if ('serviceWorker' in navigator) {
     .catch(() => {}));
 }
 </script>
-<script src="https://apis.google.com/js/api.js" async defer onload="gapiLoaded()"></script>
 </body>
 </html>
