@@ -1796,7 +1796,7 @@ function aflezenKnop(f, el) {
     r.beeld.setAttribute('aria-label', 'Uitsnede van het schermpje');
     uit.replaceChildren(f.stap ? '' : h('div', { class:'stap' }, knop(-1, 'Iets lager'), knop(1, 'Iets hoger')),
       h('div', {}, r.beeld, h('p', {}, h('strong', {}, `Afgelezen: ${r.uit}. `),
-        r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Aanpassen kan met − en + of door in het veld te typen.')));
+        r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Vergelijk het met het schermpje. Aanpassen kan met − en + of door te typen.')));
   }) }, '📷 Aflezen met de camera'), uit];
 }
 
