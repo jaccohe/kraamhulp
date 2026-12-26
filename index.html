@@ -1640,7 +1640,7 @@ function renderBabyBar() {
 // ================== FORMULIEREN ==================
 const tijdField = (value = toLocalInput(), label = 'Tijdstip') => ({ name:'tijdstip', label, type:'datetime', value });
 
-function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false }) {
+function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, annuleer = 'Annuleren' }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
@@ -1670,7 +1670,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     h('div', { class:'row' },
       onDelete ? h('button', { type:'button', class:'danger', onclick:async () => {
         if (confirm('Deze registratie verwijderen?')) { dlg.close(); await run(onDelete); } } }, 'Verwijderen') : null,
-      h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Annuleren'),
+      h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, annuleer),
       // klaar: alles is al ingevuld, dus geen toetsenbord openen maar Opslaan klaarzetten
       rows.length ? h('button', { type:'submit', autofocus:klaar ? '' : null }, submit) : null));
   dlg.replaceChildren(form);
@@ -3388,6 +3388,18 @@ function startDemo() {
     localStorage.setItem('kh.naam', d.naam);
     Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0].babyId, set:d.set, loaded:true });
     render();
+    // De naam geldt alleen in de demo; leeg of overslaan: de naam uit de voorbeeldgegevens
+    openForm({
+      title:'👋 Hoe heet je?', noBaby:true, submit:'Start de demo', annuleer:'Overslaan',
+      intro:'Je naam komt bij de registraties te staan. In de demo wordt hij niet bewaard.',
+      fields:[{ name:'naam', label:'Je naam', type:'text', focus:true }],
+      onSubmit:async v => {
+        if (!v.naam) return;
+        for (const e of S.log) if (e.door === d.naam) e.door = v.naam;
+        localStorage.setItem('kh.naam', v.naam);
+        render();
+      },
+    });
   };
   document.head.append(el);
 }
