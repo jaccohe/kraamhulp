@@ -118,6 +118,8 @@
   .signal.danger { background:var(--danger-bg); color:var(--danger); font-weight:600; }
   button.sigline { display:flex; align-items:center; gap:8px; width:100%; margin-top:12px; padding:8px 12px; background:var(--bg); color:var(--text);
                    border:1px solid var(--line); border-radius:12px; font-size:.85rem; text-align:left; }
+  .vacregel { display:flex; align-items:center; gap:4px; margin-top:12px; } .vacregel .sigline { margin-top:0; }
+  .vacregel .link { padding:4px 8px; font-size:1.1rem; line-height:1; color:var(--muted); }
   button.sigline .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
   button.sigline.warn .dot { background:var(--warn); }
   button.sigline .go { margin-left:auto; color:var(--accent); font-weight:600; }
@@ -348,7 +350,7 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee' };
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee', toonVac:'nee' };
 // Extra onderdelen staan standaard uit, zodat de app rustig blijft; aan te zetten bij Instellingen → Onderdelen
 const aan = k => String(S.set[k] ?? 'nee') === 'ja';   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
@@ -369,6 +371,7 @@ const TYPES = {
   voorraad:{ label:'Melkvoorraad', icon:'🧊', eenheid:'ml' },
   vitamine:{ label:'Vitamine', icon:'💊', eenheid:'' },
   mijlpaal:{ label:'Mijlpaal', icon:'⭐', eenheid:'' },
+  vaccinatie:{ label:'Vaccinatie', icon:'💉', eenheid:'' },
   herinnering:{ label:'Herinnering', icon:'⏰', eenheid:'' },
 };
 // Knoppen in het blok "Registreren" (de rest heeft een eigen plek)
@@ -1562,6 +1565,7 @@ function describe(e) {
     case 'lengte':  return `Lengte ${fmtNum(w)} cm`;
     case 'hoofdomtrek': return `Hoofdomtrek ${fmtNum(w)} cm`;
     case 'vitamine':return `Vitamine ${d.soort || ''} gegeven`;
+    case 'vaccinatie':return `Vaccinatie${d.label ? ' ' + d.label : ''}${d.vaccins && d.vaccins !== d.label ? ' · ' + d.vaccins : ''}`;
     case 'mijlpaal':return `${d.icon || '⭐'} ${d.label || 'Mijlpaal'}`;
     case 'slaap':   return e.status === 'lopend' ? 'Slaapt · loopt' : `Slaap ${dur(num(w) * 6e4)}`;
     case 'spugen':  return 'Gespuugd' + (d.hoeveel ? ' · ' + d.hoeveel : '');
@@ -1948,9 +1952,10 @@ function onQuick(type, opts = {}) {
 }
 
 function openEdit(e) {
-  const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','spugen','medicijn','herstel'].includes(e.type);
+  const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
   if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ',') });
+  if (e.type === 'vaccinatie') fields.push({ name:'vaccins', label:'Wat is er gegeven?', type:'text', value:e.details?.vaccins || '' });
   fields.push({ name:'notitie', label:'Notitie', type:'textarea', value:e.notitie || '' });
   openForm({
     title:`${TYPES[e.type]?.icon || ''} Registratie bewerken`,
@@ -1970,6 +1975,7 @@ function openEdit(e) {
         if (e.type === 'notitie' && !v.notitie) return invalid('Een notitie mag niet leeg zijn.');
         changes.notitie = v.notitie;
       }
+      if (e.type === 'vaccinatie' && v.vaccins !== (e.details?.vaccins || '')) changes.details = { ...e.details, vaccins:v.vaccins };
       await editEntry(e, changes);
       if (Object.keys(changes).length) toast('Wijziging opgeslagen');
     },
@@ -2251,7 +2257,8 @@ function viewToday() {
     kern.length ? h('div', { class:'stats' + (kern.length < 3 ? ' twee' : '') }, kern) : null,
     extra.length ? h('p', { class:'note' }, extra.join(' · ')) : null,
     luiers,
-    sigLine([...sig.filter(x => x.lvl !== 'danger'), ...msig.filter(x => x.lvl !== 'danger').map(x => ({ ...x, txt:`Moeder: ${x.txt}` }))])));
+    sigLine([...sig.filter(x => x.lvl !== 'danger'), ...msig.filter(x => x.lvl !== 'danger').map(x => ({ ...x, txt:`Moeder: ${x.txt}` }))]),
+    vacRegel(bb)));
 
   // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
   // zodat je ze zonder wisselen per baby kunt afvinken
@@ -2306,7 +2313,7 @@ function viewTimeline() {
   if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
-    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (S.canEdit || !MOEDER_TYPES.includes(k))).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
+    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && (S.canEdit || !MOEDER_TYPES.includes(k))).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
   filter.value = S.filter;
   const list = forView().filter(e => e.type !== 'herinnering' && (!S.filter || e.type === S.filter)).slice(0, 400);
   const groups = new Map();
@@ -2563,9 +2570,10 @@ function chartInfo(b, graf, ref, pts, zOf) {
 
 const GRAFIEKEN = { wgt:'Gewicht', hgt:'Lengte', hdc:'Hoofd', wfh:'Gewicht/lengte' };
 function viewGroei() {
-  const seg = h('div', { class:'seg', style:'margin-bottom:0' }, [['meting', 'Metingen'], ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
-    h('button', { class:S.groeiMode === k ? 'active' : '', onclick:() => { S.groeiMode = k; render(); } }, l)));
-  return [card(null, seg), ...(S.groeiMode === 'mijlpaal' ? viewMijlpalen() : viewMetingen())];
+  const vac = aan('toonVac'), mode = S.groeiMode === 'vaccinatie' && !vac ? 'meting' : S.groeiMode;
+  const seg = h('div', { class:'seg', style:'margin-bottom:0' }, [['meting', 'Metingen'], ['mijlpaal', 'Mijlpalen'], ...(vac ? [['vaccinatie', 'Vaccinaties']] : [])].map(([k, l]) =>
+    h('button', { class:mode === k ? 'active' : '', onclick:() => { S.groeiMode = k; render(); } }, l)));
+  return [card(null, seg), ...(mode === 'mijlpaal' ? viewMijlpalen() : mode === 'vaccinatie' ? viewVaccinaties() : viewMetingen())];
 }
 function viewMetingen() {
   const b = baby();
@@ -2628,6 +2636,10 @@ const MIJLPALEN = [
   { id:'zwemmen', fase:'Bijzondere momenten', icon:'🏊', label:'Eerste keer zwemmen' },
   { id:'vakantie', fase:'Bijzondere momenten', icon:'🧳', label:'Eerste vakantie of logeerpartij' },
 ];
+function opMaand(born, n) {
+  const geb = new Date(born), t = new Date(geb); t.setDate(1); t.setMonth(t.getMonth() + n);
+  t.setDate(Math.min(geb.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return t;
+}
 // Automatisch herkende mijlpalen (niet opgeslagen, berekend uit de gegevens)
 function autoMijlpalen(b) {
   const out = [];
@@ -2642,12 +2654,8 @@ function autoMijlpalen(b) {
     for (const [d, label] of [[7, '1 week oud'], [14, '2 weken oud'], [42, '6 weken oud'], [91, '3 maanden oud'], [100, '100 dagen oud'], [182, 'Half jaar oud']])
       if (Date.now() >= born + d * 864e5) out.push({ auto:true, id:'leeftijd' + d, icon:d === 100 ? '💯' : '🎂', label, tijdstip:new Date(born + d * 864e5).toISOString() });
     // Hele maanden en jaren volgens de kalender (geboren op de 31e: einde van de korte maand)
-    const geb = new Date(born), opMaand = n => {
-      const t = new Date(geb); t.setDate(1); t.setMonth(t.getMonth() + n);
-      t.setDate(Math.min(geb.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return t;
-    };
     for (const [n, label] of [[1, '1 maand oud'], [9, '9 maanden oud'], [12, '1 jaar oud!']]) {
-      const t = opMaand(n);
+      const t = opMaand(born, n);
       if (Date.now() >= t.getTime()) out.push({ auto:true, id:'maand' + n, icon:n === 12 ? '🥳' : '🎂', label, tijdstip:t.toISOString() });
     }
   }
@@ -2706,6 +2714,99 @@ function mijlpaalCard(b) {
   return card(null, recent.map(m => h('div', { class:'safe', style:'margin:4px 0' }, h('span', { class:'ms-ico' }, '🎉'),
     h('div', { style:'flex:1' }, h('strong', {}, `${b.naam || 'Je baby'}: ${m.label.charAt(0).toLowerCase() + m.label.slice(1)}!`), h('p', { class:'muted', style:'margin:2px 0 0' }, m.notitie || fmtDay(m.tijdstip))),
     h('button', { class:'link', style:'padding:0 4px;font-size:1.2rem;line-height:1;color:var(--muted)', 'aria-label':'Melding sluiten', title:'Sluiten', onclick:() => sluit(m) }, '✕'))));
+}
+
+// ================== VACCINATIES (RIJKSVACCINATIEPROGRAMMA) ==================
+// Alleen zichtbaar als het bij Instellingen → Onderdelen aan staat. Geen oordeel of waarschuwing als iets niet is
+// ingevuld: ouders kiezen zelf en het consultatiebureau maakt de afspraak.
+// Schema voor kinderen geboren vanaf 1 januari 2024 (RIVM), nagekeken op VAC_CHECK. Bij een wijziging: hier en in README.md aanpassen.
+const VAC_BRON = 'https://rijksvaccinatieprogramma.nl/vaccinatieschema-per-geboortejaar';
+const VAC_CHECK = '26 december 2026';
+const VAC_UITLEG = [
+  ['RS-virus', 'antistoffen tegen het RS-virus, een luchtweginfectie'],
+  ['Rotavirus', 'tegen buikgriep door rotavirus; dit is een drankje, geen prik'],
+  ['DKTP-Hib-HepB', 'tegen difterie, kinkhoest, tetanus, polio, Haemophilus influenzae type b en hepatitis B'],
+  ['Pneumokokken', 'tegen onder meer longontsteking en hersenvliesontsteking door pneumokokken'],
+  ['BMR', 'tegen bof, mazelen en rodehond'],
+  ['MenACWY', 'tegen meningokokken A, C, W en Y'],
+];
+// Momenten met een ruime periode [van, tot]; tot bepaalt alleen hoe lang de regel op Vandaag blijft staan
+function vacMomenten(b) {
+  const born = b.geboortemoment ? new Date(b.geboortemoment) : null;
+  if (!born || born < new Date(2024, 0, 1)) return [];
+  const dag = n => { const t = new Date(born); t.setDate(t.getDate() + n); return t; }, mnd = n => opMaand(born, n);
+  const kort = t => t.toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' });
+  const prem = num(b.zwangerschap) > 0 && num(b.zwangerschap) < 37;
+  const out = [];
+  // RS-virus: baby's geboren vanaf 1 april 2025. Geboren oktober t/m maart: binnen 2 weken; april t/m september: in september of oktober
+  if (born >= new Date(2025, 3, 1)) {
+    const m = born.getMonth(), j = born.getFullYear(), winter = m >= 9 || m <= 2;
+    out.push({ id:'rsv', label:'RS-virus', vaccins:'RS-virus', van:winter ? born : new Date(Math.max(born, new Date(j, 8, 1))), tot:winter ? dag(14) : new Date(j, 10, 1),
+      wanneer:winter ? 'in de eerste 2 weken na de geboorte' : `in september of oktober ${j}`,
+      extra:'Is de moeder in de zwangerschap tegen het RS-virus gevaccineerd, of ligt je baby in het ziekenhuis? Dan kan het anders gaan.' });
+  }
+  out.push({ id:'w6', label:'6 tot 9 weken', vaccins:prem ? 'Rotavirus, DKTP-Hib-HepB' : 'Rotavirus', van:dag(42), tot:dag(70), wanneer:`tussen ${kort(dag(42))} en ${kort(dag(69))}`,
+    extra:prem ? 'De extra DKTP-Hib-HepB hoort bij baby’s die voor 37 weken zijn geboren. Er wordt gerekend vanaf de geboortedatum, niet vanaf de uitgerekende datum.'
+      : 'Ook DKTP-Hib-HepB als de moeder in de zwangerschap geen kinkhoestprik (22 wekenprik) kreeg, en in bijzondere situaties. De jeugdarts bespreekt dit.' });
+  for (const [n, vaccins] of [[3, 'Rotavirus, DKTP-Hib-HepB, Pneumokokken'], [5, 'DKTP-Hib-HepB, Pneumokokken'], [12, 'DKTP-Hib-HepB, Pneumokokken'], [14, 'BMR, MenACWY'], [36, 'BMR']])
+    out.push({ id:'m' + n, label:n === 36 ? '3 jaar' : `${n} maanden`, vaccins, van:mnd(n), tot:mnd(n + 1), wanneer:`rond ${kort(mnd(n))}` });
+  return out;
+}
+const vacVan = b => forBaby(b.babyId).filter(e => e.type === 'vaccinatie' && e.status === 'actief');
+function addVaccinatie(m) {
+  openForm({
+    title:`💉 ${m ? m.label : 'Andere vaccinatie'}`,
+    fields:[{ name:'vaccins', label:m ? 'Wat is er gegeven? Pas aan als het anders ging' : 'Wat is er gegeven?', type:'text', value:m?.vaccins || '', focus:!m, placeholder:'bijv. hepatitis B' },
+            tijdField(), { name:'notitie', label:'Notitie (optioneel)', type:'textarea' }],
+    onSubmit:async v => {
+      if (!v.vaccins) return invalid('Vul in wat er is gegeven.');
+      const tijdstip = fromLocalInput(v.tijdstip);
+      if (new Date(tijdstip) > Date.now() + 6e4) return invalid('Kies een moment dat al is geweest.');
+      await addEntry('vaccinatie', { details:{ id:m ? m.id : 'anders', label:m ? m.label : '', vaccins:v.vaccins }, notitie:v.notitie, tijdstip });
+      toast('💉 Vaccinatie vastgelegd');
+    },
+  });
+}
+function viewVaccinaties() {
+  const b = baby(), titel = multi() ? `Vaccinaties · ${b.naam}` : 'Vaccinaties';
+  if (!b.babyId) return [card('Vaccinaties', h('p', { class:'muted' }, 'Voeg eerst een baby toe.'))];
+  const link = tekst => h('a', { href:VAC_BRON, target:'_blank', rel:'noopener' }, tekst);
+  const momenten = vacMomenten(b), gegeven = vacVan(b), bij = new Map();
+  for (const e of [...gegeven].reverse()) if (momenten.some(m => m.id === e.details?.id) && !bij.has(e.details.id)) bij.set(e.details.id, e);
+  const los = gegeven.filter(e => bij.get(e.details?.id) !== e);
+  const datum = e => new Date(e.tijdstip).toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' });
+  const rij = (kop, tekst, sub, extra, e, knop) => h('div', { class:'vit' },
+    h('div', {}, h('strong', {}, kop), tekst && tekst !== kop ? h('div', { style:'font-size:.9rem' }, tekst) : null, h('small', { class:'muted', style:'display:block' }, sub),
+      extra ? h('small', { class:'muted', style:'display:block;margin-top:2px' }, extra) : null),
+    e ? S.canEdit ? h('button', { class:'link', style:'flex:none', 'aria-label':`${kop} bewerken`, onclick:() => openEdit(e) }, '✓ Wijzigen') : h('span', { class:'done' }, '✓') : knop);
+  const rijVan = (e, m) => rij(m ? m.label : e.details?.label || 'Andere vaccinatie', e.details?.vaccins || '', `Gegeven op ${datum(e)}`, e.notitie, e);
+  // De knop verschijnt vanaf een maand voor de leeftijd, zodat de lijst rustig blijft
+  const klaar = m => Date.now() >= m.van.getTime() - 31 * 864e5;
+  return [
+    card(titel,
+      !b.geboortemoment ? [h('p', {}, 'Vul de geboortedatum in om te zien welke vaccinaties rond welke leeftijd worden aangeboden.'),
+          S.canEdit ? h('button', { onclick:() => goTo('instellingen') }, 'Profiel aanvullen') : null]
+        : !momenten.length ? h('p', {}, 'Voor kinderen die voor 2024 zijn geboren geldt een ander schema. ', link('Bekijk het schema bij het RIVM'), '. Je kunt vaccinaties hieronder wel zelf vastleggen.')
+        : momenten.map(m => bij.has(m.id) ? rijVan(bij.get(m.id), m)
+          : rij(m.label, m.vaccins, m.wanneer.charAt(0).toUpperCase() + m.wanneer.slice(1), m.extra, null, S.canEdit && klaar(m)
+            ? h('button', { class:'secondary', style:'padding:7px 14px;flex:none', 'aria-label':`${m.label} gehad`, onclick:() => addVaccinatie(m) }, 'Gehad') : null)),
+      los.map(e => rijVan(e)),
+      S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:12px', onclick:() => addVaccinatie(null) }, 'Andere vaccinatie') : null,
+      h('p', { class:'note' }, 'De data zijn berekend uit de geboortedatum. Het consultatiebureau maakt de afspraak en kan van dit schema afwijken. Vragen stel je daar.')),
+    fold('Waar zijn ze tegen?', false, h('ul', { class:'tips' }, VAC_UITLEG.map(([k, t]) => h('li', {}, h('b', {}, k), ': ', t, '.')))),
+    h('p', { class:'note' }, 'Bron: ', link('Rijksvaccinatieprogramma, RIVM'), `, nagekeken op ${VAC_CHECK}. Het schema kan veranderen. Latere vaccinaties (vanaf 5 jaar) staan hier niet bij.`),
+  ];
+}
+// Hooguit één kleine regel op Vandaag, vanaf 2 weken ervoor; weg na afvinken, na de periode of met het kruisje (per apparaat)
+function vacRegel(b) {
+  if (!aan('toonVac')) return null;
+  const weg = lsGet('kh.vacWeg', []), gehad = new Set(vacVan(b).map(e => e.details?.id)), nu = Date.now(), key = m => `${b.babyId}:${m.id}`;
+  const m = vacMomenten(b).find(x => nu >= x.van.getTime() - 14 * 864e5 && nu < x.tot.getTime() && !gehad.has(x.id) && !weg.includes(key(x)));
+  if (!m) return null;
+  return h('div', { class:'vacregel' },
+    h('button', { type:'button', class:'sigline', onclick:() => { S.groeiMode = 'vaccinatie'; goTo('groei'); } },
+      h('span', { class:'dot' }), m.id === 'rsv' ? 'Prik tegen het RS-virus' : `Vaccinaties ${m.id === 'w6' ? '' : 'rond '}${m.label}`, h('span', { class:'go' }, 'Bekijken')),
+    h('button', { type:'button', class:'link', 'aria-label':'Regel over vaccinaties sluiten', title:'Sluiten', onclick:() => { lsSet('kh.vacWeg', [key(m), ...weg].slice(0, 50)); render(); } }, '✕'));
 }
 
 // ================== SNELKOPPELINGEN (lang drukken op het app-icoon) ==================
@@ -2960,6 +3061,8 @@ function printReport(days, wie) {
     if (spuug.length) html += '<h2>Spugen</h2>' + table(['Moment', 'Hoeveel', 'Notitie'], spuug.map(e => [esc(dt(e.tijdstip)), esc(e.details?.hoeveel || ''), esc(e.notitie || '')]));
     const ms = mijlpalenVan(b).filter(m => new Date(m.tijdstip).getTime() >= from);
     if (ms.length) html += '<h2>Mijlpalen</h2>' + table(['Moment', 'Mijlpaal', 'Notitie'], ms.map(m => [esc(dt(m.tijdstip)), esc(m.icon + ' ' + m.label), esc(m.notitie || '')]));
+    const vac = vacVan(b);   // allemaal, ook van voor de gekozen periode
+    if (vac.length) html += '<h2>Vaccinaties (alle)</h2>' + table(['Moment', 'Gegeven', 'Notitie'], vac.map(e => [esc(new Date(e.tijdstip).toLocaleDateString('nl-NL', { dateStyle:'medium' })), esc([...new Set([e.details?.label, e.details?.vaccins].filter(Boolean))].join(': ')), esc(e.notitie || '')]));
     html += '<h2>Notities</h2>' + table(['Moment', 'Notitie', 'Door'], inPer.filter(e => e.notitie).map(e => [esc(dt(e.tijdstip)), esc((e.type !== 'notitie' ? describe(e) + ': ' : '') + e.notitie), esc(e.door)]));
   }
   const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief' && inP(e));
@@ -3055,8 +3158,9 @@ function viewSettings() {
         ['vitK', 'Vitamine K-druppels afvinken (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
         ['toonSlaap', 'Slaapvoorspelling en ritme (kaart Slaap op Vandaag, tabblad Ritme in Tijdlijn)', 'select', String(s.toonSlaap ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['toonHer', 'Eigen herinneringen (kaart op Vandaag)', 'select', String(s.toonHer ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+        ['toonVac', 'Vaccinaties bijhouden (Rijksvaccinatieprogramma, bij Groei)', 'select', String(s.toonVac ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
       ], async v => {
-        const all = { ...S.set, vitD:v.vitD, vitK:v.vitK, toonSlaap:v.toonSlaap, toonHer:v.toonHer };
+        const all = { ...S.set, vitD:v.vitD, vitK:v.vitK, toonSlaap:v.toonSlaap, toonHer:v.toonHer, toonVac:v.toonVac };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Onderdelen opgeslagen');
       }, ro),
       h('p', { class:'note' }, 'Volg voor vitamines altijd het advies van je verloskundige of consultatiebureau.')),
