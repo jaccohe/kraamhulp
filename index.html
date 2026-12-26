@@ -2113,7 +2113,15 @@ function entryRow(e) {
 // Android/Chrome: installatievraag bewaren zodat we een eigen knop kunnen tonen
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; lsFlag('kh.installed', false); renderInstallBar(); if (S.view === 'instellingen' && !$('dlg').open) render(); });
-window.addEventListener('appinstalled', () => { installEvt = null; lsFlag('kh.installed', true); render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; lsFlag('kh.installed', true); render(); offlineKlaarzetten(); });
+// Wie de app installeert, heeft daarna alles offline klaarstaan, ook de lezer voor thermometer en weegschaal. Bij elke start,
+// want zo krijgt ook wie de app al had hem, en na een nieuwe versie de nieuwe. Staat hij er al, dan komt hij uit de cache (sw.js).
+async function offlineKlaarzetten() {
+  if (!('serviceWorker' in navigator) || (!isStandalone() && !localStorage.getItem('kh.installed'))) return;
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once:true }));
+  for (const f of ['aflezen.js', 'aflezen.bin']) await fetch(`${f}?v=${APP_VERSION}`).catch(() => {});   // geen internet: volgende keer
+}
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
@@ -3666,6 +3674,7 @@ if (!DEMO) for (const [src, klaar] of [['https://accounts.google.com/gsi/client'
 if ('serviceWorker' in navigator) {
   let reloaded = !navigator.serviceWorker.controller; // eerste installatie: niet herladen
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  window.addEventListener('load', () => setTimeout(offlineKlaarzetten, 3000));   // eerst de app zelf
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache:'none' })
     .then(reg => { reg.update(); document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); }); })
     .catch(() => {}));
