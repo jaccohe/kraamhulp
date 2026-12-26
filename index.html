@@ -577,7 +577,10 @@ function applyPending() {
       if (e && EDITABLE.includes(veld)) e[veld] = veld === 'details' ? parseJSON(waarde) : waarde;
     }
   }
-  S.log = S.log.filter(e => e.status !== 'verwijderd').sort(byTimeDesc);
+  // Meelezers krijgen registraties van de moeder nergens in de app te zien (ook geen herinnering voor een medicijn van de moeder).
+  // Hier eruit gehaald, dus ook niet in de kopie op hun apparaat. In de Google Sheet zelf staan ze nog wel.
+  const priveMoeder = e => e.type === 'herinnering' ? /voor moeder \(mag weer\)$/.test(e.details?.tekst || '') : isMoeder(e);
+  S.log = S.log.filter(e => e.status !== 'verwijderd' && (S.canEdit || !priveMoeder(e))).sort(byTimeDesc);
 }
 function saveCache() {
   if (!S.sheetId || !S.loaded) return;
@@ -2153,7 +2156,7 @@ function viewTimeline() {
   if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
-    Object.entries(TYPES).filter(([k]) => k !== 'herinnering').map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
+    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (S.canEdit || !MOEDER_TYPES.includes(k))).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
   filter.value = S.filter;
   const list = forView().filter(e => e.type !== 'herinnering' && (!S.filter || e.type === S.filter)).slice(0, 400);
   const groups = new Map();

@@ -581,8 +581,12 @@ test('koorts en bloedverlies van de moeder staan ook op Vandaag', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('meelezers zien het tabblad Moeder en de signalen van de moeder niet', async ({ page }) => {
-  const storage = seedLog({ log: [reg('herstel', 0.05, { babyId: 'moeder', details: { temp: 38.5, bloed: 'veel' } })] });
+test('meelezers zien nergens iets van de moeder', async ({ page }) => {
+  const m = { babyId: 'moeder' };
+  // halverwege levensdag 50: geen signaal over de luiers van de baby zelf
+  const storage = seedLog({ dagenOud: 49.5, log: sorteer([reg('herstel', 0.05, { ...m, details: { temp: 38.5, bloed: 'veel' } }),
+    reg('kolven', 0.06, { ...m, waarde: 80, details: { links: 40, rechts: 40 } }), reg('voorraad', 0.07, { ...m, waarde: 80, details: { plek: 'koelkast' } }),
+    reg('medicijn', 0.08, { ...m, details: { naam: 'Paracetamol' } }), reg('plas', 0.09)]) });
   const cache = JSON.parse(storage['kh.cache.test-logboek']);
   cache.canEdit = false;
   storage['kh.cache.test-logboek'] = JSON.stringify(cache);
@@ -591,6 +595,19 @@ test('meelezers zien het tabblad Moeder en de signalen van de moeder niet', asyn
   await expect(page.locator('#nav button[data-view="moeder"]')).toBeHidden();
   await expect(page.locator('main .signal.danger')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /aandachtspunt/ })).toHaveCount(0);
+  const niets = async el => { await expect(el).toContainText(/plas/i); await expect(el).not.toContainText(/kolven|gekolfd|herstel|voorraad|paracetamol|bloedverlies/i); };
+  await niets(page.locator('main'));
+  await page.getByRole('button', { name: /Overdracht/ }).click();
+  await dlg(page).getByLabel('Periode').selectOption('24');
+  await niets(dlg(page));
+  await dlg(page).getByRole('button', { name: 'Sluiten' }).click();
+  await naarTab(page, 'tijdlijn');
+  await niets(page.locator('main'));
+  for (const deel of ['Per dag', 'Grafieken']) { await page.getByRole('button', { name: deel }).click(); await niets(page.locator('main')); }
+  await page.evaluate(() => { window.print = () => {}; printReport(7, 'b1'); });
+  await niets(page.locator('#print'));
+  // ook niet in de kopie op het apparaat
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kh.cache.test-logboek')).log.map(e => e.type))).toEqual(['plas']);
   expect(errors).toEqual([]);
 });
 

@@ -27,7 +27,7 @@ The app itself is in Dutch.
 - **Printable overview** of the last days, with charts and growth curves, to save as PDF for the maternity nurse, midwife or consultatiebureau
 - **Today overview** with feedings, diapers and sleep; every button shows when it was last used, and tapping a total opens its chart
 - **Adapts to what you log**: in the first 6 weeks the main buttons are fixed; for an older baby, buttons not used for 7 days move to **Meer** and return once you log them again. Anything you log on at least 3 of the last 7 days, such as a medicine, gets its own button (per baby). Totals and the next feeding disappear when you no longer log them regularly (in the first 6 weeks, feedings, diapers and temperature alerts always stay)
-- **Mother tab (Moeder)** with pumping, recovery, medicines and milk stock together (hidden for people with read-only access)
+- **Mother tab (Moeder)** with pumping, recovery, medicines and milk stock together (people with read-only access don't see the mother's entries anywhere in the app; they are still in the Google Sheet)
 - **Diaper check** for the first 6 weeks: wet and dirty diapers per day of life compared with a cautious minimum, with an alert when a day stayed below it
 - **Timeline** of everything that was logged, with a filter per type, and a **daily overview** per day of life
 - **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
