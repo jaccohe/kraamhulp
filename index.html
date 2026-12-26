@@ -58,7 +58,7 @@
   [data-theme="nacht"] .quick span, [data-theme="nacht"] nav span, [data-theme="nacht"] .ico, [data-theme="nacht"] h1, [data-theme="nacht"] h2,
   [data-theme="nacht"] .vit strong, [data-theme="nacht"] .diaper > span, [data-theme="nacht"] .signal, [data-theme="nacht"] #moon, [data-theme="nacht"] #gear, [data-theme="nacht"] .ms-ico {
     filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(.7); }
-  [data-theme="nacht"] #toast { background:#1a0402; color:var(--text); border:1px solid var(--line); }
+  [data-theme="nacht"] #toast, [data-theme="nacht"] #veegnaam { background:#1a0402; color:var(--text); border:1px solid var(--line); }
   [data-theme="nacht"] img { filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightness(.5); }
   #moon, #gear { background:none; padding:8px; font-size:1.25rem; line-height:1; min-height:0; }
   #gear { margin-right:-8px; }
@@ -146,6 +146,11 @@
   nav button.active { color:var(--accent); font-weight:600; }
   #toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 14px;
            border-radius:12px; display:flex; gap:8px; align-items:center; z-index:20; max-width:92vw; }
+  html { overscroll-behavior-x:none; }   /* opzij vegen is in de browser anders 'terug', en dan ben je de app uit */
+  body.veegt { overflow-x:clip; }
+  #veegnaam { position:fixed; left:50%; top:40%; transform:translate(-50%,-50%); background:#333; color:#fff; padding:12px 24px; border-radius:30px;
+              font-size:1.35rem; font-weight:600; text-align:center; max-width:80vw; z-index:20; pointer-events:none; animation:veegnaam 1.2s ease both; }
+  @keyframes veegnaam { 0% { opacity:0; } 12%, 70% { opacity:1; } 100% { opacity:0; } }
   #banner { background:var(--warn-bg); padding:10px 16px; text-align:center; }
   #banner.demo { width:100%; display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding:4px 4px 4px 12px; border-radius:12px; font-size:.85rem; }
   #banner.demo[hidden] { display:none; }
@@ -319,6 +324,7 @@
 </nav>
 <dialog id="dlg"></dialog>
 <div id="toast" hidden></div>
+<div id="veegnaam" role="status" hidden></div>
 <div id="print"></div>
 
 <script>
@@ -1641,6 +1647,73 @@ function renderBabyBar() {
   bar.replaceChildren(...S.babies.map(b => h('button',
     { class:b.babyId === S.babyId ? 'active' : '', onclick:() => selectBaby(b.babyId) },
     b.naam || 'Naamloos', signals(b.babyId).some(s => s.lvl !== 'info') ? ' ⚠️' : '')));
+}
+
+// ================== VEGEN ==================
+// Naar links vegen: volgende baby, naar rechts: vorige. Alleen op schermen die over één baby gaan, en niet rond:
+// bij de laatste baby veert het scherm terug. Vanaf de schermrand niets doen, want dat is op Android het teruggebaar.
+const VEEG_VIEWS = ['vandaag', 'tijdlijn', 'groei'], VEEG_RAND = 30, VEEG_MIN = 60;
+let veeg = null;
+const buurBaby = stap => S.babies[S.babies.findIndex(b => b.babyId === S.babyId) + stap];
+const schuiftZelf = el => { for (; el && el !== document.body; el = el.parentElement)
+  if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
+const minderBeweging = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function veegStart(ev) {
+  if (veeg) veegKlaar();
+  const t = ev.touches[0], el = ev.target;
+  if (ev.touches.length > 1 || $('babybar').hidden || !VEEG_VIEWS.includes(S.view) || $('dlg').open || (window.visualViewport?.scale || 1) > 1.01) return;
+  if (t.clientX < VEEG_RAND || t.clientX > innerWidth - VEEG_RAND) return;
+  if (el.closest('header, nav, dialog, #toast, #installbar, input, select, textarea') || schuiftZelf(el)) return;
+  veeg = { x:t.clientX, y:t.clientY, t:Date.now(), el, babyId:S.babyId, opzij:false };
+  // op het element zelf: het blijft deze meldingen krijgen als het scherm intussen opnieuw is opgebouwd
+  el.addEventListener('touchend', veegEind);
+  el.addEventListener('touchcancel', veegKlaar);
+}
+function veegBeweeg(ev) {
+  if (!veeg) return;
+  if (ev.touches.length > 1) return veegKlaar();
+  const dx = ev.touches[0].clientX - veeg.x, dy = ev.touches[0].clientY - veeg.y;
+  if (!veeg.opzij) {
+    if (Math.hypot(dx, dy) < 8) return;
+    // scrollen, of eerst lang ingedrukt (tekst selecteren)
+    if (Math.abs(dx) < 1.5 * Math.abs(dy) || Date.now() - veeg.t > 500) return veegKlaar();
+    veeg.opzij = true;
+    document.body.classList.add('veegt');
+  }
+  if (ev.cancelable) ev.preventDefault();
+  if (!minderBeweging()) $('view').style.transform = `translateX(${buurBaby(dx < 0 ? 1 : -1) ? dx : dx / 5}px)`;
+}
+function veegEind(ev) {
+  const v = veeg, dx = v ? ev.changedTouches[0].clientX - v.x : 0, stap = dx < 0 ? 1 : -1;
+  const naar = v?.opzij && Math.abs(dx) >= VEEG_MIN && S.babyId === v.babyId && !$('dlg').open ? buurBaby(stap) : null;
+  veegKlaar(!naar);
+  if (!naar) return;
+  selectBaby(naar.babyId);
+  const bar = $('babybar'), knop = bar.querySelector('.active');
+  if (knop) bar.scrollLeft = knop.offsetLeft - (bar.clientWidth - knop.offsetWidth) / 2;
+  schuifIn(`translateX(${stap * 60}%)`, 0);
+  const n = $('veegnaam');
+  n.hidden = true; void n.offsetWidth;   // animatie opnieuw beginnen bij snel doorvegen
+  n.textContent = naar.naam || 'Naamloos';
+  n.hidden = false;
+}
+// Stopt het vegen; het scherm veert terug naar zijn plek
+function veegKlaar(terug = true) {
+  if (!veeg) return;
+  veeg.el.removeEventListener('touchend', veegEind);
+  veeg.el.removeEventListener('touchcancel', veegKlaar);
+  veeg = null;
+  const van = $('view').style.transform;
+  $('view').style.transform = '';
+  if (terug && van) schuifIn(van, 1);
+  else document.body.classList.remove('veegt');
+}
+function schuifIn(transform, opacity) {
+  if (minderBeweging()) return;
+  document.body.classList.add('veegt');
+  $('view').animate([{ transform, opacity }, { transform:'none', opacity:1 }], { duration:220, easing:'ease-out' })
+    .onfinish = () => { if (!veeg) document.body.classList.remove('veegt'); };
 }
 
 // ================== FORMULIEREN ==================
@@ -3445,6 +3518,9 @@ $('moon').onclick = () => { S.nightOverride = themeApplied() !== 'nacht'; applyT
 setInterval(applyTheme, 60000);
 $('btnLogin').onclick = login;
 document.querySelectorAll('#nav button, #gear').forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); window.scrollTo(0, 0); });
+document.addEventListener('touchstart', veegStart, { passive:true });
+document.addEventListener('touchmove', veegBeweeg, { passive:false });
+$('veegnaam').addEventListener('animationend', () => { $('veegnaam').hidden = true; });
 setInterval(tick, 1000);
 setInterval(() => {
   flush();

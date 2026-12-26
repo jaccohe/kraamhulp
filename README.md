@@ -34,7 +34,7 @@ The app itself is in Dutch.
 - **Timeline** of everything that was logged, with a filter per type, and a **daily overview** per day of life
 - **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
 - **Alerts** for temperature, time since last feeding and weight loss after birth (thresholds adjustable in settings)
-- **Multiple babies** (e.g. twins) in one log
+- **Multiple babies** (e.g. twins) in one log; tap a name at the top or swipe left/right on Vandaag, Tijdlijn and Groei to switch
 - **Share one log** with a partner or maternity nurse; every entry shows who logged it
 - **Works offline**: entries are saved on the device and sent to Google Sheets automatically when there is a connection again
 - **Installable web app** with its own home screen icon; it opens offline and updates itself
