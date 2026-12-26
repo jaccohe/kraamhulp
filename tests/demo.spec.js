@@ -185,3 +185,37 @@ test('gekozen periode bij Groei geldt altijd, per baby', async ({ page }) => {
   await actief('3 maanden');   // keuze per baby onthouden
   expect(errors).toEqual([]);
 });
+
+test.describe('tikken op de groeigrafieken', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('een tik toont de dichtstbijzijnde meting', async ({ page }) => {
+    const errors = await openApp(page, {});
+    await page.goto('/index.html?demo');
+    await startDemo(page);
+    await naarTab(page, 'groei');
+    const lees = page.locator('main .g-read'), gekozen = page.locator('main .g-sel');
+    for (const graf of ['Gewicht', 'Lengte', 'Hoofd', 'Gewicht/lengte']) {
+      await page.locator('main .seg').getByRole('button', { name: graf, exact: true }).click();
+      await expect(lees).toContainText('Tik op een stip');
+      const svg = page.locator('main .chart svg');
+      await svg.scrollIntoViewIfNeeded();
+      // laatste meting: zelfde waarde en SD als boven de grafiek, ook als je er een stukje naast tikt
+      const p = await page.locator('main .g-dot').last().evaluate(d => { const r = d.getBoundingClientRect(), s = d.ownerSVGElement.getBoundingClientRect();
+        return { x: r.x + r.width / 2 - s.x + 14, y: r.y + r.height / 2 - s.y }; });
+      const plek = () => svg.evaluate(e => e.getBoundingClientRect().y - e.closest('.card').getBoundingClientRect().y);   // los van scrollen
+      const hoogte = await plek();
+      await svg.tap({ position: p });
+      const [waarde, sd] = await page.locator('main .kpi strong').allTextContents();
+      await expect(lees).toContainText(waarde);
+      await expect(lees).toContainText(sd);
+      await expect(gekozen).toHaveCount(1);
+      expect(await plek()).toBeCloseTo(hoogte, 0);   // grafiek verspringt niet
+    }
+    // helemaal links onderin: de eerste dagen
+    await page.locator('main .seg').getByRole('button', { name: 'Lengte', exact: true }).click();
+    await page.locator('main .chart svg').tap({ position: { x: 36, y: 200 } });
+    await expect(lees).toContainText('geboorte');
+    await expect(gekozen).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+});

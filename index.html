@@ -171,6 +171,9 @@
   .chart .g-mid { stroke:var(--muted); stroke-width:1.8; fill:none; }
   .chart .g-baby { stroke:var(--accent); stroke-width:2.4; fill:none; stroke-linejoin:round; }
   .chart .g-dot { fill:var(--accent); stroke:var(--card); stroke-width:1.5; }
+  .chart .g-sel { stroke:var(--text); }
+  .readout.g-read { min-height:2.8em; margin-top:8px; }
+  .g-read + .chart svg { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .chart .g-lbl { fill:var(--muted); font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
   .ginfo { margin-top:12px; padding:12px; border-radius:12px; background:var(--bg); font-size:.86rem; line-height:1.45; }
   .ginfo p { margin:0; } .ginfo p + p { margin-top:8px; } .ginfo .muted { font-size:.8rem; }
@@ -2549,6 +2552,26 @@ function growthSvg(ref, pts, ax, K) {
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Groeicurve">${g}</svg>`;
   return box;
 }
+// Groeigrafiek waar je op kunt tikken: de dichtstbijzijnde meting komt boven de grafiek te staan. De stippen liggen in de
+// eerste dagen dicht op elkaar, dus precies raken hoeft niet. bij(p) = de leeftijd of de lengte op dat moment.
+function growthTik(ref, pts, ax, K, zOf, bij) {
+  const box = growthSvg(ref, pts, ax, K), svg = box.querySelector('svg'), dots = [...box.querySelectorAll('.g-dot')];
+  if (!dots.length) return box;
+  const vis = pts.filter(p => p.x >= ax.min && p.x <= ax.max);   // zelfde volgorde als de stippen
+  const read = h('div', { class:'readout g-read' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
+  const kies = ev => {
+    const m = svg.getBoundingClientRect(), f = 340 / m.width, x = (ev.clientX - m.left) * f, y = (ev.clientY - m.top) * f;
+    const ver = dots.map(d => Math.hypot(d.getAttribute('cx') - x, d.getAttribute('cy') - y)), i = ver.indexOf(Math.min(...ver));
+    const p = vis[i], z = zOf(p);
+    dots.forEach((d, j) => { d.classList.toggle('g-sel', j === i); d.setAttribute('r', j === i ? 6 : 4); });
+    svg.append(dots[i]);   // bovenop de stippen ernaast
+    read.replaceChildren(h('strong', {}, K.fmt(p.y)), ` · ${p.birth ? 'geboorte, ' : ''}${fmtShort(p.t)}${bij(p) ? ' · ' + bij(p) : ''}`, h('br'),
+      h('span', { class:'muted' }, z == null ? 'Voor dit moment zijn er geen lijnen om mee te vergelijken.' : `${fmtZ(z)} SD · ${zText(z)} · ${pctText(z)}`));
+  };
+  svg.addEventListener('click', kies);
+  svg.addEventListener('mousemove', kies);
+  return h('div', {}, read, box);
+}
 // x-as in centimeters voor gewicht naar lengte, rond de gemeten lengtes
 function lengthAxis(ref, pts) {
   const t0 = ref.tab[0][0], t1 = ref.tab[ref.tab.length - 1][0];
@@ -2582,7 +2605,7 @@ function growthCard(b, kind, range) {
     return h('tr', {}, h('td', {}, p.birth ? 'Geboorte' : fmtShort(p.t)), h('td', {}, p.birth ? '0' : ageText(p.x)),
       h('td', {}, K.fmt(p.y)), h('td', {}, z == null ? '–' : fmtZ(z)));
   });
-  return card(K.title, kpi, growthSvg(ref, pts, ageAxis(range), K), legend(b, ref), chartInfo(b, kind, ref, pts, zOf),
+  return card(K.title, kpi, growthTik(ref, pts, ageAxis(range), K, zOf, p => p.birth ? '' : ageText(p.x) + ' oud'), legend(b, ref), chartInfo(b, kind, ref, pts, zOf),
     rows.length ? h('table', { class:'meas' },
       h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Leeftijd'), h('th', {}, K.naam), h('th', {}, 'SD')), rows) : null,
     S.canEdit ? h('button', { class:'secondary', style:'margin-top:10px;width:100%', onclick:() => onQuick(K.type) },
@@ -2602,7 +2625,7 @@ function wfhCard(b) {
     return h('tr', {}, h('td', {}, p.birth ? 'Geboorte' : fmtShort(p.t)), h('td', {}, `${fmtNum(p.x, 1)} cm`), h('td', {}, K.fmt(p.y)), h('td', {}, z == null ? '–' : fmtZ(z)));
   });
   return card('⚖️ Gewicht naar lengte', kpi,
-    growthSvg(ref, pts, lengthAxis(ref, pts), K), legend(b, ref), chartInfo(b, 'wfh', ref, pts, zOf),
+    growthTik(ref, pts, lengthAxis(ref, pts), K, zOf, p => `${fmtNum(p.x, 1)} cm`), legend(b, ref), chartInfo(b, 'wfh', ref, pts, zOf),
     rows.length ? h('table', { class:'meas' },
       h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Lengte'), h('th', {}, 'Gewicht'), h('th', {}, 'SD')), rows) : null);
 }
