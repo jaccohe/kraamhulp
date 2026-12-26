@@ -321,7 +321,7 @@ const APP_ID    = '1068338948743';   // Google Cloud-projectnummer
 const LOGIN_SERVER = 'https://login.kraamhulp.online/';
 
 // ================== CONSTANTEN ==================
-const APP_VERSION = '1.31';
+const APP_VERSION = '1.33';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE  = 'https://www.googleapis.com/drive/v3/files';
@@ -1769,11 +1769,12 @@ function onQuick(type, opts = {}) {
 
     case 'gewicht': return openForm({
       title:'⚖️ Gewicht',
-      fields:[{ name:'g', label:'Gewicht (gram)', type:'number', placeholder:'bijv. 3420', focus:true }, tijdField()],
+      fields:[{ name:'g', label:'Gewicht (gram)', type:'number', placeholder:`bijv. ${gewichtVoorbeeld(baby())}`, focus:true },
+        { ...tijdField(), onChange:(t, inputs) => { inputs.g.placeholder = `bijv. ${gewichtVoorbeeld(baby(), t ? fromLocalInput(t) : undefined)}`; } }],
       onSubmit:async v => {
         const g = num(v.g);
-        if (g > 0 && g < 20) return invalid('Vul het gewicht in grammen in (bijv. 3420).');
-        if (!(g >= 500 && g <= 10000)) return invalid('Controleer het gewicht.');
+        if (g > 0 && g < 20) return invalid(`Vul het gewicht in grammen in (bijv. ${gewichtVoorbeeld(baby())}).`);
+        if (!(g >= 500 && g <= 20000)) return invalid('Controleer het gewicht.');
         await addEntry('gewicht', { waarde:g, tijdstip:fromLocalInput(v.tijdstip) });
         toast('⚖️ Gewicht opgeslagen');
       },
@@ -2353,6 +2354,14 @@ function refFor(b, kind) {
     return { tab:premTab(GROEI_PREM, GROEI_PREM.x, kind, sex, w), ...lbl };
   }
   return { tab:(kind === 'hdc' || kind === 'wfh' ? GROEI2 : GROEI)[kind][sex], prem:false, label:'op tijd geboren', short:'' };
+}
+// Voorbeeld in het gewichtveld: het gemiddelde (gram) voor de leeftijd op dat moment. Is het geslacht niet ingevuld, dan het
+// midden van jongens en meisjes. Vóór het begin van de curve (eerste 1 à 2 weken) het geboortegewicht, na 2 jaar de laatste waarde.
+function gewichtVoorbeeld(b, iso = new Date().toISOString()) {
+  const x = Math.min(2, (new Date(iso) - new Date(b.geboortemoment || NaN)) / YEAR_MS);
+  const gem = (b.geslacht ? [b.geslacht] : ['m', 'v']).map(geslacht => lmsAt(refFor({ ...b, geslacht }, 'wgt').tab, x)?.M);
+  if (x >= 0 && gem.every(Boolean)) return Math.round(gem.reduce((a, c) => a + c, 0) / gem.length * 100) * 10;
+  return num(b.geboortegewicht) || 3420;
 }
 // Waarde en SD-score, ook voor een referentie op log(kg+1) (gewicht naar lengte, te vroeg geboren)
 const refVal = (ref, l, z) => ref.tr ? Math.expm1(lmsValue(l, z)) : lmsValue(l, z);

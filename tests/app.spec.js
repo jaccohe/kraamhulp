@@ -263,6 +263,41 @@ test('hoofdomtrek registreren en de grafieken hoofdomtrek en gewicht naar lengte
   expect(errors).toEqual([]);
 });
 
+test('gewichtveld toont het gemiddelde voor de leeftijd als voorbeeld', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 60 }));
+  const voorbeeld = (dagen, extra = {}) => page.evaluate(([d, x]) => gewichtVoorbeeld({ geboortemoment: new Date(Date.now() - d * 864e5).toISOString(),
+    geboortegewicht: 3400, geslacht: 'v', zwangerschap: '', ...x }), [dagen, extra]);
+  const v = await voorbeeld(60), m = await voorbeeld(60, { geslacht: 'm' });
+  expect(v).toBeGreaterThan(4500); expect(v).toBeLessThan(5300);
+  expect(m).toBeGreaterThan(v);
+  expect(Math.abs(await voorbeeld(60, { geslacht: '' }) - (v + m) / 2)).toBeLessThanOrEqual(10);
+  expect(await voorbeeld(60, { zwangerschap: '30' })).toBeLessThan(v);
+  expect(await voorbeeld(3)).toBe(3400);
+  expect(await voorbeeld(3, { geboortegewicht: '' })).toBe(3420);
+  expect(await voorbeeld(60, { geboortemoment: '' })).toBe(3400);
+  expect(await voorbeeld(900)).toBe(12160);
+
+  await page.getByRole('button', { name: /Meer registreren/ }).click();
+  await dlg(page).getByRole('button', { name: /Gewicht/ }).click();
+  const veld = dlg(page).getByLabel('Gewicht (gram)');
+  await expect(veld).toHaveAttribute('placeholder', `bijv. ${v}`);
+  await expect(veld).toHaveValue('');
+  // Een eerdere datum kiezen past het voorbeeld aan
+  const eerder = await page.evaluate(() => toLocalInput(new Date(Date.now() - 58 * 864e5)));
+  await dlg(page).getByLabel('Tijdstip').fill(eerder);
+  await dlg(page).getByLabel('Tijdstip').blur();
+  await expect(veld).toHaveAttribute('placeholder', 'bijv. 3400');
+  // Het voorbeeld wordt nooit vanzelf opgeslagen
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(dlg(page)).toBeVisible();
+  expect(await queued(page)).toEqual([]);
+  // Zwaarder dan 10 kg kan ook
+  await veld.fill('10400');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Gewicht opgeslagen');
+  expect(errors).toEqual([]);
+});
+
 test('keuzeknoppen op Groei passen op smalle schermen', async ({ page }) => {
   const errors = await openApp(page);
   await page.locator('#nav button[data-view="groei"]').click();
