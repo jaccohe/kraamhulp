@@ -233,6 +233,12 @@
   .legend i.l-s1 { border-top:8px solid var(--s1); width:10px; border-radius:2px; }
   .legend i.l-s2 { border-top:8px solid var(--s2); width:10px; border-radius:2px; }
   .legend i.l-acc { border-top:8px solid var(--accent); width:10px; border-radius:2px; }
+  .bars .b-trend, .bars .b-trend-rand { fill:none; stroke-linecap:round; pointer-events:none; }
+  .bars .b-trend-rand { stroke:var(--card); stroke-width:5; }
+  .bars .b-trend { stroke:color-mix(in srgb, var(--trend) 55%, var(--text)); stroke-width:2; stroke-dasharray:1 5; }
+  .bars .t-b-accent, .legend i.t-b-accent { --trend:var(--accent); } .bars .t-b-s1 { --trend:var(--s1); } .bars .t-b-s2 { --trend:var(--s2); }
+  .trend { margin:0 0 4px; font-size:.88rem; font-weight:600; } .trend span { display:block; }
+  .legend i.l-trend { border-top:3px dotted var(--text); }
   .bars .r-bg { fill:var(--bg); stroke:var(--line); }
   .bars .r-nu { stroke:var(--text); stroke-width:1.5; stroke-dasharray:2 2; }
   .bars .t-slaap { fill:var(--slaap); } .legend i.l-slaap { border-top:10px solid var(--slaap); width:16px; border-radius:2px; }
@@ -1334,6 +1340,49 @@ function statDays(n) {
   }
   return out;
 }
+// Trend over de volle dagen; r.trend[key] zegt per dag of hij meetelt, zonder r.trend komt er geen lijn.
+const TREND_MIN = 5;
+const trendPunten = (rows, key) => rows.map((r, i) => [i, r.v[key] || 0, r.trend?.[key]]).filter(x => x[2]);
+// Vloeiende lijn (LOWESS): op elk punt een rechte lijn door de dagen eromheen, waarbij dichtbij zwaarder telt.
+// Daarna drie rondes waarin dagen die ver van de lijn liggen (uitschieters) steeds minder meetellen.
+function trendLijn(rows, key) {
+  const pt = trendPunten(rows, key), n = pt.length;
+  if (n < TREND_MIN || !pt.some(x => x[1])) return null;
+  const k = Math.min(n, Math.max(6, Math.ceil(n * 0.6))), gem = pt.reduce((a, x) => a + x[1], 0) / n;
+  let rob = pt.map(() => 1);
+  const op = x => {
+    const bereik = pt.map(p => Math.abs(p[0] - x)).sort((a, b) => a - b)[k - 1] + 1;
+    let w = 0, wx = 0, wy = 0, wxx = 0, wxy = 0;
+    pt.forEach(([px, py], i) => {
+      const g = Math.max(0, 1 - (Math.abs(px - x) / bereik) ** 3) ** 3 * rob[i], d = px - x;
+      w += g; wx += g * d; wy += g * py; wxx += g * d * d; wxy += g * d * py;
+    });
+    const det = w * wxx - wx * wx;
+    return w < 1e-9 ? gem : det < 1e-9 ? wy / w : (wxx * wy - wx * wxy) / det;
+  };
+  for (let ronde = 0; ronde < 3; ronde++) {
+    const rest = pt.map(([x, y]) => Math.abs(y - op(x))), grens = Math.max(6 * mediaan(rest), gem * 0.1);
+    rob = rest.map(v => v < grens ? (1 - (v / grens) ** 2) ** 2 : 0);
+  }
+  const a = pt[0][0], z = pt[n - 1][0], uit = [];
+  for (let x = a; x <= z; x += 0.25) uit.push([x, op(x)]);
+  return uit;
+}
+// Conclusie over de laatste (hooguit 14) volle dagen. Stijgt of daalt alleen als de richting duidelijker is dan de gewone
+// schommeling (Mann-Kendall, 95%) en het verschil minstens 10% is; de grootte is de mediaan van alle hellingen (Theil-Sen).
+function trendTekst(rows, key, eenheid = '', perWeek = false, d = 0) {
+  if (!trendLijn(rows, key)) return null;
+  const pt = trendPunten(rows, key).slice(-14), n = pt.length, hel = [], med = mediaan(pt.map(p => p[1]));
+  let S1 = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { S1 += Math.sign(pt[j][1] - pt[i][1]); hel.push((pt[j][1] - pt[i][1]) / (pt[j][0] - pt[i][0])); }
+  const gelijk = {}; for (const p of pt) gelijk[p[1]] = (gelijk[p[1]] || 0) + 1;
+  const v = (n * (n - 1) * (2 * n + 5) - Object.values(gelijk).reduce((a, t) => a + t * (t - 1) * (2 * t + 5), 0)) / 18;
+  const zeker = v > 0 && (Math.abs(S1) - 1) / Math.sqrt(v) > 1.96, h1 = mediaan(hel), stap = Math.abs(h1) * (perWeek ? 7 : 1);
+  const rond = d ? Math.round(stap * 10) / 10 : stap >= 20 ? Math.round(stap / 5) * 5 : Math.round(stap);
+  if (zeker && rond > 0 && Math.abs(h1) * (pt[n - 1][0] - pt[0][0]) >= 0.1 * med)
+    return `${h1 > 0 ? 'stijgt' : 'daalt'}: elke ${perWeek ? 'week' : 'dag'} ongeveer ${fmtNum(rond, d)}${eenheid ? ' ' + eenheid : ''} ${h1 > 0 ? 'meer' : 'minder'}`;
+  return mediaan(pt.map(p => Math.abs(p[1] - med))) > 0.2 * med ? 'wisselt per dag, geen duidelijke richting' : 'blijft ongeveer gelijk';
+}
 // Staafdiagram als SVG; series: [{ key, cls, name }]; rows: [{ label, full, part, v:{key:value} }]
 function barChart(id, rows, series, unit) {
   const W = 340, H = 170, pl = 30, pr = 6, pt = 8, pb = 22;
@@ -1355,16 +1404,22 @@ function barChart(id, rows, series, unit) {
       // afgeronde bovenkant (4px), vierkant aan de basislijn
       g += `<path class="${s.cls}${r.part ? ' b-part' : ''}" data-i="${i}" d="M${x.toFixed(1)},${(H - pb).toFixed(1)}V${(y + rr).toFixed(1)}Q${x.toFixed(1)},${y.toFixed(1)} ${(x + rr).toFixed(1)},${y.toFixed(1)}H${(x + bw - rr).toFixed(1)}Q${(x + bw).toFixed(1)},${y.toFixed(1)} ${(x + bw).toFixed(1)},${(y + rr).toFixed(1)}V${(H - pb).toFixed(1)}Z"/>`;
     });
-    if (i % every === 0 || i === rows.length - 1)
+    if (i === rows.length - 1 || (i % every === 0 && rows.length - 1 - i >= every))
       g += `<text class="b-lbl" x="${(pl + band * i + band / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle">${r.label}</text>`;
     g += `<rect class="b-hit" data-i="${i}" x="${(pl + band * i).toFixed(1)}" y="${pt}" width="${band.toFixed(1)}" height="${H - pt}"/>`;
   });
+  const lijnen = series.map(s => [s, trendLijn(rows, s.key)]).filter(x => x[1]);
+  for (const [s, punten] of lijnen) {
+    // niet onder nul of boven de grafiek uit
+    const d = punten.map(([i, v]) => `${(pl + band * (i + 0.5)).toFixed(1)},${sy(Math.min(top, Math.max(0, v))).toFixed(1)}`).join('L');
+    g += `<path class="b-trend-rand" d="M${d}"/><path class="b-trend t-${s.cls}" d="M${d}"/>`;
+  }
   const box = h('div', { class:'bars' });
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Staafdiagram">${g}</svg>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Staafdiagram${lijnen.length ? ' met trendlijn' : ''}">${g}</svg>`;
   const read = h('div', { class:'readout' });
   const show = i => {
     const r = rows[i];
-    box.querySelectorAll('path').forEach(el => el.classList.toggle('b-sel', +el.dataset.i === i));
+    box.querySelectorAll('path[data-i]').forEach(el => el.classList.toggle('b-sel', +el.dataset.i === i));
     read.replaceChildren(h('strong', {}, r.full), '  ', series.map(s => `${s.name ? s.name + ' ' : ''}${fmtNum(r.v[s.key] || 0, s.d || 0)}${unit ? ' ' + unit : ''}`).join(' · '),
       r.part ? h('span', { class:'muted' }, ' (tot nu)') : '');
   };
@@ -1420,9 +1475,15 @@ function tijdlijnKaart(b) {
 function viewStats() {
   const b = baby(), n = S.statDays;
   const days = statDays(n), mine = forBaby(b.babyId), kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
+  // Voor de trend tellen alleen volle dagen: niet vandaag, niet de dag waarop het registreren begon, en geen dagen waarop dit niet is bijgehouden
+  const begin = (list, ...types) => list.reduce((m, e) => e.status === 'actief' && types.includes(e.type) ? Math.min(m, new Date(e.tijdstip).getTime()) : m, Infinity);
+  const sinds = { voed:begin(mine, 'borst', 'fles'), luier:begin(mine, 'plas', 'poep'), slaap:begin(mine, 'slaap'), kolf:begin(kolf, 'kolven') };
   const rows = days.map(d => {
     const st = dayStats(entriesIn(mine, d.start, d.end));
-    return { label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
+    const vol = k => !d.today && d.start > sinds[k];
+    const voedT = vol('voed') && st.voedingen > 0, luierT = vol('luier') && st.plas + st.poep > 0, kolfT = vol('kolf');
+    return { trend:{ voed:voedT, borst:voedT, fles:voedT, plas:luierT, poep:luierT, slaap:vol('slaap') && st.slaapMin > 0, kolf:kolfT, kolfL:kolfT, kolfR:kolfT },
+              label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
              full:shortD(d.start), part:d.today,
              v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep, kolf:sumVal(entriesIn(kolf, d.start, d.end)),
                  kolfL:kolfKant(entriesIn(kolf, d.start, d.end), 'links'), kolfR:kolfKant(entriesIn(kolf, d.start, d.end), 'rechts'),
@@ -1439,19 +1500,26 @@ function viewStats() {
     return [btn, t];
   };
   const avgTxt = (k, unit) => full.length ? h('p', { class:'muted', style:'margin:0 0 4px;font-size:.82rem' }, `Gemiddeld ${fmtNum(avg(k), ['voed', 'plas', 'poep', 'slaap'].includes(k) ? 1 : 0)}${unit ? ' ' + unit : ''} per dag (volle dagen)`) : null;
+  // delen: [[key, eenheid, perWeek, decimalen, naam]]
+  const trendTxt = (...delen) => {
+    const t = delen.map(([k, e, w, d, naam]) => { const x = trendTekst(rows, k, e, w, d); return x && (naam ? `${naam} ${x}` : x[0].toUpperCase() + x.slice(1)); }).filter(Boolean);
+    return t.length ? h('p', { class:'trend' }, t.map(x => h('span', {}, x))) : null;
+  };
   const metId = (id, sec) => { sec.dataset.graf = id; return sec; };
   const out = [card(multi() ? `Grafieken · ${b.naam}` : null, seg,
-    h('p', { class:'muted', style:'margin:0;font-size:.82rem' }, 'Per kalenderdag (00:00–24:00). Vandaag is lichter, want die dag is nog niet voorbij. Tik op een staaf voor de waarde.'))];
-  out.push(metId('voedingen', card('🍼 Voedingen per dag', avgTxt('voed'), barChart('voed', rows, [{ key:'voed', cls:'b-accent' }], 'voedingen'), tableBtn([['voed', 'Voedingen']]))));
-  if (has('borst')) out.push(card('🤱 Borstvoeding (minuten)', avgTxt('borst', 'min'), barChart('borst', rows, [{ key:'borst', cls:'b-accent' }], 'min'), tableBtn([['borst', 'Minuten']])));
-  if (has('fles')) out.push(card('🍼 Fles (ml)', avgTxt('fles', 'ml'), barChart('fles', rows, [{ key:'fles', cls:'b-accent' }], 'ml'), tableBtn([['fles', 'ml']])));
-  out.push(metId('luiers', card('Luiers per dag',
+    h('p', { class:'muted', style:'margin:0;font-size:.82rem' }, 'Per kalenderdag (00:00–24:00). Vandaag is lichter, want die dag is nog niet voorbij. Tik op een staaf voor de waarde.'),
+    ['voed', 'borst', 'fles', 'plas', 'poep', 'slaap', 'kolfL', 'kolfR'].some(k => trendLijn(rows, k))
+      ? h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-trend' }), 'Trend (uitschieters tellen minder mee)')) : null)];
+  out.push(metId('voedingen', card('🍼 Voedingen per dag', avgTxt('voed'), trendTxt(['voed', '', true]), barChart('voed', rows, [{ key:'voed', cls:'b-accent' }], 'voedingen'), tableBtn([['voed', 'Voedingen']]))));
+  if (has('borst')) out.push(card('🤱 Borstvoeding (minuten)', avgTxt('borst', 'min'), trendTxt(['borst', 'min']), barChart('borst', rows, [{ key:'borst', cls:'b-accent' }], 'min'), tableBtn([['borst', 'Minuten']])));
+  if (has('fles')) out.push(card('🍼 Fles (ml)', avgTxt('fles', 'ml'), trendTxt(['fles', 'ml']), barChart('fles', rows, [{ key:'fles', cls:'b-accent' }], 'ml'), tableBtn([['fles', 'ml']])));
+  out.push(metId('luiers', card('Luiers per dag', trendTxt(['plas', '', true, 0, 'Plas'], ['poep', '', true, 0, 'Poep']),
     h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Plasluiers'), h('span', {}, h('i', { class:'l-s2' }), 'Poepluiers')),
     barChart('luier', rows, [{ key:'plas', cls:'b-s1', name:'💧' }, { key:'poep', cls:'b-s2', name:'💩' }], ''),
     tableBtn([['plas', 'Plas'], ['poep', 'Poep']]))));
-  if (has('slaap')) out.push(metId('slaap', card('😴 Slaap (uren)', avgTxt('slaap', 'uur'), barChart('slaap', rows, [{ key:'slaap', cls:'b-accent', d:1 }], 'uur'), tableBtn([['slaap', 'Uren', 1]]),
+  if (has('slaap')) out.push(metId('slaap', card('😴 Slaap (uren)', avgTxt('slaap', 'uur'), trendTxt(['slaap', 'uur', true, 1]), barChart('slaap', rows, [{ key:'slaap', cls:'b-accent', d:1 }], 'uur'), tableBtn([['slaap', 'Uren', 1]]),
     h('p', { class:'muted', style:'margin:6px 0 0;font-size:.82rem' }, 'Een slaap telt mee op de dag waarop hij begon. Alleen geregistreerde slaap telt mee.'))));
-  if (has('kolf')) out.push(card('🥛 Gekolfd door moeder (ml)', avgTxt('kolf', 'ml'),
+  if (has('kolf')) out.push(card('🥛 Gekolfd door moeder (ml)', avgTxt('kolf', 'ml'), trendTxt(['kolf', 'ml']),
     h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Links'), h('span', {}, h('i', { class:'l-s2' }), 'Rechts')),
     barChart('kolf', rows, [{ key:'kolfL', cls:'b-s1', name:'L' }, { key:'kolfR', cls:'b-s2', name:'R' }], 'ml'),
     tableBtn([['kolf', 'Totaal'], ['kolfL', 'Links'], ['kolfR', 'Rechts']])));
