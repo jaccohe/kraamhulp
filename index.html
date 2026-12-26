@@ -148,6 +148,17 @@
   .stapveld { display:grid; grid-template-columns:48px minmax(0,1fr) 48px; gap:6px; margin-top:4px; }
   .stapveld button { touch-action:manipulation; user-select:none; -webkit-user-select:none; padding:8px 0; font-size:1.3rem; line-height:1.2; }
   .fields .stapveld input { margin-top:0; text-align:center; font-size:1.2rem; font-weight:600; }
+  .tempbalk { margin-bottom:12px; }
+  .tempbalk .baan { position:relative; display:flex; gap:2px; padding:7px 0; }
+  .tempbalk .baan i { height:12px; border-radius:3px; }
+  .tempbalk .laag { background:#6fa8e8; } .tempbalk .normaal { background:#58b07c; } .tempbalk .hoog { background:#eab04e; } .tempbalk .koorts { background:#e0565b; }
+  [data-theme="nacht"] .tempbalk .laag { background:#2f0805; } [data-theme="nacht"] .tempbalk .normaal { background:#5c120b; }
+  [data-theme="nacht"] .tempbalk .hoog { background:#96200f; } [data-theme="nacht"] .tempbalk .koorts { background:#e03322; }
+  .tempbalk .baan b { position:absolute; top:0; bottom:0; width:6px; margin-left:-3px; border-radius:3px; background:var(--text); box-shadow:0 0 0 2px var(--card); transition:left .2s ease; }
+  .tempbalk .baan b[hidden] { display:none; }
+  .tempbalk .schaal { position:relative; height:1.1em; font-size:.75rem; color:var(--muted); }
+  .tempbalk .schaal span { position:absolute; transform:translateX(-50%); }
+  .tempbalk p { margin:6px 0 0; min-height:1.4em; font-size:.88rem; }
   .fleshulp { margin-top:8px; padding:12px; border-radius:12px; background:var(--accent-soft); color:var(--text); font-size:.88rem; }
   .fleshulp p { margin:0; } .fleshulp .muted { font-size:.8rem; }
   .fleshulp .regel { display:grid; grid-template-columns:minmax(0,1fr) 40px 54px 40px; gap:5px; align-items:center; margin-top:8px; }
@@ -1117,7 +1128,7 @@ function moederSignals() {
   const out = [], now = Date.now();
   const recent = forMoeder().filter(e => e.type === 'herstel' && e.status === 'actief' && now - new Date(e.tijdstip) < 864e5);
   const t = recent.find(e => num(e.details?.temp) > 0);
-  if (t && num(t.details.temp) >= 38)
+  if (t && num(t.details.temp) >= TEMP_KOORTS)
     out.push({ lvl:'danger', txt:`Moeder had ${fmtNum(t.details.temp)} °C (${ago(t.tijdstip)}). Koorts na de bevalling: neem contact op met je verloskundige of huisarts.` });
   const b = recent.find(e => e.details?.bloed === 'veel' || e.details?.bloed === 'stolsels');
   if (b) out.push({ lvl:'warn', txt:`Bloedverlies ${b.details.bloed} geregistreerd (${ago(b.tijdstip)}). Bespreek dit met je verloskundige. Bel direct bij een doorweekt maandverband binnen een uur, of als je duizelig of erg moe wordt.` });
@@ -1640,7 +1651,7 @@ function signals(id = S.babyId) {
   const lastT = mine.find(e => e.type === 'temp');
   if (lastT && !oud(lastT, 2)) {
     const v = num(lastT.waarde);
-    if (v >= 38) out.push({ lvl:'danger', txt:`Temperatuur ${fmtNum(v)} °C (${ago(lastT.tijdstip)}). Koorts bij een pasgeborene: neem direct contact op met je verloskundige of huisarts.` });
+    if (v >= TEMP_KOORTS) out.push({ lvl:'danger', txt:`Temperatuur ${fmtNum(v)} °C (${ago(lastT.tijdstip)}). Koorts bij een pasgeborene: neem direct contact op met je verloskundige of huisarts.` });
     else if (v < num(s.tempMin) || v > num(s.tempMax))
       out.push({ lvl:'warn', txt:`Laatste temperatuur ${fmtNum(v)} °C valt buiten ${fmtNum(s.tempMin)}–${fmtNum(s.tempMax)} °C (${ago(lastT.tijdstip)}). Overleg bij twijfel met je kraamverzorgende of verloskundige.` });
   }
@@ -1798,6 +1809,34 @@ function aflezenKnop(f, el) {
       h('div', {}, r.beeld, h('p', {}, h('strong', {}, `Afgelezen: ${r.uit}. `),
         r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Vergelijk het met het schermpje. Aanpassen kan met − en + of door te typen.')));
   }) }, '📷 Aflezen met de camera'), uit];
+}
+
+// Balkje boven het temperatuurveld: laag, normaal, iets hoog en koorts, met een streepje bij wat is ingevuld.
+// Baby: dezelfde grenzen als signals(), dus die van Instellingen. Moeder: die van Thuisarts voor volwassenen
+// (thuisarts.nl/lichaams-temperatuur). Vanaf 38 °C is het bij allebei koorts, net als in signals() en moederSignals().
+const TEMP_KOORTS = 38;
+const TEMP_MOEDER = { min:35, max:37.5 };
+function tempBalk(el, moeder = false) {
+  const { min, max } = moeder ? TEMP_MOEDER : { min:num(S.set.tempMin), max:num(S.set.tempMax) };
+  const van = Math.min(35, Math.floor(min) - 1), tot = 40, plek = t => (Math.min(tot, Math.max(van, t)) - van) / (tot - van) * 100;
+  const a = Math.min(min, TEMP_KOORTS), b = Math.min(max, TEMP_KOORTS);
+  const zones = [['laag', van, a], ['normaal', a, b], ['hoog', b, TEMP_KOORTS], ['koorts', TEMP_KOORTS, tot]].filter(z => z[2] > z[1]);
+  const streep = h('b', { hidden:true }), uit = h('p', { role:'status' });
+  const toon = () => {
+    const t = num(el.value), goed = t >= 34 && t <= 43;
+    streep.hidden = !goed;
+    if (goed) streep.style.left = plek(t) + '%';
+    uit.replaceChildren(...(!goed ? [h('span', { class:'muted' }, `Normaal is ${fmtNum(min)} tot ${fmtNum(max)} °C`)]
+      : [h('strong', {}, `${fmtNum(t, 2)} °C: ${t >= TEMP_KOORTS ? 'koorts' : t < min ? 'laag' : t > max ? 'iets hoog' : 'normaal'}`),
+        t >= TEMP_KOORTS ? `. Neem ${moeder ? '' : 'direct '}contact op met je verloskundige of huisarts.` : '']));
+  };
+  el.addEventListener('input', toon);
+  toon();
+  return h('div', { class:'tempbalk' },
+    h('div', { 'aria-hidden':'true' },
+      h('div', { class:'baan' }, zones.map(([naam, l, r]) => h('i', { class:naam, style:`flex:${r - l} 1 0` })), streep),
+      h('div', { class:'schaal' }, [...new Set(zones.slice(1).map(z => z[1]))].map(t => h('span', { style:`left:${plek(t)}%` }, fmtNum(t))))),
+    uit);
 }
 
 // Fleshulp: gewicht × ml per kilo ÷ voedingen. De app stelt zelf geen ml per kilo voor; dat vul je in zoals het is afgesproken.
@@ -1978,7 +2017,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     if (f.stap) el.setAttribute('aria-label', f.label);
     const lab = f.stap ? h('div', {}, h('span', { class:'muted', style:'font-size:.88rem' }, f.label, f.om ? ` · ${f.om}` : null), h('div', { class:'stapveld' }, stapKnop(-1), el, stapKnop(1)), hint)
       : h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
-    return f.aflezen ? h('div', {}, lab, aflezenKnop(f, el)) : f.hulp ? h('div', {}, lab, f.hulp(el)) : lab;
+    return f.boven || f.aflezen ? h('div', {}, f.boven ? f.boven(el) : null, lab, f.aflezen ? aflezenKnop(f, el) : null) : f.hulp ? h('div', {}, lab, f.hulp(el)) : lab;
   });
   const form = h('form', { method:'dialog', onsubmit:async ev => {
       ev.preventDefault();
@@ -2108,7 +2147,7 @@ function onQuick(type, opts = {}) {
 
     case 'temp': return openForm({
       title:'🌡️ Temperatuur',
-      fields:[{ name:'c', label:'Temperatuur (°C)', type:'number', placeholder:'bijv. 36,8', focus:true, aflezen:'temp' }, tijdField()],
+      fields:[{ name:'c', label:'Temperatuur (°C)', type:'number', placeholder:'bijv. 36,8', focus:true, aflezen:'temp', boven:tempBalk }, tijdField()],
       onSubmit:async v => {
         const c = num(v.c);
         if (!(c >= 34 && c <= 43)) return invalid('Controleer de temperatuur (bijv. 36,8).');
@@ -2232,7 +2271,7 @@ function onQuick(type, opts = {}) {
       title:'❤️‍🩹 Herstel moeder', noBaby:true,
       intro:'Vul in wat je wilt bijhouden. De kraamverzorgende vraagt hier vaak naar.',
       fields:[
-        { name:'temp', label:'Temperatuur (°C, optioneel)', type:'number', placeholder:'bijv. 37,2', aflezen:'temp' },
+        { name:'temp', label:'Temperatuur (°C, optioneel)', type:'number', placeholder:'bijv. 37,2', aflezen:'temp', boven:el => tempBalk(el, true) },
         { name:'pijn', label:'Pijn (0 = geen, 10 = ergst denkbaar)', type:'select', options:[['', ' – '], ...Array.from({ length:11 }, (_, i) => [String(i), String(i)])] },
         { name:'bloed', label:'Bloedverlies', type:'select', options:[['', ' – '], ['weinig','Weinig'], ['normaal','Normaal'], ['veel','Veel'], ['stolsels','Met stolsels']] },
         { name:'stemming', label:'Hoe voel je je?', type:'select', options:[['', ' – '], ['goed','Goed'], ['wisselend','Wisselend'], ['moe','Erg moe'], ['somber','Somber']] },
@@ -2282,7 +2321,7 @@ function openEdit(e) {
   if (e.type === 'weging') return wegenNa(e);
   const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
-  if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ',') });
+  if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ','), boven:e.type === 'temp' ? tempBalk : null });
   if (e.type === 'vaccinatie') fields.push({ name:'vaccins', label:'Wat is er gegeven?', type:'text', value:e.details?.vaccins || '' });
   fields.push({ name:'notitie', label:'Notitie', type:'textarea', value:e.notitie || '' });
   openForm({
