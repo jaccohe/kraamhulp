@@ -75,12 +75,31 @@ test('demo laat zien dat ongebruikte knoppen naar Meer gaan en terugkomen', asyn
   await expect(page.locator('.stats')).not.toContainText('Luiers');
   await kies('Mees');
   expect(await knoppen()).toEqual(['borst', 'plas', 'poep', 'slaap', 'kolven']);
-  await expect(page.locator('main')).toContainText('staan daarom onder Meer');
+  await expect(page.locator('main')).toContainText('staat een knop onder Meer');
   await page.locator('.quick .meer').click();
   await page.locator('#dlg').getByRole('button', { name: 'Fles' }).click();
   await page.getByLabel('Hoeveelheid (ml)').fill('90');
   await page.locator('#dlg').getByRole('button', { name: 'Opslaan' }).click();
   await expect(page.locator('.quick button[data-q="fles"]')).toBeVisible();
+});
+
+test('demo opent rustig, en extra onderdelen hebben gegevens als je ze aanzet', async ({ page }) => {
+  const errors = await openApp(page, {});
+  await page.goto('/index.html?demo');
+  await startDemo(page);
+  const kies = naam => page.locator('#babybar button', { hasText: naam }).click();
+  for (const naam of ['Fien', 'Mees', 'Saar']) {
+    await kies(naam);
+    await expect(page.locator('main > .card').nth(0)).toContainText('Volgende voeding');
+    await expect(page.locator('main > .card').nth(1)).toContainText('Registreren voor ' + naam);
+  }
+  await page.evaluate(() => { Object.assign(S.set, { vitD: 'ja', toonSlaap: 'ja', toonHer: 'ja' }); render(); });
+  await expect(page.locator('main')).toContainText('Vitamine D');
+  await expect(page.locator('main')).toContainText('Consultatiebureau bellen');
+  await expect(page.locator('main')).not.toContainText('Slaap · Saar');   // slaap wordt niet meer bijgehouden
+  await kies('Mees');
+  await expect(page.locator('main')).toContainText('Slaap · Mees');
+  expect(errors).toEqual([]);
 });
 
 test('ingevulde naam staat bij de registraties, maar alleen in de demo', async ({ page }) => {
@@ -106,6 +125,7 @@ for (const [naam, tijd] of [['ochtend', '2026-12-26T08:30:00Z'], ['nacht', '2027
     await startDemo(page);
     expect(await page.evaluate(() => [...S.babies.flatMap(b => signals(b.babyId)), ...moederSignals()].filter(x => x.lvl !== 'info').map(x => x.txt))).toEqual([]);
     expect(await page.evaluate(() => S.log.filter(e => new Date(e.tijdstip) > Date.now()).length)).toBe(0);
+    await page.evaluate(() => { S.set.toonSlaap = 'ja'; });   // Ritme staat standaard uit
     await naarTab(page, 'tijdlijn');
     for (const knop of ['Per dag', 'Ritme', 'Grafieken']) await page.getByRole('button', { name: knop, exact: true }).click();
     await page.getByRole('button', { name: '30 dagen' }).click();

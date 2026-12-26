@@ -87,7 +87,6 @@ function demoGegevens() {
       const basis = nachtDoor ? tussen(500, 620) : avond && cluster ? tussen(55, 115) : nacht ? tussen(...p.nacht) : tussen(...p.dag);
       t -= Math.max(50, basis * (nachtDoor ? 1 : f) * (wakkereNacht ? 0.75 : 1)) * MIN;
     }
-    if (!nr) zet(nu - 14 * MIN, id, 'slaap', '', {}, { status:'lopend' });
 
     // Metingen: [levensdag, gram erbij sinds de geboorte] en [levensdag, cm]
     for (const [d, bij] of p.gewicht) zet(op(p.oud - d, 10, 5 + nr * 4), id, 'gewicht', p.b.geboortegewicht + bij);
@@ -114,12 +113,12 @@ function demoGegevens() {
   // [baby, levensdag, uur, mijlpaal, notitie]
   for (const [b, d, u, mid, notitie = ''] of [
     [0, 8, 21, 'thuis', 'Eindelijk thuis uit het ziekenhuis!'], [0, 10, 11, 'badje', 'Vond het heerlijk'], [0, 12, 9, 'navel'], [0, 18, 14, 'wandeling', 'Rondje park'],
-    [0, 21, 16, 'draagzak', 'Meteen in slaap bij papa'], [0, 26, 10, 'cb'], [0, DAGEN - 1, 13, 'opa-oma', 'Opa wilde haar niet meer loslaten'],
+    [0, 21, 16, 'draagzak', 'Meteen in slaap bij papa'], [0, 26, 10, 'cb'], [0, DAGEN - 5, 13, 'opa-oma', 'Opa wilde haar niet meer loslaten'],
     [1, 1, 21, 'thuis'], [1, 4, 11, 'badje', 'Protesteerde luid'], [1, 8, 9, 'navel'], [1, 8, 14, 'kraamtijd'], [1, 11, 15, 'wandeling'], [1, 28, 10, 'cb'],
     [1, 44, 8, 'lach', 'Naar papa, tijdens het verschonen'], [1, 58, 17, 'brabbel'], [1, 65, 6, 'nacht', 'Van half twaalf tot vijf uur!'],
     [2, 1, 20, 'thuis'], [2, 5, 11, 'badje'], [2, 9, 9, 'navel'], [2, 12, 14, 'wandeling'], [2, 27, 10, 'cb'], [2, 41, 9, 'lach'], [2, 45, 11, 'prikjes', 'Even huilen, daarna lang geslapen'],
     [2, 96, 18, 'schaterlach', 'Om de hond van de buren'], [2, 109, 10, 'grijpen'], [2, 121, 7, 'doorslapen'], [2, 143, 16, 'omrollen', 'Van buik naar rug, schrok er zelf van'],
-    [2, 177, 12, 'hapje', 'Wortel, vooral op de slab'],
+    [2, 172, 12, 'hapje', 'Wortel, vooral op de slab'],
   ]) {
     const m = MIJLPALEN.find(x => x.id === mid);
     if (m) zet(op(profielen[b].oud - d, u, 30), babies[b].babyId, 'mijlpaal', '', { id:m.id, label:m.label, icon:m.icon }, { notitie });
@@ -163,10 +162,12 @@ function demoGegevens() {
     babies, log:log.sort(byTimeDesc),
     // Staat op Vandaag onder de knoppen, zodat een ontbrekende knop geen fout lijkt
     uitleg:{
-      'demo-a':'Fien is 5 weken. In de eerste 6 weken staan de vaste knoppen er altijd.',
-      'demo-b':'Mees is 10 weken. Fles en temperatuur zijn al meer dan een week niet gebruikt en staan daarom onder Meer. Geef je weer een fles, dan komt die knop vanzelf terug.',
-      'demo-c':'Saar is bijna 6 maanden. Borst, luiers en slaap worden niet meer bijgehouden. Die knoppen staan daarom onder Meer en de totalen zijn weg. Medicijn heeft juist een eigen knop, omdat die nu elke dag wordt gebruikt.',
+      'demo-a':'De eerste 6 weken staan de vaste knoppen er altijd.',
+      'demo-b':'Een week niet gebruikt? Dan staat een knop onder Meer.',
+      'demo-c':'Slaap en luiers worden niet meer gelogd en zijn dus weg.',
     },
-    set:{ ...DEFAULT_SET, vitD:'ja', vitK:'ja', toonSlaap:'ja', toonHer:'ja', toonVac:'ja' }, naam:'Lotte',
+    // vitamines, slaapvoorspelling en herinneringen staan uit, net als in een nieuw logboek; de gegevens zijn er wel als je ze aanzet.
+    // Vaccinaties staan aan: die staan bij Groei en geven op Vandaag hooguit één kleine regel.
+    set:{ ...DEFAULT_SET, toonVac:'ja' }, naam:'Lotte',
   };
 }
