@@ -5,12 +5,6 @@ const { seedLog, openApp } = require('./helpers');
 const opslag = page => page.evaluate(() => JSON.stringify(Object.entries(window.localStorage).sort()));
 const naarTab = (page, view) => page.locator(`button[data-view="${view}"]`).click();
 
-const startDemo = async (page, naam = '') => {
-  await page.getByLabel('Je naam').fill(naam);
-  await page.getByRole('button', { name: 'Start de demo' }).click();
-  await expect(page.locator('#dlg')).toBeHidden();
-};
-
 // Houdt bij welke verzoeken de pagina naar andere servers stuurt
 function buiten(page) {
   const urls = [];
@@ -25,8 +19,8 @@ test('demoknop op de startpagina opent drie baby’s met ruim 30 dagen gegevens'
   await expect(page.locator('.naardemo')).toBeVisible();
   expect(await page.evaluate(() => typeof demoGegevens)).toBe('undefined');   // pas ophalen na een tik
   await page.locator('.naardemo').click();
-  await startDemo(page);
   await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
+  await expect(page.locator('#dlg')).toBeHidden();   // geen vraag vooraf, ook niet om een naam
   await expect(page.locator('#babybar button')).toHaveText(['Fien', 'Mees', 'Saar']);
   expect(verzoeken.some(u => u.includes('/demo.js'))).toBe(true);
   const dagen = await page.evaluate(() => S.babies.map(b => new Set(S.log.filter(e => e.babyId === b.babyId).map(e => new Date(e.tijdstip).toDateString())).size));
@@ -42,7 +36,6 @@ test('demo laat het echte logboek met rust en stuurt niets naar buiten', async (
   await expect(page.locator('#babyline')).toContainText('Noor');
   const voor = await opslag(page), urls = buiten(page);
   await page.goto('/index.html?demo');
-  await startDemo(page);
   await page.locator('.quick button[data-q="plas"]').click();
   await expect(page.locator('#toast')).toContainText('Plas opgeslagen voor Fien');
   await page.locator('#toast button').click();
@@ -65,7 +58,6 @@ test('demo laat het echte logboek met rust en stuurt niets naar buiten', async (
 test('demo laat zien dat ongebruikte knoppen naar Meer gaan en terugkomen', async ({ page }) => {
   await openApp(page, {});
   await page.goto('/index.html?demo');
-  await startDemo(page);
   const knoppen = () => page.locator('.quick button[data-q]').evaluateAll(l => l.map(b => b.dataset.q));
   const kies = naam => page.locator('#babybar button', { hasText: naam }).click();
   expect(await knoppen()).toEqual(['borst', 'fles', 'plas', 'poep', 'slaap', 'kolven', 'temp']);
@@ -86,7 +78,6 @@ test('demo laat zien dat ongebruikte knoppen naar Meer gaan en terugkomen', asyn
 test('demo opent rustig, en extra onderdelen hebben gegevens als je ze aanzet', async ({ page }) => {
   const errors = await openApp(page, {});
   await page.goto('/index.html?demo');
-  await startDemo(page);
   const kies = naam => page.locator('#babybar button', { hasText: naam }).click();
   for (const naam of ['Fien', 'Mees', 'Saar']) {
     await kies(naam);
@@ -102,27 +93,12 @@ test('demo opent rustig, en extra onderdelen hebben gegevens als je ze aanzet', 
   expect(errors).toEqual([]);
 });
 
-test('ingevulde naam staat bij de registraties, maar alleen in de demo', async ({ page }) => {
-  const errors = await openApp(page);
-  const voor = await opslag(page);
-  await page.goto('/index.html?demo');
-  await startDemo(page, 'Sanne <b>');
-  await page.locator('.quick button[data-q="plas"]').click();
-  await expect(page.locator('ul.list li').first()).toContainText('Sanne <b>');
-  const namen = await page.evaluate(() => [...new Set(S.log.map(e => e.door))]);
-  expect(namen).toContain('Sanne <b>');
-  expect(namen).not.toContain('Lotte');
-  expect(await opslag(page)).toBe(voor);   // de echte naam op het toestel blijft staan
-  expect(errors).toEqual([]);
-});
-
 for (const [naam, tijd] of [['ochtend', '2026-12-26T08:30:00Z'], ['nacht', '2027-03-28T02:10:00Z'], ['avond', '2027-07-01T18:45:00Z']])
   test(`demo: alle schermen gevuld en geen waarschuwingen (${naam})`, async ({ page }) => {
     await page.clock.setFixedTime(new Date(tijd));
     const errors = await openApp(page, {});
     await page.goto('/index.html?demo');
     await expect(page.locator('#babybar button')).toHaveCount(3);
-    await startDemo(page);
     expect(await page.evaluate(() => [...S.babies.flatMap(b => signals(b.babyId)), ...moederSignals()].filter(x => x.lvl !== 'info').map(x => x.txt))).toEqual([]);
     expect(await page.evaluate(() => S.log.filter(e => new Date(e.tijdstip) > Date.now()).length)).toBe(0);
     await page.evaluate(() => { S.set.toonSlaap = 'ja'; });   // Ritme staat standaard uit
@@ -158,7 +134,6 @@ test.describe('met service worker', () => {
 test('gekozen periode bij Groei geldt altijd, per baby', async ({ page }) => {
   const errors = await openApp(page, {});
   await page.goto('/index.html?demo');
-  await startDemo(page);
   const kies = naam => page.locator('#babybar').getByRole('button', { name: naam }).click();
   const actief = tekst => expect(page.locator('main .seg button.active', { hasText: /maanden|jaar/ })).toHaveText(tekst);
   const kpi = page.locator('main .kpi').first(), stippen = page.locator('main .g-dot');
@@ -191,7 +166,6 @@ test.describe('tikken op de groeigrafieken', () => {
   test('een tik toont de dichtstbijzijnde meting', async ({ page }) => {
     const errors = await openApp(page, {});
     await page.goto('/index.html?demo');
-    await startDemo(page);
     await naarTab(page, 'groei');
     const lees = page.locator('main .g-read'), gekozen = page.locator('main .g-sel');
     for (const graf of ['Gewicht', 'Lengte', 'Hoofd', 'Gewicht/lengte']) {
