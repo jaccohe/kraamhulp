@@ -707,3 +707,29 @@ test('horizontale tijdlijn bij Grafieken toont voedingen, luiers en slaap per da
   await expect(kaart.locator('.t-slaap')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('trendlijn in de staafgrafieken telt alleen volle dagen en vraagt genoeg dagen', async ({ page }) => {
+  const nu = new Date('2026-06-10T14:00:00+02:00').getTime();
+  await page.clock.install({ time: nu });
+  // dag 0 is vandaag (1 voeding); daarvoor elke dag 6 voedingen, op de eerste dag maar 1
+  const log = [];
+  for (let d = 0; d <= 6; d++) for (let k = 0; k < (d === 0 || d === 6 ? 1 : 6); k++) {
+    const t = new Date(nu - d * DAY - k * 36e5).toISOString();
+    log.push({ id: `v${d}-${k}`, tijdstip: t, babyId: 'b1', type: 'fles', waarde: 60, eenheid: 'ml', details: {}, notitie: '', door: 'Testouder', aangemaakt: t, status: 'actief' });
+  }
+  const errors = await openApp(page, seedLog({ dagenOud: 20, log: sorteer(log) }));
+  await naarTab(page, 'tijdlijn');
+  await page.getByRole('button', { name: 'Grafieken' }).click();
+  const lijn = page.locator('[data-graf="voedingen"] .b-trend');
+  await expect(lijn).toHaveCount(1);
+  // vijf volle dagen met elk 6 voedingen: een vlakke lijn van vijf punten
+  const y = (await lijn.getAttribute('d')).slice(1).split('L').map(p => p.split(',')[1]);
+  expect(y).toHaveLength(5);
+  expect(new Set(y).size).toBe(1);
+  await expect(page.locator('[data-graf="luiers"] .b-trend')).toHaveCount(0);
+  // nog maar vier volle dagen: geen lijn en geen uitleg
+  await page.evaluate(() => { S.log = S.log.filter(e => !/^v[56]-/.test(e.id)); render(); });
+  await expect(page.locator('.b-trend')).toHaveCount(0);
+  await expect(page.locator('.l-trend')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
