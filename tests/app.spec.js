@@ -499,7 +499,7 @@ test('knoppen tonen wanneer iets voor het laatst was', async ({ page }) => {
 test('ongebruikte knoppen gaan naar Meer en komen terug na gebruik; kolven blijft staan', async ({ page }) => {
   const errors = await openApp(page, seedLog({ dagenOud: 90, log: sorteer([
     ...reeks('borst', 0, 20, { waarde: 15, details: { kant: 'links' } }), ...reeks('plas', 0, 20), ...reeks('slaap', 0, 20, { waarde: 60 }),
-    reg('fles', 25, { waarde: 60 }),
+    reg('fles', 8.5, { waarde: 60 }), reg('poep', 9.5),
   ]) }));
   expect(await knoppen(page)).toEqual(['borst', 'plas', 'slaap', 'kolven']);
   await page.getByRole('button', { name: /Meer registreren/ }).click();
@@ -578,6 +578,19 @@ test('koorts en bloedverlies van de moeder staan ook op Vandaag', async ({ page 
   await expect(page.locator('main .signal.danger')).toContainText('Moeder had 38,5 °C');
   await page.getByRole('button', { name: /aandachtspunt/ }).click();
   await expect(dlg(page)).toContainText('Moeder: Bloedverlies veel');
+  expect(errors).toEqual([]);
+});
+
+test('meelezers zien het tabblad Moeder en de signalen van de moeder niet', async ({ page }) => {
+  const storage = seedLog({ log: [reg('herstel', 0.05, { babyId: 'moeder', details: { temp: 38.5, bloed: 'veel' } })] });
+  const cache = JSON.parse(storage['kh.cache.test-logboek']);
+  cache.canEdit = false;
+  storage['kh.cache.test-logboek'] = JSON.stringify(cache);
+  const errors = await openApp(page, storage);
+  await expect(page.locator('main')).toContainText('Alleen-lezen');
+  await expect(page.locator('#nav button[data-view="moeder"]')).toBeHidden();
+  await expect(page.locator('main .signal.danger')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /aandachtspunt/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

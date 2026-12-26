@@ -1929,14 +1929,14 @@ const goTo = (view, tlMode) => { S.view = view; if (tlMode) S.tlMode = tlMode; r
 
 // Knoppen op Vandaag, altijd in deze volgorde; de rest staat achter "Meer". Er zijn twee groepen, per baby:
 // - vast: wat je op deze leeftijd hoort bij te houden. In de eerste 6 weken alles uit QUICK_BASIS en temperatuur;
-//   daarna verdwijnt uit QUICK_BASIS wat 14 dagen niet is gebruikt (kolven blijft) en komt het terug bij gebruik.
-// - eigen keuze: alles wat je op minstens 3 van de laatste 14 dagen registreert, zoals een medicijn.
+//   daarna verdwijnt uit QUICK_BASIS wat 7 dagen niet is gebruikt (kolven blijft) en komt het terug bij gebruik.
+// - eigen keuze: alles wat je op minstens 3 van de laatste 7 dagen registreert, zoals een medicijn.
 // Wat verdwijnt of erbij komt wisselt alleen om middernacht, zodat knoppen niet midden in de nacht verspringen.
 const QUICK_BASIS = ['borst','fles','plas','poep','slaap','kolven'];
 const QUICK_ALLE = [...QUICK_BASIS, 'temp', ...QUICK.filter(k => k !== 'temp' && !QUICK_BASIS.includes(k))];
 function quickMain() {
   const nu = todayStart(), log = forBaby().filter(e => QUICK_ALLE.includes(e.type));
-  const recent = log.filter(e => new Date(e.tijdstip).getTime() >= nu - 14 * 864e5);
+  const recent = log.filter(e => new Date(e.tijdstip).getTime() >= nu - 7 * 864e5);
   // een nieuw of stil logboek zegt nog niets over wat je gebruikt
   const genoeg = recent.length >= 5 && log.some(e => new Date(e.tijdstip).getTime() < nu - 7 * 864e5);
   const dagen = k => new Set(recent.filter(e => e.type === k && new Date(e.tijdstip).getTime() < nu).map(e => new Date(e.tijdstip).toDateString())).size;
@@ -2032,7 +2032,8 @@ function viewToday() {
   const sig = signals().filter(x => !x.dup);
   const sigDanger = sig.filter(x => x.lvl === 'danger');
   // Van de moeder: koorts groot, andere aandachtspunten klein; de rest staat op het tabblad Moeder
-  const msig = moederSignals().filter(x => !x.med);
+  // (meelezers zien de gezondheid van de moeder niet)
+  const msig = S.canEdit ? moederSignals().filter(x => !x.med) : [];
   sigDanger.push(...msig.filter(x => x.lvl === 'danger'));
   if (sigDanger.length) out.push(card(null, fullSig(sigDanger), h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
 
@@ -2951,6 +2952,9 @@ function render() {
   document.body.classList.toggle('welcome', !loggedIn);
   $('nav').hidden = !(loggedIn && S.sheetId && S.loaded);
   $('gear').hidden = $('nav').hidden;
+  // Moeder is alleen voor wie mag registreren, niet voor meelezers
+  document.querySelector('#nav [data-view="moeder"]').hidden = !S.canEdit;
+  if (S.view === 'moeder' && !S.canEdit) S.view = 'vandaag';
   document.querySelectorAll('#nav button, #gear').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   $('babyline').textContent = babyLine();
   renderBabyBar();
