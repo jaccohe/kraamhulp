@@ -154,3 +154,34 @@ test.describe('met service worker', () => {
     expect(urls.filter(u => u.includes('demo'))).toEqual([]);
   });
 });
+
+test('gekozen periode bij Groei geldt altijd, per baby', async ({ page }) => {
+  const errors = await openApp(page, {});
+  await page.goto('/index.html?demo');
+  await startDemo(page);
+  const kies = naam => page.locator('#babybar').getByRole('button', { name: naam }).click();
+  const actief = tekst => expect(page.locator('main .seg button.active', { hasText: /maanden|jaar/ })).toHaveText(tekst);
+  const kpi = page.locator('main .kpi').first(), stippen = page.locator('main .g-dot');
+  await naarTab(page, 'groei');
+  await kies('Saar');
+  await actief('1 jaar');   // beginstand past bij de leeftijd
+  const getal = await kpi.textContent(), alle = await stippen.count();
+  await page.getByRole('button', { name: '3 maanden', exact: true }).click();
+  await actief('3 maanden');
+  await expect(kpi).toHaveText(getal);   // blijft over de laatste meting gaan
+  const n = await stippen.count();
+  expect(n).toBeGreaterThan(0);
+  expect(n).toBeLessThan(alle);
+  // Niets buiten het grafiekvlak (x van 34 tot 330)
+  for (const x of await stippen.evaluateAll(els => els.map(e => Number(e.getAttribute('cx'))))) {
+    expect(x).toBeGreaterThanOrEqual(34);
+    expect(x).toBeLessThanOrEqual(330);
+  }
+  await kies('Fien');
+  await actief('3 maanden');   // eigen beginstand
+  await page.getByRole('button', { name: '2 jaar', exact: true }).click();
+  await actief('2 jaar');
+  await kies('Saar');
+  await actief('3 maanden');   // keuze per baby onthouden
+  expect(errors).toEqual([]);
+});

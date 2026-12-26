@@ -406,7 +406,7 @@ const S = {
   token:null, exp:0, tokenClient:null, server:false, renewing:null, renewFails:0, pickerReady:false,
   sheetId: localStorage.getItem('kh.sheetId'), sheetName:'', canEdit:true,
   log:[], babies:[], babyRows:0, babyId: localStorage.getItem('kh.babyId'), set:{...DEFAULT_SET},
-  view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst', groeiMode:'meting', statDays:7, dueSeen:'',
+  view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst', groeiMode:'meting', groeiRange:{}, statDays:7, dueSeen:'',
   sync:{ busy:false, offline:!navigator.onLine, error:'' },
 };
 
@@ -2660,14 +2660,14 @@ function viewMetingen() {
   const graf = GRAFIEKEN[S.groeiGraf] ? S.groeiGraf : 'wgt';
   const lastAge = Math.max(0, ...['wgt', 'hgt', 'hdc'].flatMap(k => growthPoints(b, k).map(p => p.x)));
   const auto = lastAge <= 0.22 ? '3m' : lastAge <= 0.95 ? '1j' : '2j';
-  const range = RANGES[S.groeiRange] && RANGES[S.groeiRange].max >= Math.min(lastAge, 2) ? S.groeiRange : auto;
+  const range = S.groeiRange[b.babyId] || auto;   // auto is alleen de beginstand; een keuze geldt altijd, per baby
   const segOf = (opts, cur, set) => h('div', { class:'seg' }, Object.entries(opts).map(([k, l]) =>
     h('button', { class:k === cur ? 'active' : '', onclick:() => { set(k); render(); } }, l)));
   const ref = refFor(b, graf);
   return [
     card(multi() ? `Groei · ${b.naam}` : 'Groei',
       segOf(GRAFIEKEN, graf, k => { S.groeiGraf = k; }),
-      graf !== 'wfh' ? segOf(Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.label])), range, k => { S.groeiRange = k; }) : null,
+      graf !== 'wfh' ? segOf(Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.label])), range, k => { S.groeiRange[b.babyId] = k; }) : null,
       h('p', { style:'margin:0 0 6px' }, 'Lijnen voor: ', h('span', { class:'badge' }, ref.label),
         S.canEdit ? h('button', { class:'link', style:'padding:2px 6px', onclick:() => goTo('instellingen') }, 'wijzigen') : null),
       ref.prem && parseInt(b.zwangerschap, 10) < 25 && graf !== 'wfh' ? h('p', { class:'muted', style:'margin:0' }, 'Voor minder dan 25 weken zijn er geen aparte lijnen; de app gebruikt de lijnen voor 25 weken.') : null),
