@@ -139,11 +139,15 @@
   dialog { border:0; border-radius:18px; padding:18px; width:min(92vw,440px); background:var(--card); color:var(--text); }
   dialog::backdrop { background:#0007; }
   dialog form > * { margin-bottom:10px; }
-  .fields .afgelezen, .fields div > label + button { margin-top:8px; }
+  .fields .afgelezen, .fields div > label + button, .fields div > div:has(> .stapveld) + button { margin-top:8px; }
   .afgelezen > div { display:flex; gap:10px; align-items:center; font-size:.85rem; margin-top:8px; }
   .afgelezen .stap button { flex:1; font-size:1.3rem; padding:6px; }
   .afgelezen canvas { width:44%; border-radius:10px; }
   .afgelezen p { margin:8px 0; }
+  .row > button.heel { flex:1 1 100%; }
+  .stapveld { display:grid; grid-template-columns:48px minmax(0,1fr) 48px; gap:6px; margin-top:4px; }
+  .stapveld button { padding:8px 0; font-size:1.3rem; line-height:1.2; }
+  .fields .stapveld input { margin-top:0; text-align:center; font-size:1.2rem; font-weight:600; }
   .fleshulp { margin-top:8px; padding:12px; border-radius:12px; background:var(--accent-soft); color:var(--text); font-size:.88rem; }
   .fleshulp p { margin:0; } .fleshulp .muted { font-size:.8rem; }
   .fleshulp .regel { display:grid; grid-template-columns:minmax(0,1fr) 40px 54px 40px; gap:5px; align-items:center; margin-top:8px; }
@@ -374,12 +378,13 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee', toonVac:'nee' };
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee', toonVac:'nee', toonWegen:'nee' };
 // Extra onderdelen staan standaard uit, zodat de app rustig blijft; aan te zetten bij Instellingen → Onderdelen
 const aan = k => String(S.set[k] ?? 'nee') === 'ja';   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
   borst:   { label:'Borst',   icon:'🤱', eenheid:'min' },
   fles:    { label:'Fles',    icon:'🍼', eenheid:'ml' },
+  weging:  { label:'Borstvoeding wegen', icon:'⚖️', eenheid:'ml' },
   plas:    { label:'Plas',    icon:'💧', eenheid:'' },
   poep:    { label:'Poep',    icon:'💩', eenheid:'' },
   slaap:   { label:'Slaap',   icon:'😴', eenheid:'min' },
@@ -1602,6 +1607,8 @@ function describe(e) {
   switch (e.type) {
     case 'borst':   return e.status === 'lopend' ? `Borst ${d.kant || ''} · loopt` : `Borst ${d.kant || ''} · ${w} min`;
     case 'fles':    return `Fles ${w} ml${d.soort ? ' · ' + d.soort : ''}`;
+    case 'weging':  return d.na ? `Borstvoeding gewogen · ongeveer ${fmtNum(w, 0)} ml (${fmtNum(d.voor, 0)} → ${fmtNum(d.na, 0)} g)`
+                      : `Gewogen voor borstvoeding · ${fmtNum(d.voor, 0)} g`;
     case 'kolven':  return e.status === 'lopend' ? 'Kolven · loopt'
                       : `Kolven moeder ${w} ml (L ${d.links || 0} · R ${d.rechts || 0})${d.min ? ` · ${d.min} min` : ''}`;
     case 'plas':    return 'Plasluier';
@@ -1770,9 +1777,10 @@ function afleesVerwachting(soort) {
   return { min:g * .88, max:g * 1.08 + dagen * 60 };
 }
 function aflezenKnop(f, el) {
+  const gezet = () => el.dispatchEvent(new Event('input'));
   const uit = h('div', { class:'afgelezen', role:'status' });
   // Bijstellen zonder toetsenbord: 0,1 °C of 10 gram per tik
-  const stap = n => { el.value = f.aflezen === 'temp' ? (Math.round(num(el.value) * 10 + n) / 10).toFixed(1).replace('.', ',') : String(Math.round(num(el.value)) + n * 10); };
+  const stap = n => { el.value = f.aflezen === 'temp' ? (Math.round(num(el.value) * 10 + n) / 10).toFixed(1).replace('.', ',') : String(Math.round(num(el.value)) + n * 10); gezet(); };
   const knop = (n, naam) => h('button', { type:'button', class:'secondary', 'aria-label':naam, onclick:() => { if (!isNaN(num(el.value))) stap(n); } }, n < 0 ? '−' : '+');
   return [h('button', { type:'button', class:'secondary', onclick:() => run(async () => {
     aflezenLaden ??= new Promise((ok, fout) => {
@@ -1780,12 +1788,13 @@ function aflezenKnop(f, el) {
         onerror:() => { aflezenLaden = null; fout(new Error('het afleesonderdeel is niet opgehaald. Controleer je internetverbinding.')); } }));
     });
     await aflezenLaden;
-    const r = await KHAflezen.open(f.aflezen, afleesVerwachting(f.aflezen));
+    const r = await KHAflezen.open(f.aflezen, f.verwacht ? f.verwacht() : afleesVerwachting(f.aflezen));
     if (!r) return;
     el.value = String(r.waarde).replace('.', ',');
+    gezet();
     r.beeld.setAttribute('role', 'img');
     r.beeld.setAttribute('aria-label', 'Uitsnede van het schermpje');
-    uit.replaceChildren(h('div', { class:'stap' }, knop(-1, 'Iets lager'), knop(1, 'Iets hoger')),
+    uit.replaceChildren(f.stap ? '' : h('div', { class:'stap' }, knop(-1, 'Iets lager'), knop(1, 'Iets hoger')),
       h('div', {}, r.beeld, h('p', {}, h('strong', {}, `Afgelezen: ${r.uit}. `),
         r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Aanpassen kan met − en + of door in het veld te typen.')));
   }) }, '📷 Aflezen met de camera'), uit];
@@ -1841,7 +1850,77 @@ function flesHulp(ml) {
   return [open, paneel];
 }
 
-function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false }) {
+// ================== WEGEN ROND DE BORSTVOEDING ==================
+// Eén registratie 'weging' per voeding: details.voor (gram), en na afloop details.na en naOm; waarde is het verschil in ml.
+// Het is met opzet geen 'gewicht': met kleertjes en luier aan hoort dit niet in de groeigrafiek en telt het niet voor de signalen.
+// Een weging zonder 'na' blijft drie uur openstaan; daarna zegt het verschil niets meer.
+const WEEG_OPEN = 3 * 36e5;
+const openWegingen = () => !aan('toonWegen') ? [] : S.log.filter(e => e.type === 'weging' && e.status === 'actief' && !e.details?.na && Date.now() - new Date(e.tijdstip) < WEEG_OPEN);
+const openWeging = (id = S.babyId) => openWegingen().find(e => e.babyId === id);
+const weegGoed = g => g >= 500 && g <= 20000;
+const WEEG_TIP = 'Houd dezelfde kleertjes en luier aan. Verschoon pas na de tweede keer wegen.';
+
+function wegenVoor() {
+  return openForm({
+    title:'⚖️ Wegen voor het voeden', intro:WEEG_TIP, submit:'Opslaan',
+    fields:[{ name:'voor', label:'Gewicht voor (gram)', type:'number', stap:1, focus:true, aflezen:'gewicht',
+      verwacht:() => { const v = afleesVerwachting('gewicht'); return { min:v.min, max:v.max + 600 }; } }],   // ruimte voor kleertjes en luier
+    onSubmit:async v => {
+      const g = Math.round(num(v.voor));
+      if (!weegGoed(g)) return invalid('Vul het gewicht in grammen in.');
+      await addEntry('weging', { details:{ voor:g } });
+      if (running().some(e => e.type === 'borst' && e.babyId === S.babyId)) return toast('⚖️ Gewicht voor het voeden bewaard');
+      onQuick('borst');   // door naar het starten van de voeding
+      return false;
+    },
+  });
+}
+
+// Na afloop wegen, en later aanpassen vanuit de tijdlijn
+function wegenNa(e) {
+  if (e.babyId !== S.babyId) selectBaby(e.babyId);
+  const d = e.details, uit = h('div', { class:'fleshulp', role:'status' });
+  const lees = inputs => {
+    const voor = Math.round(num(inputs.voor.value)), na = Math.round(num(inputs.na.value));
+    return { voor, na, ml:na - voor, goed:weegGoed(voor) && weegGoed(na) && na >= voor && na - voor <= 500 };
+  };
+  let velden;
+  const reken = () => {
+    const r = lees(velden);
+    const rest = forBaby(e.babyId).filter(x => x.type === 'weging' && x.id !== e.id && x.details?.na && Date.now() - new Date(x.tijdstip) < 864e5);
+    const n = rest.length + 1;
+    uit.replaceChildren(...(r.goed ? [
+      h('p', {}, 'Gedronken, ongeveer'), h('strong', { style:'display:block;font-size:1.6rem;line-height:1.25' }, `${r.ml} ml`),
+      d.na ? '' : h('p', { class:'muted', style:'margin-top:6px' }, `Laatste 24 uur: ${fmtNum(sumVal(rest) + r.ml, 0)} ml bij ${n} gewogen voeding${n === 1 ? '' : 'en'}. Voedingen die je niet weegt, tellen niet mee.`),
+    ] : [h('p', {}, !weegGoed(r.na) ? 'Vul het gewicht na het voeden in.'
+      : !weegGoed(r.voor) ? 'Controleer het gewicht voor het voeden.'
+      : r.na < r.voor ? 'Weeg opnieuw: na het voeden is lichter dan ervoor.'
+      : 'Controleer de gewichten: het verschil is wel erg groot.')]));
+  };
+  return openForm({
+    title:d.na ? '⚖️ Weging bewerken' : '⚖️ Wegen na het voeden', intro:d.na ? null : WEEG_TIP,
+    fields:[
+      { name:'voor', label:'Voor (gram)', om:hhmm(e.tijdstip), type:'number', stap:1, value:d.voor, onInput:() => reken() },
+      { name:'na', label:'Na (gram)', om:d.naOm && hhmm(d.naOm), type:'number', stap:1, value:d.na ?? '', focus:!d.na, onInput:() => reken(),
+        aflezen:'gewicht', verwacht:() => { const g = num(velden.voor.value); return { min:g - 50, max:g + 400 }; } },
+    ],
+    onder:inputs => { velden = inputs; reken(); return uit; },
+    onDelete:() => editEntry(e, { status:'verwijderd' }),
+    onSubmit:async () => {
+      const r = lees(velden);
+      if (!r.goed) return invalid(r.na < r.voor ? 'Weeg opnieuw: na het voeden is lichter dan ervoor.' : 'Controleer de gewichten.');
+      await editEntry(e, { waarde:r.ml, details:{ ...d, voor:r.voor, na:r.na, naOm:d.naOm || new Date().toISOString() } });
+      toast(`⚖️ Ongeveer ${r.ml} ml gedronken`);
+    },
+  });
+}
+
+const wegingCard = e => card(null, h('div', { class:'vit' },
+  h('div', {}, `⚖️ Voor het voeden ${fmtNum(e.details.voor, 0)}\u00a0g`,
+    h('div', { class:'muted', style:'font-size:.82rem' }, `${multi() ? babyName(e.babyId) + ' · ' : ''}gewogen om ${hhmm(e.tijdstip)}`)),
+  S.canEdit ? h('button', { style:'padding:9px 14px;white-space:nowrap', onclick:() => wegenNa(e) }, 'Weeg na') : null));
+
+function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, onder }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
@@ -1855,7 +1934,12 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     if (f.onChange) el.onchange = () => f.onChange(el.value, inputs);
     if (f.onInput) el.oninput = () => f.onInput(el.value, inputs);
     inputs[f.name] = el;
-    const lab = h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
+    // stap: − en + naast het veld
+    const stapKnop = n => h('button', { type:'button', class:'secondary', 'aria-label':`${f.label}: ${n < 0 ? 'minder' : 'meer'}`,
+      onclick:() => { const v = num(el.value); if (v > 0) { el.value = String(Math.round(v) + n * f.stap); el.dispatchEvent(new Event('input')); } } }, n < 0 ? '−' : '+');
+    if (f.stap) el.setAttribute('aria-label', f.label);
+    const lab = f.stap ? h('div', {}, h('span', { class:'muted', style:'font-size:.88rem' }, f.label, f.om ? ` · ${f.om}` : null), h('div', { class:'stapveld' }, stapKnop(-1), el, stapKnop(1)))
+      : h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
     return f.aflezen ? h('div', {}, lab, aflezenKnop(f, el)) : f.hulp ? h('div', {}, lab, f.hulp(el)) : lab;
   });
   const form = h('form', { method:'dialog', onsubmit:async ev => {
@@ -1869,6 +1953,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     actions.length ? h('div', { class:'row' }, actions.map(a =>
       h('button', { type:'button', class:a.cls || '', onclick:async () => { dlg.close(); await run(a.onClick); } }, a.label))) : null,
     rows.length ? h('div', { class:'fields' }, rows) : null,
+    onder ? onder(inputs) : null,
     h('div', { class:'row' },
       onDelete ? h('button', { type:'button', class:'danger', onclick:async () => {
         if (confirm('Deze registratie verwijderen?')) { dlg.close(); await run(onDelete); } } }, 'Verwijderen') : null,
@@ -1886,12 +1971,13 @@ function onQuick(type, opts = {}) {
     case 'plas': return run(() => quickSave('plas'));
 
     case 'borst': {
-      const last = lastBorst();
+      const last = lastBorst(), weeg = openWeging();
       return openForm({
         title:'🤱 Borstvoeding',
-        intro:last ? `Vorige keer: ${last.details.kant} (${ago(last.tijdstip)})` : null,
+        intro:[last ? `Vorige keer: ${last.details.kant} (${ago(last.tijdstip)}).` : null, weeg ? `Voor het voeden gewogen: ${fmtNum(weeg.details.voor, 0)} g.` : null].filter(Boolean).join(' ') || null,
         actions:[{ label:'▶ Start links', onClick:() => startBorst('links') },
-                 { label:'▶ Start rechts', onClick:() => startBorst('rechts') }],
+                 { label:'▶ Start rechts', onClick:() => startBorst('rechts') },
+                 ...(aan('toonWegen') ? [{ label:weeg ? '⚖️ Na het voeden wegen' : '⚖️ Eerst wegen', cls:'secondary heel', onClick:() => weeg ? wegenNa(weeg) : wegenVoor() }] : [])],
         fields:[
           { name:'kant', label:'Of achteraf invoeren: kant', type:'select',
             options:[['links','Links'],['rechts','Rechts'],['beide','Beide']] },
@@ -2153,6 +2239,7 @@ function onQuick(type, opts = {}) {
 }
 
 function openEdit(e) {
+  if (e.type === 'weging') return wegenNa(e);
   const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
   if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ',') });
@@ -2394,6 +2481,7 @@ function viewToday() {
 
   // Timers van alle baby's blijven zichtbaar (handig bij een tweeling); de kolftimer staat op het tabblad Moeder
   for (const e of running()) if (!isMoeder(e)) out.push(timerCard(e));
+  for (const e of openWegingen()) out.push(wegingCard(e));
 
   // Signalen; wat elders op dit scherm al staat (volgende voeding, vitamines) laten we hier weg
   // alleen koorts staat groot bovenaan; de rest is een kleine regel in de kaart Vandaag
@@ -2441,7 +2529,7 @@ function viewToday() {
   // Tikken opent de grafiek per dag
   const stat = (k, v, sub, graf) => h('button', { type:'button', class:'stat', title:`Grafiek ${k.toLowerCase()} per dag`, onclick:() => goGraf(graf) },
     h('small', { class:'muted' }, k, ' ›'), h('strong', {}, v), sub ? h('small', { class:'sub' }, sub) : null);
-  const borstMin = sum(of('borst')), flesMl = sum(of('fles'));
+  const borstMin = sum(of('borst')), flesMl = sum(of('fles')), gewogen = sum(of('weging'));
   const extra = [of('spugen').length ? `${of('spugen').length}× gespuugd` : null, of('medicijn').length ? `${of('medicijn').length}× medicijn` : null].filter(Boolean);
   let luiers = null;
   if (bb.geboortemoment) {
@@ -2454,7 +2542,7 @@ function viewToday() {
   }
   // De luiers staan er één keer: als balkjes in de eerste 6 weken, daarna als aantal
   const kern = [
-    wordtGelogd(['borst', 'fles']) ? stat('Voedingen', of('borst','fles').length, [borstMin ? `${borstMin} min borst` : null, flesMl ? `${flesMl} ml fles` : null].filter(Boolean).join(' · ') || null, 'voedingen') : null,
+    wordtGelogd(['borst', 'fles']) ? stat('Voedingen', of('borst','fles').length, [borstMin ? `${borstMin} min borst` : null, flesMl ? `${flesMl} ml fles` : null, gewogen && aan('toonWegen') ? `${gewogen} ml gewogen` : null].filter(Boolean).join(' · ') || null, 'voedingen') : null,
     !luiers && wordtGelogd(['plas', 'poep']) ? stat('Luiers', `${dayStats(today).plas} · ${of('poep').length}`, 'plas · poep', 'luiers') : null,
     sleeping() || wordtGelogd(['slaap']) ? stat('Slaap', sleeping() ? 'slaapt nu' : of('slaap').length ? dur(sum(of('slaap')) * 6e4) : '–', null, 'slaap') : null,
   ].filter(Boolean);
@@ -2541,7 +2629,7 @@ function viewTimeline() {
   if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
-    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && !MOEDER_TYPES.includes(k)).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
+    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && (k !== 'weging' || aan('toonWegen')) && !MOEDER_TYPES.includes(k)).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
   filter.value = S.filter;
   const list = forBaby().filter(e => !S.filter || e.type === S.filter).slice(0, 400);
   return [card(null, seg, exp, h('div', { style:'height:10px' }), filter,
@@ -3294,7 +3382,7 @@ function printReport(days, wie) {
     html += '<h2>Gewicht, lengte en hoofdomtrek</h2>' + table(['Moment', 'Meting', 'T.o.v. geboorte'], inPer.filter(e => ['gewicht', 'lengte', 'hoofdomtrek'].includes(e.type)).map(e =>
       [esc(dt(e.tijdstip)), esc(describe(e).replace(/ \(.*\)$/, '')), e.type === 'gewicht' && gb ? esc(pct(e.waarde, gb)) : '–']));
     html += '<h2>Temperatuur</h2>' + table(['Moment', 'Temperatuur'], inPer.filter(e => e.type === 'temp').map(e => [esc(dt(e.tijdstip)), `${esc(fmtNum(e.waarde))} °C`]));
-    html += '<h2>Voedingen</h2>' + table(['Moment', 'Voeding', 'Door'], inPer.filter(e => e.type === 'borst' || e.type === 'fles').map(e => [esc(dt(e.tijdstip)), esc(describe(e)), esc(e.door)]));
+    html += '<h2>Voedingen</h2>' + table(['Moment', 'Voeding', 'Door'], inPer.filter(e => e.type === 'borst' || e.type === 'fles' || (e.type === 'weging' && e.details?.na)).map(e => [esc(dt(e.tijdstip)), esc(describe(e)), esc(e.door)]));
     const meds = inPer.filter(e => e.type === 'medicijn');
     if (meds.length) html += '<h2>Medicijnen</h2>' + table(['Moment', 'Medicijn', 'Door'], meds.map(e => [esc(dt(e.tijdstip)), esc(describe(e)), esc(e.door)]));
     const spuug = inPer.filter(e => e.type === 'spugen');
@@ -3405,10 +3493,11 @@ function viewSettings() {
         ['vitD', 'Vitamine D afvinken (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['vitK', 'Vitamine K-druppels afvinken (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
         ['toonSlaap', 'Slaapvoorspelling en ritme (kaart Slaap op Vandaag, tabblad Ritme in Tijdlijn)', 'select', String(s.toonSlaap ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+        ['toonWegen', 'Wegen voor en na borstvoeding (schatten hoeveel je baby drinkt)', 'select', String(s.toonWegen ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['toonHer', 'Eigen herinneringen (kaart op Vandaag)', 'select', String(s.toonHer ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['toonVac', 'Vaccinaties bijhouden (Rijksvaccinatieprogramma, bij Groei)', 'select', String(s.toonVac ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
       ], async v => {
-        const all = { ...S.set, vitD:v.vitD, vitK:v.vitK, toonSlaap:v.toonSlaap, toonHer:v.toonHer, toonVac:v.toonVac };
+        const all = { ...S.set, vitD:v.vitD, vitK:v.vitK, toonSlaap:v.toonSlaap, toonHer:v.toonHer, toonVac:v.toonVac, toonWegen:v.toonWegen };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Onderdelen opgeslagen');
       }, ro),
       h('p', { class:'note' }, 'Volg voor vitamines altijd het advies van je verloskundige of consultatiebureau.')),
