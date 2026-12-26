@@ -17,10 +17,10 @@
     --bg:#fdf8f5; --card:#ffffff; --text:#33302e; --muted:#8a817c; --line:#f0e6e2;
     --accent:#d9777f; --accent-soft:#fbe9ea; --warn:#b7791f; --warn-bg:#fdf3e1;
     --danger:#c53030; --danger-bg:#fde8e8; --info-bg:#eaf2fb;
-    --s1:#257de0; --s2:#f47230;
+    --s1:#257de0; --s2:#f47230; --slaap:#d5d0e6;
   }
-  [data-theme="dark"] { --s1:#338ced; --s2:#e76624; }
-  @media (prefers-color-scheme: dark) { [data-theme="auto"] { --s1:#338ced; --s2:#e76624; } }
+  [data-theme="dark"] { --s1:#338ced; --s2:#e76624; --slaap:#4b4563; }
+  @media (prefers-color-scheme: dark) { [data-theme="auto"] { --s1:#338ced; --s2:#e76624; --slaap:#4b4563; } }
   [data-theme="dark"] {
     --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
     --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
@@ -37,7 +37,7 @@
   [data-theme="nacht"] {
     --bg:#000; --card:#0c0202; --text:#ff6a58; --muted:#a8392e; --line:#2a0805;
     --accent:#c4261a; --accent-soft:#2a0705; --warn:#ff8a5c; --warn-bg:#260b04;
-    --danger:#ff6a58; --danger-bg:#300804; --info-bg:#170403; --s1:#c4261a; --s2:#7d170f;
+    --danger:#ff6a58; --danger-bg:#300804; --info-bg:#170403; --s1:#c4261a; --s2:#7d170f; --slaap:#3a0a06;
     color-scheme:dark;
   }
   [data-theme="nacht"] button { min-height:46px; }
@@ -233,6 +233,11 @@
   .legend i.l-acc { border-top:8px solid var(--accent); width:10px; border-radius:2px; }
   .bars .r-bg { fill:var(--bg); stroke:var(--line); }
   .bars .r-nu { stroke:var(--text); stroke-width:1.5; stroke-dasharray:2 2; }
+  .bars .t-slaap { fill:var(--slaap); } .legend i.l-slaap { border-top:10px solid var(--slaap); width:16px; border-radius:2px; }
+  .legend i.l-voed { width:3px; height:13px; border:0; background:var(--accent); border-radius:1px; }
+  .legend i.l-plas { width:8px; height:8px; border:0; background:var(--s1); border-radius:50%; }
+  .legend i.l-poep { width:8px; height:8px; border:0; background:var(--s2); border-radius:1px; transform:rotate(45deg); }
+  .bars .t-sel { stroke:var(--muted); }
   .code { font-size:.78rem; font-weight:600; font-variant-numeric:tabular-nums; background:var(--accent-soft); padding:2px 7px; border-radius:6px; }
   .vit.due { background:var(--accent-soft); margin:0 -8px; padding:6px 8px; border-radius:10px; }
   ul.tips { margin:0; padding-left:18px; font-size:.9rem; line-height:1.45; } ul.tips li + li { margin-top:6px; }
@@ -1366,6 +1371,50 @@ function barChart(id, rows, series, unit) {
   show(rows.length - 1);
   return [read, box];
 }
+// Horizontale tijdlijn: elke dag een balk met slaap en voedingen, daaronder de plas- en poepluiers. Tik op een dag voor de aantallen.
+function tijdlijnKaart(b) {
+  const W = 340, rowH = 16, stap = 42, pl = 44, pr = 4, top = 4, n = 7, H = top + n * stap + 12, nu = Date.now();
+  let d0 = tijdOp(ritmeStart(), nu); if (d0 > nu) d0 -= 864e5;
+  const dagen = Array.from({ length:n }, (_, i) => { const d = new Date(d0); d.setDate(d.getDate() - i); return d.getTime(); });
+  const eindVan = d => { const x = new Date(d); x.setDate(x.getDate() + 1); return x.getTime(); };
+  const mine = forBaby(b.babyId).filter(e => e.status !== 'verwijderd');
+  const L = slaapLijst(b.babyId), loopt = sleeping(b.babyId);
+  if (loopt) L.push({ start:new Date(loopt.tijdstip).getTime(), eind:nu });
+  const van = (types, d) => mine.filter(e => types.includes(e.type)).map(e => new Date(e.tijdstip).getTime()).filter(t => t >= d && t < eindVan(d));
+  const slaapIn = d => L.map(s => [Math.max(s.start, d), Math.min(s.eind, eindVan(d), nu)]).filter(([a, z]) => z > a);
+  const heeftSlaap = dagen.some(d => slaapIn(d).length);
+  const sx = (t, d) => pl + (t - d) / (eindVan(d) - d) * (W - pl - pr), f = x => x.toFixed(1);
+  let g = '';
+  for (const u of [6, 12, 18]) { const x = f(pl + u / 24 * (W - pl - pr)); g += `<line class="b-grid" x1="${x}" x2="${x}" y1="${top}" y2="${top + n * stap - 4}"/>`; }
+  dagen.forEach((d, i) => {
+    const y = top + i * stap, ly = y + rowH + 6;
+    g += `<rect class="r-bg" data-r="${i}" x="${pl}" y="${y}" width="${W - pl - pr}" height="${rowH}" rx="4"/>`;
+    g += `<text class="b-lbl" x="${pl - 5}" y="${y + 12}" text-anchor="end">${esc(new Date(d).toLocaleDateString('nl-NL', { weekday:'short', day:'numeric' }))}</text>`;
+    for (const [a, z] of slaapIn(d)) g += `<rect class="t-slaap" x="${f(sx(a, d))}" y="${y + 1}" width="${f(Math.max(1.5, sx(z, d) - sx(a, d)))}" height="${rowH - 2}" rx="2"/>`;
+    for (const t of van(['borst', 'fles'], d)) g += `<rect class="b-accent" x="${f(sx(t, d) - 1.5)}" y="${y}" width="3" height="${rowH}" rx="1"/>`;
+    for (const t of van(['plas'], d)) g += `<circle class="b-s1" cx="${f(sx(t, d))}" cy="${ly}" r="3"/>`;
+    for (const t of van(['poep'], d)) { const x = sx(t, d), py = ly + 8; g += `<path class="b-s2" d="M${f(x)},${py - 4}L${f(x + 4)},${py}L${f(x)},${py + 4}L${f(x - 4)},${py}Z"/>`; }
+    if (!i) g += `<line class="r-nu" x1="${f(sx(nu, d))}" x2="${f(sx(nu, d))}" y1="${y - 2}" y2="${y + rowH + 18}"/>`;
+    g += `<rect class="b-hit" data-i="${i}" x="0" y="${y - 2}" width="${W}" height="${stap}"/>`;
+  });
+  for (let u = 0; u <= 24; u += 6)
+    g += `<text class="b-lbl" x="${f(pl + u / 24 * (W - pl - pr))}" y="${H - 2}" text-anchor="${u === 0 ? 'start' : u === 24 ? 'end' : 'middle'}">${String((new Date(d0).getHours() + u) % 24).padStart(2, '0')}:${ritmeStart().slice(3)}</text>`;
+  const box = h('div', { class:'bars' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tijdlijn per dag">${g}</svg>`;
+  const read = h('div', { class:'readout' });
+  const show = i => {
+    const d = dagen[i], sl = slaapIn(d).reduce((m, [a, z]) => m + z - a, 0), v = van(['borst', 'fles'], d).length;
+    box.querySelectorAll('.r-bg').forEach(el => el.classList.toggle('t-sel', +el.dataset.r === i));
+    read.replaceChildren(h('strong', {}, i ? shortD(d) : `Sinds ${ritmeStart()}`), `  ${v} voeding${v === 1 ? '' : 'en'} · 💧 ${van(['plas'], d).length} · 💩 ${van(['poep'], d).length}${sl ? ` · 😴 ${durTxt(sl)}` : ''}`);
+  };
+  box.addEventListener('click', ev => { const i = ev.target.dataset?.i; if (i != null) show(+i); });
+  show(0);
+  return card(`Tijdlijn${multi() ? ' · ' + b.naam : ''}`,
+    h('p', { class:'muted', style:'margin:0 0 4px;font-size:.82rem' }, `De laatste 7 dagen, van ${ritmeStart()} tot ${ritmeStart()} de volgende ochtend. Tik op een dag voor de aantallen.`),
+    h('div', { class:'legend', style:'margin-bottom:6px' }, heeftSlaap ? h('span', {}, h('i', { class:'l-slaap' }), 'Slaap') : null,
+      [['voed', 'Voeding'], ['plas', 'Plasluier'], ['poep', 'Poepluier']].map(([k, l]) => h('span', {}, h('i', { class:'l-' + k }), l))),
+    read, box);
+}
 function viewStats() {
   const b = baby(), n = S.statDays;
   const days = statDays(n), mine = forBaby(b.babyId), kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
@@ -2152,7 +2201,7 @@ function viewTimeline() {
     h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
   const exp = h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
   if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
-  if (S.tlMode === 'grafiek') return [card(null, seg), ...viewStats()];
+  if (S.tlMode === 'grafiek') return [card(null, seg), tijdlijnKaart(baby()), ...viewStats()];
   if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),

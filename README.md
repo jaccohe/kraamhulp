@@ -16,6 +16,7 @@ The app itself is in Dutch.
 - **Optional parts** (off by default, under Instellingen → Onderdelen): reminders, sleep prediction with rhythm
 - **Reminders**: your own reminders (e.g. pumping or a medicine), once or repeating, for everyone sharing the log or only for you; optionally a reminder when the next medicine dose is allowed
 - **Sleep prediction**: when the baby will probably be tired again, based on the wake window for the (corrected) age and on the baby's own logged sleep
+- **Timeline chart**: at the top of Grafieken, one horizontal bar per day for the last 7 days with sleep and feedings, and wet and dirty diapers below it; tap a day for its counts
 - **Rhythm (Ritme)**: a 7-day pattern of sleep and feedings, daytime vs. night sleep, and a day plan (feed – awake – sleep) from your chosen start of day to bedtime, compared with what really happened
 - **Mother's recovery**: temperature, pain (0–10), blood loss and mood, with alerts for fever, heavy blood loss and feeling low
 - **Milk stock**: pumped milk in the fridge, freezer or freezer compartment, oldest first, with the shelf life from the Voedingscentrum (fridge 3 days, freezer 6 months, freezer compartment 2 weeks, thawed 24 hours); give a portion straight from the bottle form, thaw it or throw it away

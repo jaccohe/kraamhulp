@@ -647,3 +647,28 @@ test('Vandaag past op smalle schermen, ook in nachtmodus', async ({ page }) => {
     }
   }
 });
+
+test('horizontale tijdlijn bij Grafieken toont voedingen, luiers en slaap per dag', async ({ page }) => {
+  const nu = new Date('2026-06-10T14:00:00+02:00').getTime();
+  await page.clock.install({ time: nu });
+  const op = (id, type, tijd, waarde = '') => ({ id, tijdstip: new Date(tijd).toISOString(), babyId: 'b1', type, waarde, eenheid: '', details: {}, notitie: '', door: 'Testouder', aangemaakt: new Date(tijd).toISOString(), status: 'actief' });
+  const log = sorteer([
+    op('a', 'borst', '2026-06-10T08:00:00+02:00', 15), op('b', 'plas', '2026-06-10T08:30:00+02:00'),
+    // vóór 07:00 hoort bij de dag ervoor
+    op('c', 'fles', '2026-06-10T05:00:00+02:00', 60), op('d', 'poep', '2026-06-09T12:00:00+02:00'),
+  ]);
+  const errors = await openApp(page, seedLog({ log }));
+  await naarTab(page, 'tijdlijn');
+  await page.getByRole('button', { name: 'Grafieken' }).click();
+  const kaart = page.locator('section.card', { has: page.locator('h2', { hasText: /^Tijdlijn$/ }) });
+  await expect(kaart.locator('.r-bg')).toHaveCount(7);
+  await expect(kaart.locator('.readout')).toHaveText(/Sinds 07:00\s+1 voeding · 💧 1 · 💩 0$/);
+  await expect(kaart.locator('.legend')).not.toContainText('Slaap');
+  await kaart.locator('.b-hit').nth(1).click();
+  await expect(kaart.locator('.readout')).toHaveText(/1 voeding · 💧 0 · 💩 1$/);
+  await page.evaluate(e => { S.log.push(e); render(); }, op('s', 'slaap', '2026-06-10T09:00:00+02:00', 90));
+  await expect(kaart.locator('.legend')).toContainText('Slaap');
+  await expect(kaart.locator('.readout')).toContainText('😴 1u 30m');
+  await expect(kaart.locator('.t-slaap')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
