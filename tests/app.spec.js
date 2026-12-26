@@ -56,6 +56,41 @@ test('slaap achteraf invoeren telt mee in Vandaag en de grafiek', async ({ page 
   expect(errors).toEqual([]);
 });
 
+test('begintijd van slaap achteraf volgt de duur, tot je hem zelf aanpast', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T09:37:00Z'));   // 10:37 in Nederland
+  const errors = await openApp(page);
+  await quick(page, 'Slaap').click();
+  const duur = dlg(page).getByLabel(/duur/), begin = dlg(page).getByLabel('In slaap gevallen om');
+  await expect(begin).toHaveValue('2026-12-26T10:37');
+  await duur.pressSequentially('20');
+  await expect(begin).toHaveValue('2026-12-26T10:17');
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Slaap opgeslagen');
+  expect((await queued(page))[0].rows[0]).toContain('2026-12-26T09:17:00.000Z');
+  // zelf aangepast: de duur verandert de tijd niet meer
+  await quick(page, 'Slaap').click();
+  await begin.fill('2026-12-26T08:00');
+  await duur.fill('45');
+  await expect(begin).toHaveValue('2026-12-26T08:00');
+  expect(errors).toEqual([]);
+});
+
+test('ingevulde tijd klopt ook in de nacht dat de klok teruggaat', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-24T23:30:00Z'));   // 01:30 zomertijd
+  await openApp(page);
+  await quick(page, 'Slaap').click();
+  await expect(dlg(page).getByLabel('In slaap gevallen om')).toHaveValue('2026-10-25T01:30');
+});
+
+test('invoervelden volgen het donkere thema, zodat het kalendericoon zichtbaar is', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openApp(page);
+  const schema = thema => page.evaluate(t => { document.documentElement.dataset.theme = t; return getComputedStyle(document.querySelector('#dlg')).colorScheme; }, thema);
+  expect(await schema('auto')).toBe('dark');
+  expect(await schema('dark')).toBe('dark');
+  expect(await schema('light')).toBe('normal');
+});
+
 test('medicijn met interval waarschuwt bij een te vroege dosis', async ({ page }) => {
   const errors = await openApp(page);
   await naarTab(page, 'moeder');
