@@ -24,7 +24,7 @@ test('demoknop op de startpagina opent drie baby’s met ruim 30 dagen gegevens'
   expect(verzoeken.some(u => u.includes('/demo.js'))).toBe(true);
   const dagen = await page.evaluate(() => S.babies.map(b => new Set(S.log.filter(e => e.babyId === b.babyId).map(e => new Date(e.tijdstip).toDateString())).size));
   for (const n of dagen) expect(n).toBeGreaterThanOrEqual(30);
-  await page.getByRole('button', { name: 'Stoppen en inloggen' }).first().click();
+  await page.locator('#banner button').click();
   await expect(page.locator('.hero h1')).toHaveText('Kraamhulp');
   await expect(page.locator('#banner')).toBeHidden();
   expect(errors).toEqual([]);

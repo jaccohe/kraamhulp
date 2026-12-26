@@ -145,7 +145,7 @@
   #toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 14px;
            border-radius:12px; display:flex; gap:8px; align-items:center; z-index:20; max-width:92vw; }
   #banner { background:var(--warn-bg); padding:10px 16px; text-align:center; }
-  #banner.demo { position:sticky; top:0; z-index:6; display:flex; align-items:center; justify-content:center; gap:8px; padding:8px 14px; font-size:.88rem; }
+  #banner.demo { width:100%; display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding:4px 4px 4px 12px; border-radius:12px; font-size:.85rem; }
   #banner.demo[hidden] { display:none; }
   #banner button { margin-left:8px; padding:6px 10px; }
   .badge { font-size:.75rem; background:var(--accent-soft); color:var(--text); padding:3px 8px; border-radius:20px; font-weight:normal; }
@@ -271,7 +271,7 @@
          box-shadow:0 6px 18px #d9777f55; }
   .cta:disabled { box-shadow:none; }
   .cta-sub { margin:10px 0 0; font-size:.82rem; color:var(--muted); }
-  button.naardemo { font-weight:normal; margin-top:6px; padding:10px; font-size:.82rem; color:var(--muted); text-decoration:underline; }
+  button.naardemo { margin-top:16px; padding:10px 22px; border:1.5px solid var(--accent); border-radius:14px; font-size:.95rem; }
   .feat { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
   .feat div { background:var(--card); border-radius:16px; padding:14px; box-shadow:0 1px 3px #0000000d; font-size:.88rem; line-height:1.35; }
   .feat span { display:block; font-size:1.6rem; margin-bottom:6px; }
@@ -2042,8 +2042,8 @@ function viewWelcome() {
       h('button', { class:'cta', onclick:login, disabled:!(S.tokenClient || S.server) || offline },
         offline ? 'Geen internetverbinding' : !(S.tokenClient || S.server) ? 'Even geduld…' : back ? 'Doorgaan met Google' : 'Inloggen met Google'),
       h('p', { class:'cta-sub' }, offline ? 'Verbind met internet om in te loggen.' : 'Gratis · geen account bij ons nodig · je gebruikt je eigen Google-account'),
-      // bewust klein: inloggen is de hoofdknop
-      offline ? null : h('button', { class:'link naardemo', onclick:() => location.assign('?demo') }, 'Eerst rondkijken in de demo')),
+      // rustiger dan de inlogknop: inloggen is de hoofdknop
+      offline ? null : h('button', { class:'link naardemo', onclick:() => location.assign('?demo') }, 'Bekijk eerst de demo')),
     h('div', { class:'feat fade d1' },
       feat('🍼', 'Met één tik', 'Borst, fles, luiers en temperatuur'),
       feat('👨‍👩‍👧', 'Samen', 'Met je partner en de kraamzorg'),
@@ -3371,7 +3371,8 @@ function stopDemo() { location.assign(location.pathname); }
 function startDemo() {
   const b = $('banner');
   b.classList.add('demo');
-  b.replaceChildren(h('span', {}, h('strong', {}, 'Demo'), ' met voorbeeldgegevens. Niets wordt bewaard.'), h('button', { onclick:stopDemo }, 'Stoppen en inloggen'));
+  b.replaceChildren(h('span', {}, h('strong', {}, 'Demo'), ' met voorbeeldgegevens'), h('button', { onclick:stopDemo }, 'Stop demo'));
+  document.querySelector('header').append(b);   // zo blijft de balk bij het scrollen in beeld
   b.hidden = false;
   $('view').replaceChildren(card(null, h('p', { class:'muted' }, 'Demo laden…')));
   const el = h('script', { src:'demo.js?v=' + APP_VERSION });
