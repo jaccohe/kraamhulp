@@ -1221,6 +1221,8 @@ function slaapVoorspelling(id = S.babyId) {
 function slaapCard(naam) {
   const b = baby(), p = slaapVoorspelling();
   if (!b.geboortemoment && p.geen) return null;
+  // eerder wel bijgehouden maar nu niet meer: dan hoort de kaart ook weg
+  if (p.geen && slaapLijst(b.babyId).length && !wordtGelogd(['slaap'])) return null;
   const head = cardHead(`Slaap${naam ? ' · ' + naam : ''}`, h('button', { class:'link', onclick:() => goTo('tijdlijn', 'ritme') }, 'Ritme'));
   const normTxt = `Wakkertijd bij ${p.norm.label}: ${p.norm.min}–${p.norm.max} min` + (p.eigen.wakker ? ` · bij ${b.naam || 'je baby'} meestal ${durTxt(p.eigen.wakker * 6e4)}` : '');
   const jong = p.norm.dagen != null && p.norm.dagen < 42;
@@ -2219,7 +2221,7 @@ function viewToday() {
       knoppen.map(quickButton),
       // Meer vult de rest van de rij, zodat er geen gat ontstaat
       h('button', { class:'meer', style:`--rest:${4 - knoppen.length % 4};--rest2:${2 - knoppen.length % 2}`, onclick:openMore, 'aria-label':'Meer registreren, zoals medicijn, gewicht, lengte en notitie' }, h('span', {}, '＋'), 'Meer')),
-      DEMO && S.uitleg?.[S.babyId] ? h('div', { class:'signal info', style:'margin:12px 0 0' }, S.uitleg[S.babyId]) : null));
+      DEMO && S.uitleg?.[S.babyId] ? h('p', { class:'note', style:'margin-top:10px' }, S.uitleg[S.babyId]) : null));
   } else {
     out.push(card(null, h('span', { class:'badge' }, 'Alleen-lezen'),
       h('p', { class:'muted' }, 'Je hebt leesrechten op dit logboek. Vraag de eigenaar om bewerkrechten als je zelf wilt registreren.')));
