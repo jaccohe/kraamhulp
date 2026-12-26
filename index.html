@@ -157,6 +157,8 @@
   nav button { flex:1; background:none; color:var(--muted); border-radius:0; display:flex; flex-direction:column; align-items:center; font-size:.75rem; padding:8px; }
   nav button span { font-size:1.3rem; }
   nav button.active { color:var(--accent); font-weight:600; }
+  nav button span { position:relative; }
+  nav button.let span::after { content:''; position:absolute; top:1px; right:-7px; width:9px; height:9px; border-radius:50%; background:var(--danger); }
   #toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 14px;
            border-radius:12px; display:flex; gap:8px; align-items:center; z-index:20; max-width:92vw; }
   html { overscroll-behavior-x:none; }   /* opzij vegen is in de browser anders 'terug', en dan ben je de app uit */
@@ -447,7 +449,6 @@ const baby = () => S.babies.find(b => b.babyId === S.babyId) || {};
 const MOEDER_TYPES = ['kolven','herstel','voorraad','herinnering'];
 const isMoeder = e => MOEDER_TYPES.includes(e.type) || e.babyId === 'moeder';
 const forBaby = (id = S.babyId) => S.log.filter(e => !isMoeder(e) && e.babyId === id);
-const forView = (id = S.babyId) => S.log.filter(e => isMoeder(e) || e.babyId === id);
 const forMoeder = () => S.log.filter(isMoeder);
 const babyName = id => S.babies.find(b => b.babyId === id)?.naam || 'Baby';
 const multi = () => S.babies.length > 1;
@@ -637,7 +638,7 @@ function applyPending() {
   }
   // Meelezers krijgen registraties van de moeder nergens in de app te zien (ook geen herinnering voor een medicijn van de moeder).
   // Hier eruit gehaald, dus ook niet in de kopie op hun apparaat. In de Google Sheet zelf staan ze nog wel.
-  const priveMoeder = e => e.type === 'herinnering' ? /voor moeder \(mag weer\)$/.test(e.details?.tekst || '') : isMoeder(e);
+  const priveMoeder = e => e.type === 'herinnering' ? herMoeder(e) : isMoeder(e);
   S.log = S.log.filter(e => e.status !== 'verwijderd' && (S.canEdit || !priveMoeder(e))).sort(byTimeDesc);
 }
 function saveCache() {
@@ -934,17 +935,16 @@ function viewDays() {
   const out = [];
   if (!b.geboortemoment) out.push(card(null, h('p', { class:'muted', style:'margin:0' },
     'Vul bij Instellingen het geboortemoment in. Dan zie je het overzicht per levensdag, met de luiers-check voor de eerste 6 weken.')));
-  const mine = forBaby(b.babyId), kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
+  const mine = forBaby(b.babyId);
   for (const k of dayBuckets(b)) {
     const st = dayStats(entriesIn(mine, k.start, k.end));
     const min = k.day ? diaperMin(k.day, st.mostlyBottle) : null;
-    const kolfMl = sumVal(entriesIn(kolf, k.start, k.end));
-    if (!st.n && !k.current && !kolfMl) continue;
+    if (!st.n && !k.current) continue;
     const short = min && !k.current && st.n && (st.plas < min.plas || st.poep < min.poep);
     const stat = (label, v, flag, sub) => h('div', {}, h('small', { class:'muted' }, label), h('strong', { class:flag ? 'flag' : '' }, v), sub ? h('small', { class:'sub' }, sub) : null);
     const weinig = min && !k.current && st.n;
     const extra = [st.gewicht && st.slaapMin ? `${dur(st.slaapMin * 6e4)} slaap` : null,
-                   kolfMl ? `${kolfMl} ml gekolfd` : null, st.spugen ? `${st.spugen}× gespuugd` : null,
+                   st.spugen ? `${st.spugen}× gespuugd` : null,
                    st.medicijn ? `${st.medicijn}× medicijn` : null].filter(Boolean);
     out.push(h('section', { class:'card daycard' },
       h('h2', {}, k.day ? `Levensdag ${k.day}` : shortD(k.start), k.current ? h('span', { class:'badge' }, 'nu') : null, short ? ' ⚠️' : '',
@@ -1021,15 +1021,18 @@ function medSignals(id) {
 const herinneringen = () => !aan('toonHer') ? [] : S.log.filter(e => e.type === 'herinnering' && e.status === 'actief' && !e.details?.klaar
   && (!e.details?.alleen || e.details.alleen === localStorage.getItem('kh.naam')))
   .sort((a, b) => new Date(a.details.om) - new Date(b.details.om));
+// Herinneringen voor de moeder (kolven, een medicijn van de moeder, of gemaakt op het tabblad Moeder) staan alleen op dat tabblad
+const herMoeder = e => e.details?.voor === 'moeder' || /voor moeder \(mag weer\)$|\bkolven\b/i.test(e.details?.tekst || '');
 const herDue = () => herinneringen().filter(e => new Date(e.details.om).getTime() <= Date.now());
 const herhaalTxt = u => !u ? '' : u === 24 ? 'elke dag' : `elke ${fmtNum(u)} uur`;
 const dagTxt = t => { const d = new Date(t), n = new Date(); n.setHours(0, 0, 0, 0);
   const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - n) / 864e5);
   return diff === 0 ? hhmm(t) : diff === 1 ? `morgen ${hhmm(t)}` : diff === -1 ? `gisteren ${hhmm(t)}` : shortDT(t); };
-async function addHerinnering(tekst, om, herhaal, alleen) {
+async function addHerinnering(tekst, om, herhaal, alleen, moeder) {
   const details = { tekst, om:new Date(om).toISOString() };
   if (herhaal > 0) details.herhaal = herhaal;
   if (alleen) details.alleen = myName();
+  if (moeder) details.voor = 'moeder';
   return addEntry('herinnering', { details, babyId:'moeder' });
 }
 // Afvinken: eenmalig = klaar; herhalend = door naar de eerstvolgende keer ná nu
@@ -1049,15 +1052,16 @@ async function herLater(e, min) {
   await editEntry(e, { details:{ ...e.details, om:new Date(Date.now() + min * 6e4).toISOString() } });
   toast(`⏰ Over ${min} minuten opnieuw`);
 }
-const HER_SUGGESTIES = ['Kolven', 'Voeden', 'Medicijn geven', 'Vitamine D geven', 'Fles klaarmaken', 'Temperatuur opnemen', 'Consultatiebureau bellen', 'Zelf iets eten en drinken'];
+const HER_SUGGESTIES = ['Voeden', 'Medicijn geven', 'Vitamine D geven', 'Fles klaarmaken', 'Temperatuur opnemen', 'Consultatiebureau bellen'];
+const HER_SUGGESTIES_MOEDER = ['Kolven', 'Medicijn innemen', 'Temperatuur opnemen', 'Zelf iets eten en drinken', 'Verloskundige bellen'];
 function openHerinnering(e, preset = {}) {
-  const d = e?.details || {};
+  const d = e?.details || {}, moeder = e ? herMoeder(e) : preset.moeder;
   const inUren = [['0.5', 'Over een half uur'], ['1', 'Over 1 uur'], ['2', 'Over 2 uur'], ['3', 'Over 3 uur'], ['4', 'Over 4 uur'], ['tijd', 'Op een tijdstip…']];
   openForm({
-    title:e ? '⏰ Herinnering wijzigen' : '⏰ Herinnering', noBaby:true,
+    title:e ? '⏰ Herinnering wijzigen' : moeder ? '⏰ Herinnering voor moeder' : '⏰ Herinnering', noBaby:true,
     intro:'Je krijgt een melding op je telefoon als Kraamhulp open is of op de achtergrond draait. Het werkt dus niet als een wekker.',
     fields:[
-      { name:'tekst', label:'Waaraan?', type:'text', list:HER_SUGGESTIES, value:d.tekst || preset.tekst || '', focus:!e && !preset.tekst, placeholder:'bijv. kolven' },
+      { name:'tekst', label:'Waaraan?', type:'text', list:moeder ? HER_SUGGESTIES_MOEDER : HER_SUGGESTIES, value:d.tekst || preset.tekst || '', focus:!e && !preset.tekst, placeholder:moeder ? 'bijv. kolven' : 'bijv. voeden' },
       { name:'wanneer', label:'Wanneer?', type:'select', value:e ? 'tijd' : preset.wanneer || '3', options:inUren },
       { name:'om', label:'Tijdstip (bij "Op een tijdstip")', type:'datetime', value:toLocalInput(d.om || preset.om || Date.now() + 3 * 36e5) },
       { name:'herhaal', label:'Herhalen', type:'select', value:String(d.herhaal || preset.herhaal || ''),
@@ -1075,13 +1079,13 @@ function openHerinnering(e, preset = {}) {
         if (herhaal) details.herhaal = herhaal; else delete details.herhaal;
         if (v.voor === 'mij') details.alleen = myName(); else delete details.alleen;
         await editEntry(e, { details });
-      } else await addHerinnering(v.tekst, om, herhaal, v.voor === 'mij');
+      } else await addHerinnering(v.tekst, om, herhaal, v.voor === 'mij', moeder);
       toast(`⏰ Herinnering om ${dagTxt(om)}${herhaal ? ', ' + herhaalTxt(herhaal) : ''}`);
     },
   });
 }
-function herinneringCard() {
-  const list = herinneringen(), due = list.filter(e => new Date(e.details.om).getTime() <= Date.now());
+function herinneringCard(moeder = false) {
+  const list = herinneringen().filter(e => herMoeder(e) === moeder), due = list.filter(e => new Date(e.details.om).getTime() <= Date.now());
   const row = e => {
     const d = e.details, isDue = new Date(d.om).getTime() <= Date.now();
     return h('div', { class:'vit' + (isDue ? ' due' : '') },
@@ -1095,12 +1099,12 @@ function herinneringCard() {
         h('button', { class:isDue ? 'secondary' : 'link', style:isDue ? 'padding:7px 14px' : null, onclick:() => run(() => herKlaar(e)) }, isDue ? 'Gedaan' : num(d.herhaal) ? 'Overslaan' : 'Klaar')) : null);
   };
   if (!list.length && !S.canEdit) return null;
-  return card(null, cardHead('Herinneringen', S.canEdit ? h('button', { class:'link', onclick:() => openHerinnering() }, '+ Nieuw') : null),
-    list.length ? list.slice(0, due.length + 3).map(row) : h('p', { class:'line muted' }, 'Bijvoorbeeld voor kolven, een medicijn of de fles. Herhalen kan ook.'),
+  return card(null, cardHead('Herinneringen', S.canEdit ? h('button', { class:'link', onclick:() => openHerinnering(null, { moeder }) }, '+ Nieuw') : null),
+    list.length ? list.slice(0, due.length + 3).map(row) : h('p', { class:'line muted' }, moeder ? 'Bijvoorbeeld voor kolven of een medicijn. Herhalen kan ook.' : 'Bijvoorbeeld voor een medicijn of de fles. Herhalen kan ook.'),
     list.length > due.length + 3 ? h('p', { class:'note' }, `En nog ${list.length - due.length - 3} later.`) : null);
 }
 
-const medNames = () => [...new Map(S.log.filter(e => e.type === 'medicijn' && e.details?.naam).map(e => [medKey(e.details.naam), e.details.naam])).values()];
+const medNames = moeder => [...new Map(S.log.filter(e => e.type === 'medicijn' && e.details?.naam && isMoeder(e) === moeder).map(e => [medKey(e.details.naam), e.details.naam])).values()];
 
 // ================== MOEDER: HERSTEL ==================
 const lastHerstel = () => forMoeder().find(e => e.type === 'herstel' && e.status === 'actief');
@@ -1520,26 +1524,21 @@ function tijdlijnKaart(b) {
       [['voed', 'Voeding'], ['plas', 'Plasluier'], ['poep', 'Poepluier']].map(([k, l]) => h('span', {}, h('i', { class:'l-' + k }), l))),
     read, box);
 }
-function viewStats() {
-  const b = baby(), n = S.statDays;
-  const days = statDays(n), mine = forBaby(b.babyId), kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
-  // Voor de trend tellen alleen volle dagen: niet vandaag, niet de dag waarop het registreren begon, en geen dagen waarop dit niet is bijgehouden
-  const begin = (list, ...types) => list.reduce((m, e) => e.status === 'actief' && types.includes(e.type) ? Math.min(m, new Date(e.tijdstip).getTime()) : m, Infinity);
-  const sinds = { voed:begin(mine, 'borst', 'fles'), luier:begin(mine, 'plas', 'poep'), slaap:begin(mine, 'slaap'), kolf:begin(kolf, 'kolven') };
-  const rows = days.map(d => {
-    const st = dayStats(entriesIn(mine, d.start, d.end));
-    const vol = k => !d.today && d.start > sinds[k];
-    const voedT = vol('voed') && st.voedingen > 0, luierT = vol('luier') && st.plas + st.poep > 0, kolfT = vol('kolf');
-    return { trend:{ voed:voedT, borst:voedT, fles:voedT, plas:luierT, poep:luierT, slaap:vol('slaap') && st.slaapMin > 0, kolf:kolfT, kolfL:kolfT, kolfR:kolfT },
-              label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
-             full:shortD(d.start), part:d.today,
-             v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep, kolf:sumVal(entriesIn(kolf, d.start, d.end)),
-                 kolfL:kolfKant(entriesIn(kolf, d.start, d.end), 'links'), kolfR:kolfKant(entriesIn(kolf, d.start, d.end), 'rechts'),
-                 slaap:Math.round(st.slaapMin / 6) / 10 } };
+// Hulpjes voor de staafgrafieken per dag (Tijdlijn en Moeder)
+const begin = (list, ...types) => list.reduce((m, e) => e.status === 'actief' && types.includes(e.type) ? Math.min(m, new Date(e.tijdstip).getTime()) : m, Infinity);
+const dagRij = (d, n) => ({ label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
+  full:shortD(d.start), part:d.today });
+const periodeKnoppen = () => h('div', { class:'seg' }, [7, 14, 30].map(k => h('button', { class:S.statDays === k ? 'active' : '', onclick:() => { S.statDays = k; render(); } }, `${k} dagen`)));
+const kolfRijen = n => {
+  const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief'), sinds = begin(kolf, 'kolven');
+  return statDays(n).map(d => {
+    const l = entriesIn(kolf, d.start, d.end), t = !d.today && d.start > sinds;
+    return { ...dagRij(d, n), trend:{ kolf:t, kolfL:t, kolfR:t }, v:{ kolf:sumVal(l), kolfL:kolfKant(l, 'links'), kolfR:kolfKant(l, 'rechts') } };
   });
+};
+function statHulp(rows) {
   const full = rows.filter(r => !r.part), avg = k => full.length ? full.reduce((a, r) => a + r.v[k], 0) / full.length : 0;
   const has = k => rows.some(r => r.v[k]);
-  const seg = h('div', { class:'seg' }, [7, 14, 30].map(k => h('button', { class:n === k ? 'active' : '', onclick:() => { S.statDays = k; render(); } }, `${k} dagen`)));
   const tableBtn = (cols) => {
     const t = h('table', { class:'data', hidden:true },
       h('tr', {}, h('th', {}, 'Dag'), cols.map(([, l]) => h('th', {}, l))),
@@ -1553,10 +1552,37 @@ function viewStats() {
     const t = delen.map(([k, e, w, d, naam]) => { const x = trendTekst(rows, k, e, w, d); return x && (naam ? `${naam} ${x}` : x[0].toUpperCase() + x.slice(1)); }).filter(Boolean);
     return t.length ? h('p', { class:'trend' }, t.map(x => h('span', {}, x))) : null;
   };
+  return { has, tableBtn, avgTxt, trendTxt };
+}
+// Kolfgrafiek op het tabblad Moeder
+function kolfCard() {
+  if (!S.log.some(e => e.type === 'kolven' && e.status === 'actief')) return null;
+  const rows = kolfRijen(S.statDays), { tableBtn, avgTxt, trendTxt } = statHulp(rows);
+  return card('🥛 Gekolfd per dag (ml)', periodeKnoppen(), avgTxt('kolf', 'ml'), trendTxt(['kolf', 'ml']),
+    h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Links'), h('span', {}, h('i', { class:'l-s2' }), 'Rechts'),
+      ['kolfL', 'kolfR'].some(k => trendLijn(rows, k)) ? h('span', {}, h('i', { class:'l-trend' }), 'Trend') : null),
+    barChart('kolf', rows, [{ key:'kolfL', cls:'b-s1', name:'L' }, { key:'kolfR', cls:'b-s2', name:'R' }], 'ml'),
+    tableBtn([['kolf', 'Totaal'], ['kolfL', 'Links'], ['kolfR', 'Rechts']]));
+}
+function viewStats() {
+  const b = baby(), n = S.statDays;
+  const days = statDays(n), mine = forBaby(b.babyId);
+  // Voor de trend tellen alleen volle dagen: niet vandaag, niet de dag waarop het registreren begon, en geen dagen waarop dit niet is bijgehouden
+  const sinds = { voed:begin(mine, 'borst', 'fles'), luier:begin(mine, 'plas', 'poep'), slaap:begin(mine, 'slaap') };
+  const rows = days.map(d => {
+    const st = dayStats(entriesIn(mine, d.start, d.end));
+    const vol = k => !d.today && d.start > sinds[k];
+    const voedT = vol('voed') && st.voedingen > 0, luierT = vol('luier') && st.plas + st.poep > 0;
+    return { trend:{ voed:voedT, borst:voedT, fles:voedT, plas:luierT, poep:luierT, slaap:vol('slaap') && st.slaapMin > 0 },
+             ...dagRij(d, n),
+             v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep,
+                 slaap:Math.round(st.slaapMin / 6) / 10 } };
+  });
+  const { has, tableBtn, avgTxt, trendTxt } = statHulp(rows);
   const metId = (id, sec) => { sec.dataset.graf = id; return sec; };
-  const out = [card(multi() ? `Grafieken · ${b.naam}` : null, seg,
+  const out = [card(multi() ? `Grafieken · ${b.naam}` : null, periodeKnoppen(),
     h('p', { class:'muted', style:'margin:0;font-size:.82rem' }, 'Per kalenderdag (00:00–24:00). Vandaag is lichter, want die dag is nog niet voorbij. Tik op een staaf voor de waarde.'),
-    ['voed', 'borst', 'fles', 'plas', 'poep', 'slaap', 'kolfL', 'kolfR'].some(k => trendLijn(rows, k))
+    ['voed', 'borst', 'fles', 'plas', 'poep', 'slaap'].some(k => trendLijn(rows, k))
       ? h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-trend' }), 'Trend (uitschieters tellen minder mee)')) : null)];
   out.push(metId('voedingen', card('🍼 Voedingen per dag', avgTxt('voed'), trendTxt(['voed', '', true]), barChart('voed', rows, [{ key:'voed', cls:'b-accent' }], 'voedingen'), tableBtn([['voed', 'Voedingen']]))));
   if (has('borst')) out.push(card('🤱 Borstvoeding (minuten)', avgTxt('borst', 'min'), trendTxt(['borst', 'min']), barChart('borst', rows, [{ key:'borst', cls:'b-accent' }], 'min'), tableBtn([['borst', 'Minuten']])));
@@ -1567,10 +1593,6 @@ function viewStats() {
     tableBtn([['plas', 'Plas'], ['poep', 'Poep']]))));
   if (has('slaap')) out.push(metId('slaap', card('😴 Slaap (uren)', avgTxt('slaap', 'uur'), trendTxt(['slaap', 'uur', true, 1]), barChart('slaap', rows, [{ key:'slaap', cls:'b-accent', d:1 }], 'uur'), tableBtn([['slaap', 'Uren', 1]]),
     h('p', { class:'muted', style:'margin:6px 0 0;font-size:.82rem' }, 'Een slaap telt mee op de dag waarop hij begon. Alleen geregistreerde slaap telt mee.'))));
-  if (has('kolf')) out.push(card('🥛 Gekolfd door moeder (ml)', avgTxt('kolf', 'ml'), trendTxt(['kolf', 'ml']),
-    h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Links'), h('span', {}, h('i', { class:'l-s2' }), 'Rechts')),
-    barChart('kolf', rows, [{ key:'kolfL', cls:'b-s1', name:'L' }, { key:'kolfR', cls:'b-s2', name:'R' }], 'ml'),
-    tableBtn([['kolf', 'Totaal'], ['kolfL', 'Links'], ['kolfR', 'Rechts']])));
   return out;
 }
 
@@ -2046,13 +2068,14 @@ function onQuick(type, opts = {}) {
     });
 
     case 'medicijn': {
-      const voor = opts.voor || S.babyId;
+      // Op het tabblad Moeder altijd voor de moeder, elders alleen voor een baby
+      const moeder = opts.voor === 'moeder';
       return openForm({
-        title:'💉 Medicijn', noBaby:true,
+        title:moeder ? '💉 Medicijn voor moeder' : '💉 Medicijn', noBaby:true,
         intro:'Volg altijd de bijsluiter of het advies van je arts of verloskundige.',
         fields:[
-          { name:'voor', label:'Voor', type:'select', value:voor, options:[...S.babies.map(b => [b.babyId, b.naam || 'Baby']), ['moeder', 'Moeder']] },
-          { name:'naam', label:'Medicijn', type:'text', list:medNames(), placeholder:'bijv. paracetamol', focus:true },
+          !moeder && multi() ? { name:'voor', label:'Voor', type:'select', value:S.babyId, options:S.babies.map(b => [b.babyId, b.naam || 'Baby']) } : null,
+          { name:'naam', label:'Medicijn', type:'text', list:medNames(moeder), placeholder:'bijv. paracetamol', focus:true },
           { name:'dosis', label:'Dosis (optioneel)', type:'text', placeholder:'bijv. 500 mg of 2,5 ml' },
           { name:'interval', label:'Minimaal aantal uur tot de volgende dosis (optioneel)', type:'number', placeholder:'leeg = vorige keer gebruiken' },
           aan('toonHer') ? { name:'herinner', label:'Herinnering als de volgende dosis mag?', type:'select', options:[['', 'Nee'], ['ja', 'Ja (alleen met een aantal uur)']] } : null,
@@ -2060,6 +2083,7 @@ function onQuick(type, opts = {}) {
         ],
         onSubmit:async v => {
           if (!v.naam) return invalid('Vul de naam van het medicijn in.');
+          v.voor = moeder ? 'moeder' : v.voor || S.babyId;
           const vorige = lastMed(v.voor, v.naam);
           let interval = num(v.interval);
           if (v.interval && !(interval > 0 && interval <= 72)) return invalid('Vul het aantal uur in (bijv. 6).');
@@ -2072,7 +2096,7 @@ function onQuick(type, opts = {}) {
           await addEntry('medicijn', { details, tijdstip:t, babyId:v.voor });
           const volgende = new Date(t).getTime() + interval * 36e5;
           if (v.herinner && interval > 0 && volgende > Date.now())
-            await addHerinnering(`${v.naam}${v.dosis ? ' ' + v.dosis : ''} ${v.voor === 'moeder' ? 'voor moeder' : 'voor ' + babyName(v.voor)} (mag weer)`, volgende, 0, false);
+            await addHerinnering(`${v.naam}${v.dosis ? ' ' + v.dosis : ''} ${v.voor === 'moeder' ? 'voor moeder' : 'voor ' + babyName(v.voor)} (mag weer)`, volgende, 0, false, moeder);
           toast(`💉 ${v.naam} opgeslagen${v.voor === 'moeder' ? ' voor moeder' : multi() ? ' voor ' + babyName(v.voor) : ''}`);
         },
       });
@@ -2341,6 +2365,18 @@ function sigLine(list) {
 }
 const fullSig = list => list.map(x => h('div', { class:`signal ${x.lvl}` }, x.txt));
 
+function timerCard(e) {
+  const kant = e.details?.kant, kolf = e.type === 'kolven', wie = !kolf && multi() ? `${babyName(e.babyId)} · ` : '';
+  return card(null, h('div', { class:'timer' },
+    h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kolf ? '' : kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
+      h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00')),
+    S.canEdit ? h('div', { class:'row' },
+      h('button', { onclick:() => kolf ? stopKolven(e) : run(() => stopTimer(e)) }, e.type === 'slaap' ? '⏰ Wakker' : kolf ? '⏹ Klaar' : '⏹ Stop'),
+      e.type === 'borst' ? h('button', { class:'secondary', onclick:() => run(async () => {
+        await stopTimer(e); await startBorst(kant === 'links' ? 'rechts' : 'links', e.babyId); }) }, '⇄ Wissel kant') : null,
+      h('button', { class:'link', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'Annuleren')) : null));
+}
+
 function viewToday() {
   if (!S.babies.length) return [card('Nog geen baby',
     h('p', {}, 'Voeg eerst een baby toe om te kunnen registreren.'),
@@ -2356,32 +2392,17 @@ function viewToday() {
   const bb = baby();
   const out = [];
 
-  // Timers van alle baby's blijven zichtbaar (handig bij een tweeling)
-  for (const e of running()) {
-    const kant = e.details?.kant, kolf = e.type === 'kolven';
-    const wie = kolf ? 'Moeder · ' : multi() ? `${babyName(e.babyId)} · ` : '';
-    out.push(card(null, h('div', { class:'timer' },
-      h('div', {}, h('div', {}, `${wie}${TYPES[e.type].icon} ${TYPES[e.type].label} ${kolf ? '' : kant || ''} · gestart ${fmtTime(e.tijdstip)} door ${e.door}`),
-        h('div', { class:'big', dataset:{ start:e.tijdstip } }, '0:00')),
-      S.canEdit ? h('div', { class:'row' },
-        h('button', { onclick:() => kolf ? stopKolven(e) : run(() => stopTimer(e)) }, e.type === 'slaap' ? '⏰ Wakker' : kolf ? '⏹ Klaar' : '⏹ Stop'),
-        e.type === 'borst' ? h('button', { class:'secondary', onclick:() => run(async () => {
-          await stopTimer(e); await startBorst(kant === 'links' ? 'rechts' : 'links', e.babyId); }) }, '⇄ Wissel kant') : null,
-        h('button', { class:'link', onclick:() => run(() => editEntry(e, { status:'verwijderd' })) }, 'Annuleren')) : null)));
-  }
+  // Timers van alle baby's blijven zichtbaar (handig bij een tweeling); de kolftimer staat op het tabblad Moeder
+  for (const e of running()) if (!isMoeder(e)) out.push(timerCard(e));
 
   // Signalen; wat elders op dit scherm al staat (volgende voeding, vitamines) laten we hier weg
   // alleen koorts staat groot bovenaan; de rest is een kleine regel in de kaart Vandaag
   const sig = signals().filter(x => !x.dup);
   const sigDanger = sig.filter(x => x.lvl === 'danger');
-  // Van de moeder: koorts groot, andere aandachtspunten klein; de rest staat op het tabblad Moeder
-  // (meelezers zien de gezondheid van de moeder niet)
-  const msig = S.canEdit ? moederSignals().filter(x => !x.med) : [];
-  sigDanger.push(...msig.filter(x => x.lvl === 'danger'));
   if (sigDanger.length) out.push(card(null, fullSig(sigDanger), h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
 
   // Herinneringen die nu aan de beurt zijn staan bovenaan, de rest verderop
-  const herNu = herDue().length > 0;
+  const herNu = herDue().some(e => !herMoeder(e));
   if (herNu) out.push(herinneringCard());
 
   const feest = mijlpaalCard(bb);
@@ -2438,11 +2459,11 @@ function viewToday() {
     sleeping() || wordtGelogd(['slaap']) ? stat('Slaap', sleeping() ? 'slaapt nu' : of('slaap').length ? dur(sum(of('slaap')) * 6e4) : '–', null, 'slaap') : null,
   ].filter(Boolean);
   out.push(card(null,
-    cardHead(naam ? `Vandaag · ${naam}` : 'Vandaag', h('button', { class:'link', onclick:openHandover }, '🔄 Overdracht')),
+    cardHead(naam ? `Vandaag · ${naam}` : 'Vandaag', h('button', { class:'link', onclick:() => openHandover() }, '🔄 Overdracht')),
     kern.length ? h('div', { class:'stats' + (kern.length < 3 ? ' twee' : '') }, kern) : null,
     extra.length ? h('p', { class:'note' }, extra.join(' · ')) : null,
     luiers,
-    sigLine([...sig.filter(x => x.lvl !== 'danger'), ...msig.filter(x => x.lvl !== 'danger').map(x => ({ ...x, txt:`Moeder: ${x.txt}` }))]),
+    sigLine(sig.filter(x => x.lvl !== 'danger')),
     vacRegel(bb)));
 
   // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
@@ -2464,21 +2485,30 @@ function viewToday() {
 
   if (!herNu && aan('toonHer')) out.push(herinneringCard());
 
-  const recent = forView().filter(e => e.status === 'actief' && e.type !== 'herinnering').slice(0, 4);
+  const recent = mine.filter(e => e.status === 'actief' && e.type !== 'herinnering').slice(0, 4);
   out.push(card(null, cardHead('Laatste registraties', recent.length ? h('button', { class:'link', onclick:() => goTo('tijdlijn', 'lijst') }, 'Alles bekijken') : null),
     recent.length ? h('ul', { class:'list' }, recent.map(entryRow)) : h('p', { class:'muted' }, 'Nog niets geregistreerd.')));
   return out;
 }
 
-// Alles van de moeder bij elkaar; koorts en andere aandachtspunten staan ook op Vandaag
+// Alles van de moeder staat alleen hier; op Vandaag blijft alleen de knop Kolven. Een stip op het tabblad laat zien dat er
+// iets is om naar te kijken (koorts, veel bloedverlies of een herinnering), want dat staat dus niet op Vandaag.
+const moederLet = () => moederSignals().some(x => x.lvl !== 'info') || herDue().some(herMoeder);
+function moederStip() {
+  const knop = document.querySelector('#nav [data-view="moeder"]'), stip = S.loaded && S.canEdit && moederLet();
+  knop.classList.toggle('let', stip);
+  if (stip) knop.setAttribute('aria-label', 'Moeder, er is een aandachtspunt'); else knop.removeAttribute('aria-label');
+}
 function viewMoeder() {
   const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
   const kolfVandaag = kolf.filter(e => new Date(e.tijdstip) >= todayStart());
   const hs = lastHerstel(), msig = moederSignals(), loopt = kolving();
-  return [card('Moeder',
+  const lijst = forMoeder().filter(e => e.type !== 'herinnering' && e.status === 'actief'), alles = S.moederAlles;
+  const her = aan('toonHer') ? herinneringCard(true) : null, herNu = herDue().some(herMoeder);
+  return [loopt ? timerCard(loopt) : null, herNu ? her : null, card(null,
+      cardHead('Moeder', h('button', { class:'link', onclick:() => openHandover(true) }, '🔄 Overdracht')),
       fullSig(msig.filter(x => x.lvl === 'danger')),
       msig.filter(x => x.med).map(x => h('p', { class:'line' }, x.txt)),
-      loopt ? h('p', { class:'line' }, `🥛 Kolven loopt sinds ${fmtTime(loopt.tijdstip)}`) : null,
       kolf.length ? h('p', { class:'line' }, `🥛 Vandaag ${sumVal(kolfVandaag)} ml gekolfd (${kolfVandaag.length}×${kolfVandaag.length ? `: links ${kolfKant(kolfVandaag, 'links')} · rechts ${kolfKant(kolfVandaag, 'rechts')}` : ''}) · laatst ${ago(kolf[0].tijdstip)}`) : null,
       hs ? h('p', { class:'line' }, `❤️‍🩹 Herstel ${ago(hs.tijdstip)}: ${describe(hs).replace(/^Herstel moeder · ?/, '') || hs.notitie || '–'}`) : null,
       !kolf.length && !hs && !msig.length && !loopt ? h('p', { class:'line muted' }, 'Kolven, herstel en medicijnen van de moeder.') : null,
@@ -2486,30 +2516,36 @@ function viewMoeder() {
         [['kolven', '🥛', 'Kolven'], ['herstel', '❤️‍🩹', 'Herstel'], ['medicijn', '💉', 'Medicijn'], ['voorraad', '🧊', 'Voorraad']].map(([k, i, l]) =>
           h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`))) : null,
       sigLine(msig.filter(x => x.lvl !== 'danger' && !x.med))),
-    voorraadCard()];
+    voorraadCard(), herNu ? null : her, kolfCard(),
+    lijst.length ? card(null, cardHead('Registraties', lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.moederAlles = !alles; render(); } }, alles ? 'Minder tonen' : 'Alles bekijken') : null),
+      h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:() => openExport(true) }, '📄 Overzicht afdrukken of als PDF opslaan'),
+      alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null];
 }
 
-function viewTimeline() {
-  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ...(aan('toonSlaap') ? [['ritme', 'Ritme']] : [])].map(([k, l]) =>
-    h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
-  const exp = h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
-  if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
-  if (S.tlMode === 'grafiek') return [card(null, seg), tijdlijnKaart(baby()), ...viewStats()];
-  if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
-  const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
-    h('option', { value:'' }, 'Alle registraties'),
-    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && (S.canEdit || !MOEDER_TYPES.includes(k))).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
-  filter.value = S.filter;
-  const list = forView().filter(e => e.type !== 'herinnering' && (!S.filter || e.type === S.filter)).slice(0, 400);
+function perDag(list) {
   const groups = new Map();
   for (const e of list) {
     const k = new Date(e.tijdstip).toDateString();
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(e);
   }
+  return [...groups.values()].map(g => [h('h3', {}, fmtDay(g[0].tijdstip)), h('ul', { class:'list' }, g.map(entryRow))]);
+}
+
+function viewTimeline() {
+  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ...(aan('toonSlaap') ? [['ritme', 'Ritme']] : [])].map(([k, l]) =>
+    h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
+  const exp = h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:() => openExport() }, '📄 Overzicht afdrukken of als PDF opslaan');
+  if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
+  if (S.tlMode === 'grafiek') return [card(null, seg), tijdlijnKaart(baby()), ...viewStats()];
+  if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
+  const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
+    h('option', { value:'' }, 'Alle registraties'),
+    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && !MOEDER_TYPES.includes(k)).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
+  filter.value = S.filter;
+  const list = forBaby().filter(e => !S.filter || e.type === S.filter).slice(0, 400);
   return [card(null, seg, exp, h('div', { style:'height:10px' }), filter,
-    list.length ? [...groups.values()].map(g => [h('h3', {}, fmtDay(g[0].tijdstip)), h('ul', { class:'list' }, g.map(entryRow))])
-                : h('p', { class:'muted' }, 'Geen registraties gevonden.'))];
+    list.length ? perDag(list) : h('p', { class:'muted' }, 'Geen registraties gevonden.'))];
 }
 
 // ================== GROEI ==================
@@ -3101,8 +3137,9 @@ function openShare() {
 }
 
 // ================== OVERDRACHT ==================
-function handoverData(since) {
-  const babies = S.babies.map(b => {
+// Op Vandaag over de baby's, op het tabblad Moeder alleen over de moeder
+function handoverData(since, vanMoeder) {
+  const babies = vanMoeder ? [] : S.babies.map(b => {
     const list = forBaby(b.babyId), act = list.filter(e => e.status === 'actief' && new Date(e.tijdstip) >= since);
     const of = t => act.filter(e => e.type === t);
     const st = dayStats(act);
@@ -3115,8 +3152,8 @@ function handoverData(since) {
   const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief' && new Date(e.tijdstip) >= since);
   const moeder = forMoeder().filter(e => e.status === 'actief' && new Date(e.tijdstip) >= since && (e.type === 'herstel' || e.type === 'medicijn'));
   const who = {};
-  for (const e of S.log) if (e.status !== 'verwijderd' && e.type !== 'herinnering' && new Date(e.tijdstip) >= since) who[e.door || 'onbekend'] = (who[e.door || 'onbekend'] || 0) + 1;
-  return { babies, kolf, moeder, voorraad:inVoorraad(), who };
+  for (const e of S.log) if (e.status !== 'verwijderd' && e.type !== 'herinnering' && isMoeder(e) === vanMoeder && new Date(e.tijdstip) >= since) who[e.door || 'onbekend'] = (who[e.door || 'onbekend'] || 0) + 1;
+  return { babies, vanMoeder, kolf, moeder, voorraad:inVoorraad(), who };
 }
 function handoverLines(d) {
   const out = [];
@@ -3136,6 +3173,7 @@ function handoverLines(d) {
     for (const e of x.notes) L.push(`📝 ${fmtTime(e.tijdstip)} ${e.door ? e.door + ': ' : ''}${e.notitie}`);
     out.push({ title:x.b.naam || 'Baby', lines:L });
   }
+  if (!d.vanMoeder) return out;
   const M = [];
   if (d.kolf.length) M.push(`🥛 ${d.kolf.length}× gekolfd, samen ${sumVal(d.kolf)} ml (links ${kolfKant(d.kolf, 'links')} · rechts ${kolfKant(d.kolf, 'rechts')})`);
   const kl = kolving();
@@ -3145,8 +3183,8 @@ function handoverLines(d) {
   if (M.length) out.push({ title:'Moeder', lines:M });
   return out;
 }
-function openHandover() {
-  const mine = S.log.find(e => e.door === myName() && e.status !== 'verwijderd');
+function openHandover(vanMoeder = false) {
+  const mine = S.log.find(e => isMoeder(e) === vanMoeder && e.type !== 'herinnering' && e.door === myName() && e.status !== 'verwijderd');
   const opts = [];
   if (mine && Date.now() - new Date(mine.tijdstip) < 864e5) opts.push(['mij', `Sinds mijn laatste registratie (${fmtTime(mine.tijdstip)})`]);
   for (const u of [2, 4, 8, 12, 24]) opts.push([String(u), `Afgelopen ${u} uur`]);
@@ -3156,7 +3194,7 @@ function openHandover() {
   const since = () => sel.value === 'mij' ? new Date(new Date(mine.tijdstip).getTime() + 1000) : new Date(Date.now() - Number(sel.value) * 36e5);
   let text = '';
   const draw = () => {
-    const d = handoverData(since()), secs = handoverLines(d);
+    const d = handoverData(since(), vanMoeder), secs = handoverLines(d);
     const who = Object.entries(d.who).map(([n, c]) => `${n} (${c})`).join(', ');
     box.replaceChildren(...secs.map(sec => [h('h3', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l)))]).flat(),
       h('p', { class:'muted', style:'font-size:.82rem;margin-top:12px' }, who ? `Geregistreerd door: ${who}` : 'Niets geregistreerd in deze periode.'));
@@ -3172,33 +3210,31 @@ function openHandover() {
   };
   const dlg = $('dlg');
   dlg.replaceChildren(h('form', { method:'dialog', onsubmit:ev => { ev.preventDefault(); dlg.close(); } },
-    h('h2', {}, '🔄 Overdracht'), h('label', {}, 'Periode', sel), box,
+    h('h2', {}, vanMoeder ? '🔄 Overdracht moeder' : '🔄 Overdracht'), h('label', {}, 'Periode', sel), box,
     h('div', { class:'row' }, h('button', { type:'button', class:'secondary', onclick:share }, navigator.share ? 'Delen' : 'Kopiëren'), h('button', { type:'submit' }, 'Sluiten'))));
   dlg.showModal();
 }
 
 // ================== OVERZICHT AFDRUKKEN / PDF ==================
-function openExport() {
+function openExport(vanMoeder = false) {
   openForm({
-    title:'📄 Overzicht afdrukken', noBaby:true, submit:'Maken',
+    title:vanMoeder ? '📄 Overzicht moeder afdrukken' : '📄 Overzicht afdrukken', noBaby:true, submit:'Maken',
     intro:'Je krijgt het afdrukvenster. Kies daar "Opslaan als PDF" (of op iPhone: Deel → Opslaan in Bestanden) om het te bewaren of te mailen.',
     fields:[
       { name:'dagen', label:'Periode', type:'select', value:'7', options:[['1','Afgelopen 24 uur'],['3','Afgelopen 3 dagen'],['7','Afgelopen 7 dagen'],['14','Afgelopen 14 dagen'],['0','Alles']] },
-      ...(multi() ? [{ name:'wie', label:'Baby', type:'select', value:S.babyId, options:[...S.babies.map(b => [b.babyId, b.naam || 'Baby']), ['alle', 'Alle baby’s']] }] : []),
+      ...(multi() && !vanMoeder ? [{ name:'wie', label:'Baby', type:'select', value:S.babyId, options:[...S.babies.map(b => [b.babyId, b.naam || 'Baby']), ['alle', 'Alle baby’s']] }] : []),
     ],
-    onSubmit:async v => { setTimeout(() => printReport(Number(v.dagen), v.wie || S.babyId), 300); },
+    onSubmit:async v => { setTimeout(() => printReport(Number(v.dagen), vanMoeder ? 'moeder' : v.wie || S.babyId), 300); },
   });
 }
 // Grafieken voor het afdrukoverzicht: dezelfde staafdiagrammen als in de app, plus de groeicurves
 function reportCharts(b, days, list) {
   const first = list.reduce((m, e) => Math.min(m, new Date(e.tijdstip).getTime()), Date.now());
   const n = Math.min(60, Math.max(7, days || Math.ceil((Date.now() - new Date(first).setHours(0, 0, 0, 0)) / 864e5)));
-  const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
   const rows = statDays(n).map(d => {
     const st = dayStats(entriesIn(list, d.start, d.end));
-    return { label:new Date(d.start).toLocaleDateString('nl-NL', { day:'numeric', month:n > 7 ? 'numeric' : undefined, weekday:n <= 7 ? 'short' : undefined }).replace('.', ''),
-             full:shortD(d.start), part:d.today,
-             v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep, kolf:sumVal(entriesIn(kolf, d.start, d.end)),
+    return { ...dagRij(d, n),
+             v:{ voed:st.voedingen, borst:st.borstMin, fles:st.flesMl, plas:st.plas, poep:st.poep,
                  slaap:Math.round(st.slaapMin / 6) / 10 } };
   });
   const has = k => rows.some(r => r.v[k]);
@@ -3215,7 +3251,6 @@ function reportCharts(b, days, list) {
   out.push(box('Luiers per dag', svg('luier', [{ key:'plas', cls:'b-s1' }, { key:'poep', cls:'b-s2' }], ''),
     `${sw('#257de0')}Plas ${sw('#f47230')}Poep` + (full.length ? ` · gemiddeld ${fmtNum(avg('plas'), 1)} plas en ${fmtNum(avg('poep'), 1)} poep per dag` : '')));
   if (has('slaap')) out.push(box('Slaap (uren per dag)', svg('slaap', [{ key:'slaap', cls:'b-accent' }], 'uur'), avgSub('slaap', 'uur', 1)));
-  if (has('kolf')) out.push(box('Gekolfd door moeder (ml per dag)', svg('kolf', [{ key:'kolf', cls:'b-accent' }], 'ml'), avgSub('kolf', 'ml')));
   if (b.geslacht && b.geboortemoment) for (const kind of ['wgt', 'hgt', 'hdc']) {
     const pts = growthPoints(b, kind);
     if (!pts.length || (kind === 'hdc' && pts.length < 2)) continue;
@@ -3233,7 +3268,7 @@ function printReport(days, wie) {
   const from = days ? Date.now() - days * 864e5 : 0, inP = e => new Date(e.tijdstip).getTime() >= from;
   const table = (head, rows) => rows.length ? `<table><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>` : '<p class="sub">Geen gegevens in deze periode.</p>';
   const dt = t => new Date(t).toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-  let html = `<h1>Kraamhulp – overzicht${DEMO ? ' (demo, voorbeeldgegevens)' : ''}</h1><div class="sub">${days ? `Afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'Alle registraties'} · gemaakt op ${esc(new Date().toLocaleString('nl-NL'))} door ${esc(myName())}</div>`;
+  let html = `<h1>Kraamhulp – overzicht${wie === 'moeder' ? ' moeder' : ''}${DEMO ? ' (demo, voorbeeldgegevens)' : ''}</h1><div class="sub">${days ? `Afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'Alle registraties'} · gemaakt op ${esc(new Date().toLocaleString('nl-NL'))} door ${esc(myName())}</div>`;
   for (const b of S.babies.filter(x => wie === 'alle' || x.babyId === wie)) {
     const list = forBaby(b.babyId).filter(e => e.status === 'actief'), inPer = list.filter(inP);
     const ga = parseInt(b.zwangerschap, 10);
@@ -3270,12 +3305,20 @@ function printReport(days, wie) {
     if (vac.length) html += '<h2>Vaccinaties (alle)</h2>' + table(['Moment', 'Gegeven', 'Notitie'], vac.map(e => [esc(new Date(e.tijdstip).toLocaleDateString('nl-NL', { dateStyle:'medium' })), esc([...new Set([e.details?.label, e.details?.vaccins].filter(Boolean))].join(': ')), esc(e.notitie || '')]));
     html += '<h2>Notities</h2>' + table(['Moment', 'Notitie', 'Door'], inPer.filter(e => e.notitie).map(e => [esc(dt(e.tijdstip)), esc((e.type !== 'notitie' ? describe(e) + ': ' : '') + e.notitie), esc(e.door)]));
   }
-  const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief' && inP(e));
-  const herstel = forMoeder().filter(e => (e.type === 'herstel' || e.type === 'medicijn') && e.status === 'actief' && inP(e));
-  if (herstel.length) html += '<h2>Moeder – herstel en medicijnen</h2>' + table(['Moment', 'Registratie', 'Notitie'], herstel.map(e =>
+  if (wie === 'moeder') {
+    const alle = forMoeder().filter(e => e.status === 'actief'), kolf = alle.filter(e => e.type === 'kolven' && inP(e));
+    const herstel = alle.filter(e => (e.type === 'herstel' || e.type === 'medicijn') && inP(e));
+    if (kolf.length) {
+      const oudste = new Date(kolf[kolf.length - 1].tijdstip).setHours(0, 0, 0, 0);
+      const n = Math.min(60, Math.max(7, days || Math.ceil((Date.now() - oudste) / 864e5)));
+      html += `<h2>Grafiek</h2><div class="sub">Per kalenderdag, laatste ${n} dagen. De lichtere staaf is vandaag (nog bezig).</div><div class="pgrid"><div class="pchart"><h3>Gekolfd (ml per dag)</h3>${
+        barChart('kolf', kolfRijen(n), [{ key:'kolf', cls:'b-accent' }], 'ml')[1].innerHTML}</div></div>`;
+    }
+    html += '<h2>Herstel en medicijnen</h2>' + table(['Moment', 'Registratie', 'Notitie'], herstel.map(e =>
     [esc(dt(e.tijdstip)), esc(describe(e).replace(/^Moeder: /, '💉 ').replace(/^Herstel moeder · ?/, '')), esc(e.notitie || '')]));
-  if (kolf.length) html += '<h2>Moeder – kolven</h2>' + table(['Moment', 'Hoeveelheid'], kolf.map(e => [esc(dt(e.tijdstip)), esc(describe(e).replace('Kolven moeder ', ''))]));
-  html += '<p class="sub" style="margin-top:18px">Gemaakt met Kraamhulp. Dit overzicht is een hulpmiddel en geen medisch dossier. Bij een ⚠ zijn er minder luiers geregistreerd dan de voorzichtige ondergrens voor die levensdag.</p>';
+    html += '<h2>Kolven</h2>' + table(['Moment', 'Hoeveelheid'], kolf.map(e => [esc(dt(e.tijdstip)), esc(describe(e).replace('Kolven moeder ', ''))]));
+  }
+  html += `<p class="sub" style="margin-top:18px">Gemaakt met Kraamhulp. Dit overzicht is een hulpmiddel en geen medisch dossier.${wie === 'moeder' ? '' : ' Bij een ⚠ zijn er minder luiers geregistreerd dan de voorzichtige ondergrens voor die levensdag.'}</p>`;
   const el = $('print');
   el.innerHTML = html;
   const done = () => { el.innerHTML = ''; window.removeEventListener('afterprint', done); };
@@ -3427,6 +3470,7 @@ function render() {
   $('gear').hidden = $('nav').hidden;
   // Moeder is alleen voor wie mag registreren, niet voor meelezers
   document.querySelector('#nav [data-view="moeder"]').hidden = !S.canEdit;
+  moederStip();
   if (S.view === 'moeder' && !S.canEdit) S.view = 'vandaag';
   document.querySelectorAll('#nav button, #gear').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   $('babyline').textContent = babyLine();
@@ -3553,7 +3597,8 @@ function checkHerinneringen() {
       lsFlag(key, true);
       toast(`⏰ ${e.details.tekst}`, S.canEdit ? { label:'Gedaan', onClick:() => herKlaar(e) } : null);
       try { navigator.vibrate?.([300, 150, 300]); } catch {}
-      if (S.view === 'vandaag' && !$('dlg').open) setTimeout(render, 0);
+      moederStip();
+      if (['vandaag', 'moeder'].includes(S.view) && !$('dlg').open) setTimeout(render, 0);
     } else if (!DEMO && isStandalone() && notifyAllowed() && !lsFlag('kh.notifyHerUit')) {
       lsFlag(key, true);
       showNote(`⏰ ${e.details.tekst}`, `Herinnering van ${hhmm(e.details.om)}${e.details.herhaal ? ` (${herhaalTxt(num(e.details.herhaal))})` : ''}.`, 'herinnering-' + e.id);
@@ -3623,7 +3668,7 @@ function tick() {
     else if (!el.dataset.flipped) {
       // tijd verstreken: één keer opnieuw tekenen, niet vanuit tick zelf (anders eindeloze lus)
       el.dataset.flipped = '1';
-      if (S.view === 'vandaag' && !$('dlg').open && !S.flipPending) { S.flipPending = true; setTimeout(() => { S.flipPending = false; render(); }, 0); }
+      if (['vandaag', 'moeder'].includes(S.view) && !$('dlg').open && !S.flipPending) { S.flipPending = true; setTimeout(() => { S.flipPending = false; render(); }, 0); }
     }
   });
   // Melding in de app zelf als de tijd verstreken is en de app open staat
