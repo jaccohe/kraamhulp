@@ -1128,7 +1128,7 @@ function moederSignals() {
   const out = [], now = Date.now();
   const recent = forMoeder().filter(e => e.type === 'herstel' && e.status === 'actief' && now - new Date(e.tijdstip) < 864e5);
   const t = recent.find(e => num(e.details?.temp) > 0);
-  if (t && num(t.details.temp) >= 38)
+  if (t && num(t.details.temp) >= TEMP_KOORTS)
     out.push({ lvl:'danger', txt:`Moeder had ${fmtNum(t.details.temp)} °C (${ago(t.tijdstip)}). Koorts na de bevalling: neem contact op met je verloskundige of huisarts.` });
   const b = recent.find(e => e.details?.bloed === 'veel' || e.details?.bloed === 'stolsels');
   if (b) out.push({ lvl:'warn', txt:`Bloedverlies ${b.details.bloed} geregistreerd (${ago(b.tijdstip)}). Bespreek dit met je verloskundige. Bel direct bij een doorweekt maandverband binnen een uur, of als je duizelig of erg moe wordt.` });
@@ -1811,11 +1811,13 @@ function aflezenKnop(f, el) {
   }) }, '📷 Aflezen met de camera'), uit];
 }
 
-// Balkje boven het temperatuurveld van de baby: laag, normaal, iets hoog en koorts, met een streepje bij wat is ingevuld.
-// Het gebruikt dezelfde grenzen als signals(): die van Instellingen, en vanaf 38 °C altijd koorts.
+// Balkje boven het temperatuurveld: laag, normaal, iets hoog en koorts, met een streepje bij wat is ingevuld.
+// Baby: dezelfde grenzen als signals(), dus die van Instellingen. Moeder: die van Thuisarts voor volwassenen
+// (thuisarts.nl/lichaams-temperatuur). Vanaf 38 °C is het bij allebei koorts, net als in signals() en moederSignals().
 const TEMP_KOORTS = 38;
-function tempBalk(el) {
-  const min = num(S.set.tempMin), max = num(S.set.tempMax);
+const TEMP_MOEDER = { min:35, max:37.5 };
+function tempBalk(el, moeder = false) {
+  const { min, max } = moeder ? TEMP_MOEDER : { min:num(S.set.tempMin), max:num(S.set.tempMax) };
   const van = Math.min(35, Math.floor(min) - 1), tot = 40, plek = t => (Math.min(tot, Math.max(van, t)) - van) / (tot - van) * 100;
   const a = Math.min(min, TEMP_KOORTS), b = Math.min(max, TEMP_KOORTS);
   const zones = [['laag', van, a], ['normaal', a, b], ['hoog', b, TEMP_KOORTS], ['koorts', TEMP_KOORTS, tot]].filter(z => z[2] > z[1]);
@@ -1826,7 +1828,7 @@ function tempBalk(el) {
     if (goed) streep.style.left = plek(t) + '%';
     uit.replaceChildren(...(!goed ? [h('span', { class:'muted' }, `Normaal is ${fmtNum(min)} tot ${fmtNum(max)} °C`)]
       : [h('strong', {}, `${fmtNum(t, 2)} °C: ${t >= TEMP_KOORTS ? 'koorts' : t < min ? 'laag' : t > max ? 'iets hoog' : 'normaal'}`),
-        t >= TEMP_KOORTS ? '. Neem direct contact op met je verloskundige of huisarts.' : '']));
+        t >= TEMP_KOORTS ? `. Neem ${moeder ? '' : 'direct '}contact op met je verloskundige of huisarts.` : '']));
   };
   el.addEventListener('input', toon);
   toon();
@@ -2269,7 +2271,7 @@ function onQuick(type, opts = {}) {
       title:'❤️‍🩹 Herstel moeder', noBaby:true,
       intro:'Vul in wat je wilt bijhouden. De kraamverzorgende vraagt hier vaak naar.',
       fields:[
-        { name:'temp', label:'Temperatuur (°C, optioneel)', type:'number', placeholder:'bijv. 37,2', aflezen:'temp' },
+        { name:'temp', label:'Temperatuur (°C, optioneel)', type:'number', placeholder:'bijv. 37,2', aflezen:'temp', boven:el => tempBalk(el, true) },
         { name:'pijn', label:'Pijn (0 = geen, 10 = ergst denkbaar)', type:'select', options:[['', ' – '], ...Array.from({ length:11 }, (_, i) => [String(i), String(i)])] },
         { name:'bloed', label:'Bloedverlies', type:'select', options:[['', ' – '], ['weinig','Weinig'], ['normaal','Normaal'], ['veel','Veel'], ['stolsels','Met stolsels']] },
         { name:'stemming', label:'Hoe voel je je?', type:'select', options:[['', ' – '], ['goed','Goed'], ['wisselend','Wisselend'], ['moe','Erg moe'], ['somber','Somber']] },

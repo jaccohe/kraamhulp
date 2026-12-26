@@ -45,3 +45,17 @@ test('balkje volgt de grenzen van Instellingen en staat ook bij bewerken', async
   await expect(balk(page).getByRole('status')).toContainText('38,1 °C: koorts');
   expect(errors).toEqual([]);
 });
+
+test('balkje bij Herstel moeder heeft eigen grenzen, los van die van de baby', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => onQuick('herstel'));
+  const status = balk(page).getByRole('status');
+  await expect(status).toHaveText('Normaal is 35 tot 37,5 °C');
+  // 36,2 is voor de baby laag, voor de moeder normaal
+  for (const [t, tekst] of [['34,6', 'laag'], ['36,2', 'normaal'], ['37,8', 'iets hoog'], ['38', 'koorts']]) {
+    await veld(page).fill(t);
+    await expect(status).toContainText(`°C: ${tekst}`);
+  }
+  await expect(status).toContainText('Neem contact op met je verloskundige of huisarts');
+  expect(errors).toEqual([]);
+});
