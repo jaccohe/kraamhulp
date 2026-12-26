@@ -1,7 +1,7 @@
 // Versienummer van de app. Wordt bij een wijziging op main automatisch opgehoogd (.github/workflows/versie.yml);
 // met de hand ophogen mag ook, dan slaat de workflow over.
 const CACHE = 'kraamhulp-v1.42';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
+const SHELL = ['./', 'index.html', 'privacy.html', 'terms.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', e => {
   // Elk bestand apart opslaan: één ontbrekend bestand breekt de installatie niet meer
@@ -19,8 +19,8 @@ self.addEventListener('activate', e => {
   );
 });
 
-// De lezer voor thermometer en weegschaal (aflezen.js en aflezen.bin, 190 KB): pas opgehaald bij het eerste gebruik en
-// daarna bewaard, los van CACHE zodat een nieuwe versie van de app hem niet wist. Het adres bevat het versienummer:
+// De lezer voor thermometer en weegschaal (aflezen.js en aflezen.bin, 190 KB): opgehaald zodra de app is
+// geïnstalleerd (offlineKlaarzetten in index.html) of bij het eerste gebruik in de browser, en daarna bewaard, los van CACHE zodat een nieuwe versie van de app hem niet wist. Het adres bevat het versienummer:
 // dezelfde versie komt meteen van het apparaat, een nieuwe versie van internet, en zonder internet de vorige.
 const AFLEZEN = 'kraamhulp-aflezen';
 async function lezer(req) {

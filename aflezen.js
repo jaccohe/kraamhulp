@@ -1,6 +1,6 @@
 // Cijfers aflezen van een thermometer of weegschaal, helemaal op het apparaat zelf. Er gaat geen beeld naar een server
-// en er wordt niets bewaard. Dit bestand en aflezen.bin (het getrainde netwerk) worden pas opgehaald bij het eerste
-// gebruik en daarna door sw.js bewaard, zodat aflezen ook zonder internet werkt.
+// en er wordt niets bewaard. Dit bestand en aflezen.bin (het getrainde netwerk) worden opgehaald als de app is
+// geïnstalleerd of bij het eerste gebruik, en daarna door sw.js bewaard, zodat aflezen ook zonder internet werkt.
 //
 // Het netwerk is een kleine reeks convoluties die van links naar rechts per kolom een cijfer, een punt of niets kiest.
 // Het is getraind op nagemaakte schermpjes. Het leest dus nooit zonder controle: zie interpreteer() en de camera hieronder.

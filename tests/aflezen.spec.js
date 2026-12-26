@@ -157,4 +157,27 @@ test.describe('zonder internet', () => {
     expect(await status('/aflezen.bin?v=3')).toBe(200);
     expect(await status('/demo.js')).toBe(0);
   });
+
+  // Zonder ooit af te lezen: installeren, internet uit, en dan de app openen en een thermometer aflezen
+  test('na installeren staat alles offline klaar, zonder installatie blijft de lezer weg', async ({ page, context }) => {
+    test.slow();
+    const bewaard = () => page.evaluate(async () => (await (await caches.open('kraamhulp-aflezen')).keys()).length);
+    await openApp(page);
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(4000);
+    expect(await bewaard()).toBe(0);
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    await expect.poll(bewaard).toBe(2);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.locator('#babyline')).toContainText('Noor');
+    await open(page, 'temp');
+    await page.locator('#aflezen input[type=file]').setInputFiles(path.join(__dirname, 'thermometer.jpg'));
+    const foto = page.locator('#aflezen .beeld canvas');
+    const vak = await foto.boundingBox();
+    await foto.click({ position:{ x:vak.width * .52, y:vak.height * .51 } });
+    await expect(page.locator('#aflezen .klopt')).toHaveText('✓ Klopt: 35,2 °C', { timeout:20000 });
+    await page.goto('/privacy.html');
+    await expect(page.locator('h1').first()).toHaveText('Privacybeleid');
+  });
 });
