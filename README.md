@@ -12,7 +12,7 @@ The app itself is in Dutch.
 - **Sleep** with a start/stop timer (or entered afterwards), shown on the Today screen, in the daily overview and as a chart of hours per day
 - **Spitting up** with how much, and a warning when the baby spat up forcefully several times in a day
 - **Medicines** for a baby or the mother, with dose and an optional minimum interval: the app shows when the next dose is allowed and asks for confirmation if you log one too early
-- **Pumping (kolven)** logged for the mother per side (left/right), separate from the babies, with left and right shown apart on Today and in the chart, and an optional timer (one tap on "Timer starten" in the pumping form)
+- **Pumping (kolven)** logged for the mother per side (left/right), separate from the babies, with left and right shown apart on the Moeder tab and in the chart, and an optional timer (one tap on "Timer starten" in the pumping form)
 - **Optional parts** (off by default, under Instellingen → Onderdelen): reminders, sleep prediction with rhythm
 - **Reminders**: your own reminders (e.g. pumping or a medicine), once or repeating, for everyone sharing the log or only for you; optionally a reminder when the next medicine dose is allowed
 - **Sleep prediction**: when the baby will probably be tired again, based on the wake window for the (corrected) age and on the baby's own logged sleep
@@ -25,7 +25,9 @@ The app itself is in Dutch.
 - **Next feeding** estimate, based on the last feeding and the interval you set
 - **Notifications** on the device when the next feeding is due and when vitamins haven't been ticked off by 19:00 (only in the installed app; no server, so they arrive while the app is open or still running in the background)
 - **Printable overview** of the last days, with charts and growth curves, to save as PDF for the maternity nurse, midwife or consultatiebureau
-- **Today overview** with feedings, diapers and time since the last feeding
+- **Today overview** with feedings, diapers and sleep; every button shows when it was last used, and tapping a total opens its chart
+- **Adapts to what you log**: in the first 6 weeks the main buttons are fixed; for an older baby, buttons not used for 14 days move to **Meer** and return once you log them again. Anything you log on at least 3 of the last 14 days, such as a medicine, gets its own button (per baby). Totals and the next feeding disappear when you no longer log them regularly (in the first 6 weeks, feedings, diapers and temperature alerts always stay)
+- **Mother tab (Moeder)** with pumping, recovery, medicines and milk stock together
 - **Diaper check** for the first 6 weeks: wet and dirty diapers per day of life compared with a cautious minimum, with an alert when a day stayed below it
 - **Timeline** of everything that was logged, with a filter per type, and a **daily overview** per day of life
 - **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
@@ -73,7 +75,7 @@ The **Vandaag** screen shows a card to tick off vitamins for the selected baby, 
 - **Vitamin D:** 10 micrograms a day from day 8 ([Voedingscentrum](https://webshop.voedingscentrum.nl/wp-content/uploads/2018/09/Vitamine-D_2026.pdf)).
 - **Vitamin K:** 150 micrograms a day from day 8 up to 12 weeks for (partly) breastfed babies ([letter to parliament, 10 December 2025](https://zoek.officielebekendmakingen.nl/dossier/kst-32279-269.pdf)).
 
-Each one can be hidden under **Instellingen → Vitamines**, for example vitamin K for formula-fed babies. After 19:00 the app shows a reminder for vitamins that haven't been ticked off yet.
+Each one can be hidden under **Instellingen → Onderdelen**, for example vitamin K for formula-fed babies. After 19:00 the app shows a reminder for vitamins that haven't been ticked off yet.
 
 ### Handover and printable overview
 
@@ -162,7 +164,7 @@ Also replace the contact email address in `privacy.html` and `terms.html` with y
 
 Installed apps cache the app files. When you change anything, raise the version number in **both** places so phones pick up the update:
 
-- `APP_VERSION` in `index.html` (shown at the bottom of **Instellingen**)
+- `APP_VERSION` in `index.html` (shown at the bottom of **Instellingen**, the gear at the top right)
 - `CACHE` in `sw.js`
 
 Open apps check for a new version when they start and reload themselves automatically.

@@ -41,8 +41,8 @@
     color-scheme:dark;
   }
   [data-theme="nacht"] button { min-height:46px; }
-  [data-theme="nacht"] button:not(.secondary):not(.link):not(.danger) { background:#4a0b06; color:var(--text); border:1px solid #6e140c; }
-  [data-theme="nacht"] nav button, [data-theme="nacht"] #moon, [data-theme="nacht"] .seg button:not(.active), [data-theme="nacht"] #babybar button:not(.active) { background:none; border:0; }
+  [data-theme="nacht"] button:not(.secondary):not(.link):not(.danger):not(.stat) { background:#4a0b06; color:var(--text); border:1px solid #6e140c; }
+  [data-theme="nacht"] nav button, [data-theme="nacht"] #moon, [data-theme="nacht"] #gear, [data-theme="nacht"] .seg button:not(.active), [data-theme="nacht"] #babybar button:not(.active) { background:none; border:0; }
   [data-theme="nacht"] .seg button.active, [data-theme="nacht"] #babybar button.active { background:#4a0b06; }
   [data-theme="nacht"] button.secondary, [data-theme="nacht"] button.link, [data-theme="nacht"] nav button,
   [data-theme="nacht"] .seg button:not(.active), [data-theme="nacht"] #babybar button:not(.active), [data-theme="nacht"] .quick button { color:var(--text); }
@@ -50,13 +50,18 @@
   [data-theme="nacht"] .quick button { padding:20px 6px; font-size:1.05rem; border:1px solid var(--line); }
   [data-theme="nacht"] .chips button { background:none; color:var(--text); border:1px solid var(--line); min-height:40px; }
   [data-theme="nacht"] .quick button span { font-size:2.2rem; }
+  [data-theme="nacht"] .quick button small { font-size:.9rem; }
+  [data-theme="nacht"] .quick .meer { grid-column:span var(--rest2); }
   [data-theme="nacht"] nav button { padding:12px 8px; }
   [data-theme="nacht"] .quick span, [data-theme="nacht"] nav span, [data-theme="nacht"] .ico, [data-theme="nacht"] h1, [data-theme="nacht"] h2,
-  [data-theme="nacht"] .vit strong, [data-theme="nacht"] .diaper > span, [data-theme="nacht"] .signal, [data-theme="nacht"] #moon, [data-theme="nacht"] .ms-ico {
+  [data-theme="nacht"] .vit strong, [data-theme="nacht"] .diaper > span, [data-theme="nacht"] .signal, [data-theme="nacht"] #moon, [data-theme="nacht"] #gear, [data-theme="nacht"] .ms-ico {
     filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(.7); }
   [data-theme="nacht"] #toast { background:#1a0402; color:var(--text); border:1px solid var(--line); }
   [data-theme="nacht"] img { filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightness(.5); }
-  #moon { background:none; padding:4px 6px; font-size:1.25rem; line-height:1; margin-right:4px; min-height:0; }
+  #moon, #gear { background:none; padding:8px; font-size:1.25rem; line-height:1; min-height:0; }
+  #gear { margin-right:-8px; }
+  #gear.active { background:var(--accent-soft); }
+  header > div:first-child { margin-right:auto; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
   body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
@@ -95,10 +100,15 @@
   .quick { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
   .quick button { background:var(--bg); color:var(--text); border:1px solid var(--line); padding:10px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:.8rem; }
   .quick button span { font-size:1.35rem; }
+  .quick button small { font-size:.72rem; line-height:1.25; color:var(--muted); }
+  .quick small + small { margin-top:-2px; }
+  .quick .meer { grid-column:span var(--rest); justify-content:center; }
   .ms-fase { text-transform:none; margin:14px 0 6px; }
   .ms-fase:first-of-type { margin-top:2px; }
-  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; align-items:start; }
   .stats strong { display:block; font-size:1.15rem; }
+  .stats.twee { grid-template-columns:repeat(2,1fr); }
+  button.stat { display:block; width:100%; background:none; color:var(--text); text-align:left; padding:0; border-radius:8px; }
   .stats small.sub { display:block; color:var(--muted); font-size:.78rem; margin-top:1px; }
   .signal { padding:10px 12px; border-radius:12px; margin-bottom:8px; font-size:.9rem; line-height:1.4; }
   .signal.info { background:var(--info-bg); }
@@ -272,6 +282,7 @@
   <div><h1>👶 Kraamhulp</h1><div id="babyline" class="muted"></div></div>
   <button id="sync" hidden></button>
   <button id="moon" title="Nachtmodus aan/uit" aria-label="Nachtmodus aan of uit">🌙</button>
+  <button id="gear" data-view="instellingen" title="Instellingen" aria-label="Instellingen" hidden>⚙️</button>
   <button id="btnLogin" disabled>Inloggen</button>
   <div id="babybar" hidden></div>
 </header>
@@ -281,8 +292,8 @@
 <nav id="nav" hidden>
   <button data-view="vandaag"><span>🏠</span>Vandaag</button>
   <button data-view="tijdlijn"><span>🕑</span>Tijdlijn</button>
+  <button data-view="moeder"><span>❤️‍🩹</span>Moeder</button>
   <button data-view="groei"><span>📈</span>Groei</button>
-  <button data-view="instellingen"><span>⚙️</span>Instellingen</button>
 </nav>
 <dialog id="dlg"></dialog>
 <div id="toast" hidden></div>
@@ -354,7 +365,7 @@ const S = {
   token:null, exp:0, tokenClient:null, server:false, renewing:null, renewFails:0, pickerReady:false,
   sheetId: localStorage.getItem('kh.sheetId'), sheetName:'', canEdit:true,
   log:[], babies:[], babyRows:0, babyId: localStorage.getItem('kh.babyId'), set:{...DEFAULT_SET},
-  view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst', statDays:7, dueSeen:'',
+  view:'vandaag', filter:'', loaded:false, error:'', tlMode:'lijst', groeiMode:'meting', statDays:7, dueSeen:'',
   sync:{ busy:false, offline:!navigator.onLine, error:'' },
 };
 
@@ -890,6 +901,21 @@ function viewDays() {
   return out;
 }
 
+// ================== WAT WORDT NOG BIJGEHOUDEN? ==================
+// Na een tijd logt bijna niemand elk slaapje of elke luier nog. Totalen, "wakker sinds" en de volgende voeding kloppen
+// dan niet meer, dus die laten we weg. In de eerste 6 weken (of zonder geboortedatum) verandert er niets aan voedingen,
+// luiers en temperatuur, zodat een echte waarschuwing nooit verdwijnt doordat er weinig is ingevoerd.
+const eersteWeken = id => { const b = S.babies.find(x => x.babyId === id); return !b?.geboortemoment || lifeDay(b, todayStart()) <= 42; };
+// Regelmatig: net begonnen (minder dan een week), op minstens 4 van de laatste 7 dagen, of weer 3 keer in het afgelopen etmaal
+function wordtGelogd(types, id = S.babyId) {
+  if (!types.includes('slaap') && eersteWeken(id)) return true;
+  const tijd = e => new Date(e.tijdstip).getTime(), nu = todayStart(), alles = forBaby(id), t = alles.filter(e => types.includes(e.type)).map(tijd);
+  if (!t.length) return !alles.some(e => tijd(e) < nu - 7 * 864e5);   // nooit bijgehouden: alleen tonen in een nieuw logboek
+  if (!t.some(x => x < nu - 7 * 864e5)) return true;
+  if (t.filter(x => x > Date.now() - 864e5).length >= 3) return true;
+  return new Set(t.filter(x => x >= nu - 7 * 864e5 && x < nu).map(x => new Date(x).toDateString())).size >= 4;
+}
+
 // ================== VITAMINES ==================
 // Advies Nederland: vitamine D 10 microgram per dag vanaf dag 8 (alle baby's);
 // vitamine K 150 microgram per dag vanaf dag 8 t/m 12 weken bij (gedeeltelijke) borstvoeding.
@@ -1100,7 +1126,7 @@ function voorraadCard() {
 function nextFeed(id = S.babyId) {
   const list = forBaby(id).filter(e => (e.type === 'borst' || e.type === 'fles') && e.status !== 'verwijderd');
   const last = list[0];
-  if (!last) return null;
+  if (!last || (last.status !== 'lopend' && !wordtGelogd(['borst', 'fles'], id))) return null;
   const uren = num(S.set.voedingUren) || 3;
   const recent = list.filter(e => Date.now() - new Date(e.tijdstip) < 864e5 && e.status === 'actief')
     .map(e => new Date(e.tijdstip).getTime()).sort((a, b) => a - b);
@@ -1150,7 +1176,7 @@ function slaapVoorspelling(id = S.babyId) {
   const loopt = sleeping(id);
   if (loopt) return { slaapt:true, sinds:new Date(loopt.tijdstip).getTime(), dutje:eigen.dutje, norm, eigen };
   const L = slaapLijst(id), last = L[L.length - 1];
-  if (!last || Date.now() - last.eind > 8 * 36e5) return { geen:true, norm, eigen };
+  if (!last || Date.now() - last.eind > 8 * 36e5 || !wordtGelogd(['slaap'], id)) return { geen:true, norm, eigen };
   let lo = norm.min, hi = norm.max;
   if (eigen.wakker) { const m = Math.min(norm.max * 1.25, Math.max(norm.min * 0.75, eigen.wakker)); lo = m - 15; hi = m + 15; }
   return { wakkerSinds:last.eind, van:last.eind + lo * 6e4, tot:last.eind + hi * 6e4, norm, eigen };
@@ -1267,7 +1293,7 @@ function viewRitme() {
     h('p', { class:'note' }, 'De ✓ laat zien wanneer het echt gebeurde. Zo zie je of het ritme al past.')));
 
   out.push(fold('Ritme instellen', false,
-    h('p', { class:'muted' }, 'Kies wanneer de dag begint en wanneer je baby naar bed gaat. De tijd tussen voedingen stel je in bij Instellingen → Signaalgrenzen.'),
+    h('p', { class:'muted' }, 'Kies wanneer de dag begint en wanneer je baby naar bed gaat. De tijd tussen voedingen stel je in bij Instellingen → Tijd tussen voedingen.'),
     kvForm([
       ['ritmeStart', 'Dag begint om', 'time', ritmeStart()],
       ['ritmeBed', 'Naar bed om', 'time', ritmeBed()],
@@ -1359,17 +1385,18 @@ function viewStats() {
     return [btn, t];
   };
   const avgTxt = (k, unit) => full.length ? h('p', { class:'muted', style:'margin:0 0 4px;font-size:.82rem' }, `Gemiddeld ${fmtNum(avg(k), ['voed', 'plas', 'poep', 'slaap'].includes(k) ? 1 : 0)}${unit ? ' ' + unit : ''} per dag (volle dagen)`) : null;
+  const metId = (id, sec) => { sec.dataset.graf = id; return sec; };
   const out = [card(multi() ? `Grafieken · ${b.naam}` : null, seg,
     h('p', { class:'muted', style:'margin:0;font-size:.82rem' }, 'Per kalenderdag (00:00–24:00). Vandaag is lichter, want die dag is nog niet voorbij. Tik op een staaf voor de waarde.'))];
-  out.push(card('🍼 Voedingen per dag', avgTxt('voed'), barChart('voed', rows, [{ key:'voed', cls:'b-accent' }], 'voedingen'), tableBtn([['voed', 'Voedingen']])));
+  out.push(metId('voedingen', card('🍼 Voedingen per dag', avgTxt('voed'), barChart('voed', rows, [{ key:'voed', cls:'b-accent' }], 'voedingen'), tableBtn([['voed', 'Voedingen']]))));
   if (has('borst')) out.push(card('🤱 Borstvoeding (minuten)', avgTxt('borst', 'min'), barChart('borst', rows, [{ key:'borst', cls:'b-accent' }], 'min'), tableBtn([['borst', 'Minuten']])));
   if (has('fles')) out.push(card('🍼 Fles (ml)', avgTxt('fles', 'ml'), barChart('fles', rows, [{ key:'fles', cls:'b-accent' }], 'ml'), tableBtn([['fles', 'ml']])));
-  out.push(card('Luiers per dag',
+  out.push(metId('luiers', card('Luiers per dag',
     h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Plasluiers'), h('span', {}, h('i', { class:'l-s2' }), 'Poepluiers')),
     barChart('luier', rows, [{ key:'plas', cls:'b-s1', name:'💧' }, { key:'poep', cls:'b-s2', name:'💩' }], ''),
-    tableBtn([['plas', 'Plas'], ['poep', 'Poep']])));
-  if (has('slaap')) out.push(card('😴 Slaap (uren)', avgTxt('slaap', 'uur'), barChart('slaap', rows, [{ key:'slaap', cls:'b-accent', d:1 }], 'uur'), tableBtn([['slaap', 'Uren', 1]]),
-    h('p', { class:'muted', style:'margin:6px 0 0;font-size:.82rem' }, 'Een slaap telt mee op de dag waarop hij begon. Alleen geregistreerde slaap telt mee.')));
+    tableBtn([['plas', 'Plas'], ['poep', 'Poep']]))));
+  if (has('slaap')) out.push(metId('slaap', card('😴 Slaap (uren)', avgTxt('slaap', 'uur'), barChart('slaap', rows, [{ key:'slaap', cls:'b-accent', d:1 }], 'uur'), tableBtn([['slaap', 'Uren', 1]]),
+    h('p', { class:'muted', style:'margin:6px 0 0;font-size:.82rem' }, 'Een slaap telt mee op de dag waarop hij begon. Alleen geregistreerde slaap telt mee.'))));
   if (has('kolf')) out.push(card('🥛 Gekolfd door moeder (ml)', avgTxt('kolf', 'ml'),
     h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-s1' }), 'Links'), h('span', {}, h('i', { class:'l-s2' }), 'Rechts')),
     barChart('kolf', rows, [{ key:'kolfL', cls:'b-s1', name:'L' }, { key:'kolfR', cls:'b-s2', name:'R' }], 'ml'),
@@ -1408,8 +1435,10 @@ function signals(id = S.babyId) {
   const out = [], s = S.set, now = Date.now();
   const mine = forBaby(id);
   const b = S.babies.find(x => x.babyId === id) || {};
+  // na de eerste 6 weken zegt een oude meting niets meer
+  const oud = (e, dagen) => !eersteWeken(id) && now - new Date(e.tijdstip) > dagen * 864e5;
   const lastT = mine.find(e => e.type === 'temp');
-  if (lastT) {
+  if (lastT && !oud(lastT, 2)) {
     const v = num(lastT.waarde);
     if (v >= 38) out.push({ lvl:'danger', txt:`Temperatuur ${fmtNum(v)} °C (${ago(lastT.tijdstip)}). Koorts bij een pasgeborene: neem direct contact op met je verloskundige of huisarts.` });
     else if (v < num(s.tempMin) || v > num(s.tempMax))
@@ -1435,7 +1464,7 @@ function signals(id = S.babyId) {
   const lastW = mine.find(e => e.type === 'gewicht');
   const g = num(b.geboortegewicht);
   if (lastW && !g) out.push({ lvl:'info', txt:'Vul het geboortegewicht in bij Instellingen om de gewichtsverandering te zien.' });
-  if (lastW && g) {
+  if (lastW && g && !oud(lastW, 14)) {
     const verlies = (g - num(lastW.waarde)) / g * 100;
     if (verlies > num(s.gewichtVerliesPct))
       out.push({ lvl:'warn', txt:`Gewicht is ${fmtNum(verlies)}% lager dan het geboortegewicht. Bespreek dit met je kraamverzorgende of verloskundige.` });
@@ -1468,7 +1497,7 @@ function renderBabyBar() {
 // ================== FORMULIEREN ==================
 const tijdField = (value = toLocalInput(), label = 'Tijdstip') => ({ name:'tijdstip', label, type:'datetime', value });
 
-function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false }) {
+function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
@@ -1479,6 +1508,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
                            inputmode:f.type === 'number' ? 'decimal' : null, placeholder:f.placeholder || null, autocomplete:'off',
                            list:f.list?.length ? 'dl-' + f.name : null });
     el.value = f.value ?? '';
+    if (f.onChange) el.onchange = () => f.onChange(el.value, inputs);
     inputs[f.name] = el;
     return h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
   });
@@ -1497,7 +1527,8 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
       onDelete ? h('button', { type:'button', class:'danger', onclick:async () => {
         if (confirm('Deze registratie verwijderen?')) { dlg.close(); await run(onDelete); } } }, 'Verwijderen') : null,
       h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Annuleren'),
-      rows.length ? h('button', { type:'submit' }, submit) : null));
+      // klaar: alles is al ingevuld, dus geen toetsenbord openen maar Opslaan klaarzetten
+      rows.length ? h('button', { type:'submit', autofocus:klaar ? '' : null }, submit) : null));
   dlg.replaceChildren(form);
   dlg.showModal();
   const focus = fields.find(f => f.focus);
@@ -1533,12 +1564,15 @@ function onQuick(type, opts = {}) {
     case 'fles': {
       const stock = inVoorraad().filter(e => houdbaarTot(e) > Date.now());
       const pick = stock.find(e => e.id === opts.voorraadId);
+      const vorige = pick ? null : forBaby().find(e => e.type === 'fles' && num(e.waarde) > 0);
       return openForm({
-        title:'🍼 Flesvoeding',
+        title:'🍼 Flesvoeding', klaar:!!(pick || vorige),
+        intro:vorige ? `Ingevuld zoals de vorige keer (${ago(vorige.tijdstip)}). Klopt het, tik dan op Opslaan.` : null,
         fields:[
-          { name:'ml', label:'Hoeveelheid (ml)', type:'number', focus:!pick, value:pick ? String(pick.waarde) : '' },
-          { name:'soort', label:'Soort', type:'select', options:[['afgekolfd','Afgekolfde melk'],['kunstvoeding','Kunstvoeding']] },
+          { name:'ml', label:'Hoeveelheid (ml)', type:'number', focus:!pick && !vorige, value:pick || vorige ? String((pick || vorige).waarde).replace('.', ',') : '' },
+          { name:'soort', label:'Soort', type:'select', value:vorige?.details?.soort === 'kunstvoeding' ? 'kunstvoeding' : 'afgekolfd', options:[['afgekolfd','Afgekolfde melk'],['kunstvoeding','Kunstvoeding']] },
           ...(stock.length ? [{ name:'voorraad', label:'Uit de melkvoorraad', type:'select', value:pick ? pick.id : '',
+            onChange:(id, inputs) => { const p = stock.find(e => e.id === id); if (p) { inputs.ml.value = String(p.waarde).replace('.', ','); inputs.soort.value = 'afgekolfd'; } },
             options:[['', 'Niet uit de voorraad'], ...stock.map(e => [e.id, `${voorraadCode(e)} · ${fmtNum(e.waarde, 0)} ml · ${voorraadPlek(e)}`])] }] : []),
           tijdField(),
         ],
@@ -1893,17 +1927,58 @@ function viewSetup() {
 const cardHead = (title, link) => h('div', { class:'cardhead' }, h('h2', {}, title), link || null);
 const goTo = (view, tlMode) => { S.view = view; if (tlMode) S.tlMode = tlMode; render(); window.scrollTo(0, 0); };
 
-// Registraties die minder vaak nodig zijn, achter "Meer"
-const QUICK_MAIN = ['borst','fles','plas','poep','slaap','temp','spugen'];
+// Knoppen op Vandaag, altijd in deze volgorde; de rest staat achter "Meer". Er zijn twee groepen, per baby:
+// - vast: wat je op deze leeftijd hoort bij te houden. In de eerste 6 weken alles uit QUICK_BASIS en temperatuur;
+//   daarna verdwijnt uit QUICK_BASIS wat 14 dagen niet is gebruikt (kolven blijft) en komt het terug bij gebruik.
+// - eigen keuze: alles wat je op minstens 3 van de laatste 14 dagen registreert, zoals een medicijn.
+// Wat verdwijnt of erbij komt wisselt alleen om middernacht, zodat knoppen niet midden in de nacht verspringen.
+const QUICK_BASIS = ['borst','fles','plas','poep','slaap','kolven'];
+const QUICK_ALLE = [...QUICK_BASIS, 'temp', ...QUICK.filter(k => k !== 'temp' && !QUICK_BASIS.includes(k))];
+function quickMain() {
+  const nu = todayStart(), log = forBaby().filter(e => QUICK_ALLE.includes(e.type));
+  const recent = log.filter(e => new Date(e.tijdstip).getTime() >= nu - 14 * 864e5);
+  // een nieuw of stil logboek zegt nog niets over wat je gebruikt
+  const genoeg = recent.length >= 5 && log.some(e => new Date(e.tijdstip).getTime() < nu - 7 * 864e5);
+  const dagen = k => new Set(recent.filter(e => e.type === k && new Date(e.tijdstip).getTime() < nu).map(e => new Date(e.tijdstip).toDateString())).size;
+  const jong = eersteWeken(S.babyId);
+  return QUICK_ALLE.filter(k => QUICK_BASIS.includes(k)
+    ? jong || !genoeg || k === 'kolven' || recent.some(e => e.type === k)
+    : (jong && k === 'temp') || dagen(k) >= 3);
+}
+// Onder elke knop: wat en wanneer het voor het laatst was
+function laatst(type) {
+  const e = (type === 'kolven' ? forMoeder() : forBaby()).find(x => x.type === type);
+  if (!e) return null;
+  const t = new Date(e.tijdstip).getTime(), loopt = e.status === 'lopend';
+  if (type === 'slaap') return loopt ? { wat:'slaapt', t }
+    : { wat:Date.now() - t - (num(e.waarde) || 0) * 6e4 < 8 * 36e5 && wordtGelogd(['slaap']) ? 'wakker' : null, t:t + (num(e.waarde) || 0) * 6e4 };
+  if (loopt) return { wat:'loopt nu', t };
+  return { wat:type === 'borst' ? e.details?.kant : type === 'fles' || type === 'kolven' ? `${fmtNum(e.waarde, 0)} ml` : ['temp', 'gewicht', 'lengte', 'hoofdomtrek'].includes(type) ? `${fmtNum(e.waarde)} ${TYPES[type].eenheid}` : null, t };
+}
+function quickButton(k) {
+  const l = laatst(k), ms = l ? Math.max(0, Date.now() - l.t) : 0, lang = ms >= 48 * 36e5;
+  const tijd = l && (lang ? `${Math.floor(ms / 864e5)} dagen` : durTxt(ms));
+  return h('button', { 'data-q':k, onclick:() => onQuick(k) }, h('span', {}, TYPES[k].icon), TYPES[k].label,
+    l?.wat ? h('small', {}, l.wat) : null,
+    l ? h('small', { 'data-since':lang ? null : l.t, title:'Voor het laatst' }, tijd) : null);
+}
 function openMore() {
   const dlg = $('dlg');
+  const zichtbaar = quickMain();
   const pick = k => { dlg.close(); onQuick(k); };
   dlg.replaceChildren(h('form', { method:'dialog' },
     h('h2', {}, 'Meer registreren', multi() ? h('span', { class:'badge' }, babyName(S.babyId)) : null),
     h('div', { class:'quick', style:'grid-template-columns:repeat(3,1fr)' },
-      QUICK.filter(k => !QUICK_MAIN.includes(k)).map(k => h('button', { type:'button', onclick:() => pick(k) }, h('span', {}, TYPES[k].icon), TYPES[k].label))),
+      QUICK_ALLE.filter(k => !zichtbaar.includes(k)).map(k => h('button', { type:'button', onclick:() => pick(k) }, h('span', {}, TYPES[k].icon), TYPES[k].label))),
     h('div', { class:'row' }, h('button', { type:'submit', class:'secondary' }, 'Sluiten'))));
   dlg.showModal();
+}
+
+// Naar de grafiek van één onderwerp in Tijdlijn
+function goGraf(id) {
+  goTo('tijdlijn', 'grafiek');
+  const el = document.querySelector(`[data-graf="${id}"]`);
+  if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 10);
 }
 
 // Signalen (behalve koorts) als één kleine regel; de volledige tekst opent in een venster
@@ -1956,6 +2031,9 @@ function viewToday() {
   // alleen koorts staat groot bovenaan; de rest is een kleine regel in de kaart Vandaag
   const sig = signals().filter(x => !x.dup);
   const sigDanger = sig.filter(x => x.lvl === 'danger');
+  // Van de moeder: koorts groot, andere aandachtspunten klein; de rest staat op het tabblad Moeder
+  const msig = moederSignals().filter(x => !x.med);
+  sigDanger.push(...msig.filter(x => x.lvl === 'danger'));
   if (sigDanger.length) out.push(card(null, fullSig(sigDanger), h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
 
   // Herinneringen die nu aan de beurt zijn staan bovenaan, de rest verderop
@@ -1983,16 +2061,20 @@ function viewToday() {
   if (sc) out.push(sc);
 
   if (S.canEdit) {
+    const knoppen = quickMain();
     out.push(card(null, naam ? cardHead(`Registreren voor ${naam}`) : null, h('div', { class:'quick' },
-      QUICK_MAIN.map(k => h('button', { onclick:() => onQuick(k) }, h('span', {}, TYPES[k].icon), TYPES[k].label)),
-      h('button', { onclick:openMore, 'aria-label':'Meer registreren: medicijn, gewicht, lengte, hoofdomtrek, notitie' }, h('span', {}, '＋'), 'Meer'))));
+      knoppen.map(quickButton),
+      // Meer vult de rest van de rij, zodat er geen gat ontstaat
+      h('button', { class:'meer', style:`--rest:${4 - knoppen.length % 4};--rest2:${2 - knoppen.length % 2}`, onclick:openMore, 'aria-label':'Meer registreren, zoals medicijn, gewicht, lengte en notitie' }, h('span', {}, '＋'), 'Meer'))));
   } else {
     out.push(card(null, h('span', { class:'badge' }, 'Alleen-lezen'),
       h('p', { class:'muted' }, 'Je hebt leesrechten op dit logboek. Vraag de eigenaar om bewerkrechten als je zelf wilt registreren.')));
   }
 
   // Vandaag: drie kerngetallen, met de luiers-check van de levensdag eronder
-  const stat = (k, v, sub) => h('div', {}, h('small', { class:'muted' }, k), h('strong', {}, v), sub ? h('small', { class:'sub' }, sub) : null);
+  // Tikken opent de grafiek per dag
+  const stat = (k, v, sub, graf) => h('button', { type:'button', class:'stat', title:`Grafiek ${k.toLowerCase()} per dag`, onclick:() => goGraf(graf) },
+    h('small', { class:'muted' }, k, ' ›'), h('strong', {}, v), sub ? h('small', { class:'sub' }, sub) : null);
   const borstMin = sum(of('borst')), flesMl = sum(of('fles'));
   const extra = [of('spugen').length ? `${of('spugen').length}× gespuugd` : null, of('medicijn').length ? `${of('medicijn').length}× medicijn` : null].filter(Boolean);
   let luiers = null;
@@ -2000,18 +2082,22 @@ function viewToday() {
     const d = lifeDay(bb, Date.now());
     const st = dayStats(entriesIn(mine, lifeDayStart(bb, d), lifeDayStart(bb, d + 1)));
     const min = diaperMin(d, st.mostlyBottle);
-    if (min) luiers = [h('div', { style:'height:14px' }), diaperRows(st, min),
-      h('p', { class:'note' }, `Luiers levensdag ${d}, minimaal verwacht tot ${new Date(lifeDayStart(bb, d + 1)).toLocaleString('nl-NL', { weekday:'short', hour:'2-digit', minute:'2-digit' })}.`)];
+    if (min) luiers = [h('button', { type:'button', class:'stat', style:'margin-top:14px', title:'Grafiek luiers per dag', onclick:() => goGraf('luiers') },
+        h('small', { class:'muted', style:'display:block;margin-bottom:4px' }, 'Luiers ›'), diaperRows(st, min)),
+      h('p', { class:'note' }, `Sinds ${new Date(lifeDayStart(bb, d)).toLocaleString('nl-NL', { weekday:'long', hour:'2-digit', minute:'2-digit' })} (levensdag ${d}), minimaal verwacht tot ${new Date(lifeDayStart(bb, d + 1)).toLocaleString('nl-NL', { weekday:'short', hour:'2-digit', minute:'2-digit' })}.`)];
   }
+  // De luiers staan er één keer: als balkjes in de eerste 6 weken, daarna als aantal
+  const kern = [
+    wordtGelogd(['borst', 'fles']) ? stat('Voedingen', of('borst','fles').length, [borstMin ? `${borstMin} min borst` : null, flesMl ? `${flesMl} ml fles` : null].filter(Boolean).join(' · ') || null, 'voedingen') : null,
+    !luiers && wordtGelogd(['plas', 'poep']) ? stat('Luiers', `${dayStats(today).plas} · ${of('poep').length}`, 'plas · poep', 'luiers') : null,
+    sleeping() || wordtGelogd(['slaap']) ? stat('Slaap', sleeping() ? 'slaapt nu' : of('slaap').length ? dur(sum(of('slaap')) * 6e4) : '–', null, 'slaap') : null,
+  ].filter(Boolean);
   out.push(card(null,
     cardHead(naam ? `Vandaag · ${naam}` : 'Vandaag', h('button', { class:'link', onclick:openHandover }, '🔄 Overdracht')),
-    h('div', { class:'stats' },
-      stat('Voedingen', of('borst','fles').length, [borstMin ? `${borstMin} min borst` : null, flesMl ? `${flesMl} ml fles` : null].filter(Boolean).join(' · ') || null),
-      stat('Luiers', `${of('plas').length} · ${of('poep').length}`, 'plas · poep'),
-      stat('Slaap', sleeping() ? 'slaapt nu' : of('slaap').length ? dur(sum(of('slaap')) * 6e4) : '–')),
+    kern.length ? h('div', { class:'stats' + (kern.length < 3 ? ' twee' : '') }, kern) : null,
     extra.length ? h('p', { class:'note' }, extra.join(' · ')) : null,
     luiers,
-    sigLine(sig.filter(x => x.lvl !== 'danger'))));
+    sigLine([...sig.filter(x => x.lvl !== 'danger'), ...msig.filter(x => x.lvl !== 'danger').map(x => ({ ...x, txt:`Moeder: ${x.txt}` }))])));
 
   // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
   // zodat je ze zonder wisselen per baby kunt afvinken
@@ -2030,23 +2116,6 @@ function viewToday() {
     multi() ? h('div', { class:'vitwie' }, b.naam || 'Baby') : null,
     due.map(v => vitRow(b, v, multi() ? b.naam || 'Baby' : ''))])));
 
-  if (S.canEdit) {
-    const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
-    const kolfVandaag = kolf.filter(e => new Date(e.tijdstip) >= dayStart);
-    const hs = lastHerstel(), msig = moederSignals();
-    out.push(card('Moeder',
-      fullSig(msig.filter(x => x.lvl === 'danger')),
-      msig.filter(x => x.med).map(x => h('p', { class:'line' }, x.txt)),
-      kolf.length ? h('p', { class:'line' }, `🥛 Vandaag ${sum(kolfVandaag)} ml gekolfd (${kolfVandaag.length}×${kolfVandaag.length ? `: links ${kolfKant(kolfVandaag, 'links')} · rechts ${kolfKant(kolfVandaag, 'rechts')}` : ''}) · laatst ${ago(kolf[0].tijdstip)}`) : null,
-      hs ? h('p', { class:'line' }, `❤️‍🩹 Herstel ${ago(hs.tijdstip)}: ${describe(hs).replace(/^Herstel moeder · ?/, '') || hs.notitie || '–'}`) : null,
-      !kolf.length && !hs && !msig.length ? h('p', { class:'line muted' }, 'Kolven, herstel en medicijnen van de moeder.') : null,
-      h('div', { class:'chips' },
-        [['kolven', '🥛', 'Kolven'], ['herstel', '❤️‍🩹', 'Herstel'], ['medicijn', '💉', 'Medicijn'], ['voorraad', '🧊', 'Voorraad']].map(([k, i, l]) =>
-          h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`))),
-      sigLine(msig.filter(x => x.lvl !== 'danger' && !x.med))));
-    const vc = voorraadCard();
-    if (vc) out.push(vc);
-  }
   if (!herNu && aan('toonHer')) out.push(herinneringCard());
 
   const recent = forView().filter(e => e.status === 'actief' && e.type !== 'herinnering').slice(0, 4);
@@ -2055,13 +2124,31 @@ function viewToday() {
   return out;
 }
 
+// Alles van de moeder bij elkaar; koorts en andere aandachtspunten staan ook op Vandaag
+function viewMoeder() {
+  const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief');
+  const kolfVandaag = kolf.filter(e => new Date(e.tijdstip) >= todayStart());
+  const hs = lastHerstel(), msig = moederSignals(), loopt = kolving();
+  return [card('Moeder',
+      fullSig(msig.filter(x => x.lvl === 'danger')),
+      msig.filter(x => x.med).map(x => h('p', { class:'line' }, x.txt)),
+      loopt ? h('p', { class:'line' }, `🥛 Kolven loopt sinds ${fmtTime(loopt.tijdstip)}`) : null,
+      kolf.length ? h('p', { class:'line' }, `🥛 Vandaag ${sumVal(kolfVandaag)} ml gekolfd (${kolfVandaag.length}×${kolfVandaag.length ? `: links ${kolfKant(kolfVandaag, 'links')} · rechts ${kolfKant(kolfVandaag, 'rechts')}` : ''}) · laatst ${ago(kolf[0].tijdstip)}`) : null,
+      hs ? h('p', { class:'line' }, `❤️‍🩹 Herstel ${ago(hs.tijdstip)}: ${describe(hs).replace(/^Herstel moeder · ?/, '') || hs.notitie || '–'}`) : null,
+      !kolf.length && !hs && !msig.length && !loopt ? h('p', { class:'line muted' }, 'Kolven, herstel en medicijnen van de moeder.') : null,
+      S.canEdit ? h('div', { class:'chips' },
+        [['kolven', '🥛', 'Kolven'], ['herstel', '❤️‍🩹', 'Herstel'], ['medicijn', '💉', 'Medicijn'], ['voorraad', '🧊', 'Voorraad']].map(([k, i, l]) =>
+          h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`))) : null,
+      sigLine(msig.filter(x => x.lvl !== 'danger' && !x.med))),
+    voorraadCard()];
+}
+
 function viewTimeline() {
-  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ...(aan('toonSlaap') ? [['ritme', 'Ritme']] : []), ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
+  const seg = h('div', { class:'seg' }, [['lijst', 'Alles'], ['dag', 'Per dag'], ['grafiek', 'Grafieken'], ...(aan('toonSlaap') ? [['ritme', 'Ritme']] : [])].map(([k, l]) =>
     h('button', { class:S.tlMode === k ? 'active' : '', onclick:() => { S.tlMode = k; render(); } }, l)));
   const exp = h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:openExport }, '📄 Overzicht afdrukken of als PDF opslaan');
   if (S.tlMode === 'dag') return [card(null, seg, exp), ...viewDays()];
   if (S.tlMode === 'grafiek') return [card(null, seg), ...viewStats()];
-  if (S.tlMode === 'mijlpaal') return [card(null, seg), ...viewMijlpalen()];
   if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
@@ -2314,6 +2401,11 @@ function chartInfo(b, graf, ref, pts, zOf) {
 
 const GRAFIEKEN = { wgt:'Gewicht', hgt:'Lengte', hdc:'Hoofd', wfh:'Gewicht/lengte' };
 function viewGroei() {
+  const seg = h('div', { class:'seg', style:'margin-bottom:0' }, [['meting', 'Metingen'], ['mijlpaal', 'Mijlpalen']].map(([k, l]) =>
+    h('button', { class:S.groeiMode === k ? 'active' : '', onclick:() => { S.groeiMode = k; render(); } }, l)));
+  return [card(null, seg), ...(S.groeiMode === 'mijlpaal' ? viewMijlpalen() : viewMetingen())];
+}
+function viewMetingen() {
   const b = baby();
   if (!b.babyId) return [card('Groei', h('p', { class:'muted' }, 'Voeg eerst een baby toe.'))];
   const missing = [!b.geboortemoment && 'de geboortedatum', !b.geslacht && 'het geslacht'].filter(Boolean);
@@ -2764,7 +2856,6 @@ function viewSettings() {
   const setForm = kvForm([
     ['tempMin', 'Temperatuur ondergrens (°C)', 'decimal', nl(s.tempMin)],
     ['tempMax', 'Temperatuur bovengrens (°C)', 'decimal', nl(s.tempMax)],
-    ['voedingUren', 'Tijd tussen voedingen (uur), voor de volgende voeding en de melding', 'decimal', nl(s.voedingUren)],
     ['gewichtVerliesPct', 'Melding bij gewichtsverlies boven … %', 'decimal', nl(s.gewichtVerliesPct)],
   ], async v => {
     const obj = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, num(x)]));
@@ -2772,6 +2863,15 @@ function viewSettings() {
     if (obj.tempMin >= obj.tempMax) return invalid('De ondergrens moet lager zijn dan de bovengrens.');
     const all = { ...S.set, ...obj };
     await saveKV('Instellingen', all); S.set = all; render(); toast('Grenswaarden opgeslagen');
+  }, ro);
+
+  const voedForm = kvForm([
+    ['voedingUren', 'Tijd tussen voedingen (uur)', 'decimal', nl(s.voedingUren)],
+  ], async v => {
+    const uren = num(v.voedingUren);
+    if (!(uren > 0 && uren <= 24)) return invalid('Vul een aantal uur in (bijv. 3).');
+    const all = { ...S.set, voedingUren:uren };
+    await saveKV('Instellingen', all); S.set = all; render(); toast('Tijd tussen voedingen opgeslagen');
   }, ro);
 
   const nameInput = h('input', { type:'text' }); nameInput.value = localStorage.getItem('kh.naam') || '';
@@ -2785,25 +2885,21 @@ function viewSettings() {
       ro ? null : h('div', { class:'row', style:'margin-top:10px' },
         h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
         multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
+    fold('Tijd tussen voedingen', false, h('p', { class:'muted' }, 'Hiermee berekent de app de volgende voeding en de melding.'), voedForm),
     fold('Signaalgrenzen', false, h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
-    asFold(installCard()),
-    asFold(notifyCard()),
-    fold('Vitamines', false, h('p', { class:'muted' }, 'Afvinken op het scherm Vandaag. Volg altijd het advies van je verloskundige of consultatiebureau.'),
-      kvForm([
-        ['vitD', 'Vitamine D (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
-        ['vitK', 'Vitamine K-druppels (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
-      ], async v => {
-        const all = { ...S.set, vitD:v.vitD, vitK:v.vitK };
-        await saveKV('Instellingen', all); S.set = all; render(); toast('Vitamine-instellingen opgeslagen');
-      }, ro)),
     fold('Onderdelen', false, h('p', { class:'muted' }, 'Zet extra onderdelen aan als je ze wilt gebruiken. Uit is rustiger. Dit geldt voor iedereen die het logboek gebruikt.'),
       kvForm([
+        ['vitD', 'Vitamine D afvinken (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
+        ['vitK', 'Vitamine K-druppels afvinken (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
         ['toonSlaap', 'Slaapvoorspelling en ritme (kaart Slaap op Vandaag, tabblad Ritme in Tijdlijn)', 'select', String(s.toonSlaap ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['toonHer', 'Eigen herinneringen (kaart op Vandaag)', 'select', String(s.toonHer ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
       ], async v => {
-        const all = { ...S.set, toonSlaap:v.toonSlaap, toonHer:v.toonHer };
+        const all = { ...S.set, vitD:v.vitD, vitK:v.vitK, toonSlaap:v.toonSlaap, toonHer:v.toonHer };
         await saveKV('Instellingen', all); S.set = all; render(); toast('Onderdelen opgeslagen');
-      }, ro)),
+      }, ro),
+      h('p', { class:'note' }, 'Volg voor vitamines altijd het advies van je verloskundige of consultatiebureau.')),
+    asFold(installCard()),
+    asFold(notifyCard()),
     fold('Jij en dit apparaat', false, h('div', { class:'fields' },
       h('label', {}, 'Je naam (zichtbaar bij je registraties)', nameInput),
       h('button', { class:'secondary', onclick:() => { const n = nameInput.value.trim(); if (n) { localStorage.setItem('kh.naam', n); toast('Naam opgeslagen'); } } }, 'Naam opslaan'),
@@ -2854,14 +2950,15 @@ function render() {
   $('btnLogin').hidden = true;   // inloggen gaat via de knop op de startpagina
   document.body.classList.toggle('welcome', !loggedIn);
   $('nav').hidden = !(loggedIn && S.sheetId && S.loaded);
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
+  $('gear').hidden = $('nav').hidden;
+  document.querySelectorAll('#nav button, #gear').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   $('babyline').textContent = babyLine();
   renderBabyBar();
   renderInstallBar();
   let nodes;
   if (!loggedIn) nodes = viewWelcome();
   else if (!S.sheetId || !S.loaded) { const inv = inviteCard(); nodes = inv && !S.sheetId ? [inv] : [inv, ...viewSetup()]; }
-  else nodes = [inviteCard(), ...({ vandaag:viewToday, tijdlijn:viewTimeline, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)()];
+  else nodes = [inviteCard(), ...({ vandaag:viewToday, tijdlijn:viewTimeline, moeder:viewMoeder, groei:viewGroei, instellingen:viewSettings }[S.view] || viewToday)()];
   $('view').replaceChildren(...nodes.flat().filter(Boolean));
   runPendingActie();
   tick();
@@ -3073,7 +3170,7 @@ applyTheme();
 $('moon').onclick = () => { S.nightOverride = themeApplied() !== 'nacht'; applyTheme(); };
 setInterval(applyTheme, 60000);
 $('btnLogin').onclick = login;
-document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); window.scrollTo(0, 0); });
+document.querySelectorAll('#nav button, #gear').forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); window.scrollTo(0, 0); });
 setInterval(tick, 1000);
 setInterval(() => {
   flush();

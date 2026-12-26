@@ -1,7 +1,8 @@
 const { test, expect } = require('@playwright/test');
 const { DAY, seedLog, openApp, queued } = require('./helpers');
 
-const quick = (page, label) => page.locator('.quick button', { hasText: new RegExp(`^\\S+\\s*${label}$`) }).first();
+const quick = (page, label) => page.locator(`.quick button[data-q="${label.toLowerCase().replace('.', '')}"]`);
+const naarTab = (page, view) => page.locator(`button[data-view="${view}"]`).click();
 const dlg = page => page.locator('#dlg');
 
 test('startpagina laadt zonder fouten', async ({ page }) => {
@@ -57,6 +58,7 @@ test('slaap achteraf invoeren telt mee in Vandaag en de grafiek', async ({ page 
 
 test('medicijn met interval waarschuwt bij een te vroege dosis', async ({ page }) => {
   const errors = await openApp(page);
+  await naarTab(page, 'moeder');
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Medicijn/ }).click();
   await expect(dlg(page).getByLabel('Voor')).toHaveValue('moeder');
@@ -81,6 +83,7 @@ test('medicijn met interval waarschuwt bij een te vroege dosis', async ({ page }
 
 test('koorts bij de moeder geeft een signaal', async ({ page }) => {
   const errors = await openApp(page);
+  await naarTab(page, 'moeder');
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Herstel/ }).click();
   await dlg(page).getByLabel(/Temperatuur/).fill('38,4');
@@ -93,6 +96,7 @@ test('koorts bij de moeder geeft een signaal', async ({ page }) => {
 
 test('gekolfde melk gaat de voorraad in en kan worden gegeven', async ({ page }) => {
   const errors = await openApp(page);
+  await naarTab(page, 'moeder');
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Kolven/ }).click();
   await dlg(page).getByLabel('Links (ml)').fill('60');
@@ -116,6 +120,7 @@ test('melk over datum wordt gemarkeerd en is niet meer te geven', async ({ page 
     { id: 'v1', tijdstip: oud, babyId: 'moeder', type: 'voorraad', waarde: 80, eenheid: 'ml', details: { plek: 'koelkast' },
       notitie: '', door: 'Testouder', aangemaakt: oud, status: 'actief' },
   ] }));
+  await naarTab(page, 'moeder');
   const voorraad = page.locator('section.card', { has: page.locator('h2', { hasText: 'Melkvoorraad' }) });
   await expect(voorraad).toContainText('Over datum');
   await expect(voorraad.getByRole('button', { name: 'Geven' })).toHaveCount(0);
@@ -165,7 +170,7 @@ test('minder gebruikte registraties staan achter Meer', async ({ page }) => {
 
 test('instellingen zijn ingeklapt en blijven open als je terugkomt', async ({ page }) => {
   const errors = await openApp(page);
-  const naar = v => page.locator(`#nav button[data-view="${v}"]`).click();
+  const naar = v => naarTab(page, v);
   const grenzen = () => page.locator('details', { has: page.locator('summary', { hasText: 'Signaalgrenzen' }) });
   await naar('instellingen');
   await expect(grenzen().getByRole('button', { name: 'Opslaan' })).toBeHidden();
@@ -180,7 +185,8 @@ test('instellingen zijn ingeklapt en blijven open als je terugkomt', async ({ pa
 test('een waarschuwing is een kleine regel die je kunt openen; koorts blijft groot', async ({ page }) => {
   const errors = await openApp(page);
   for (let i = 0; i < 2; i++) {
-    await quick(page, 'Spugen').click();
+    await page.getByRole('button', { name: /Meer registreren/ }).click();
+    await dlg(page).getByRole('button', { name: /Spugen/ }).click();
     await dlg(page).getByLabel('Hoeveel?').selectOption('met kracht');
     await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
   }
@@ -317,6 +323,7 @@ test('link uit de deelmail toont een uitnodiging om het logboek te openen', asyn
 
 test('gekolfde melk per kant op Vandaag en in de grafiek', async ({ page }) => {
   const errors = await openApp(page);
+  await naarTab(page, 'moeder');
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Kolven/ }).click();
   await dlg(page).getByLabel('Links (ml)').fill('50');
@@ -384,7 +391,7 @@ test('slaap, ritme en herinneringen staan standaard uit en zijn aan te zetten', 
   await expect(page.locator('h2', { hasText: /^Slaap$/ })).toHaveCount(0);
   await page.locator('#nav button[data-view="tijdlijn"]').click();
   await expect(page.getByRole('button', { name: 'Ritme' })).toHaveCount(0);
-  await page.locator('#nav button[data-view="instellingen"]').click();
+  await page.locator('#gear').click();
   await page.locator('summary', { hasText: 'Onderdelen' }).click();
   await expect(page.getByLabel(/Slaapvoorspelling en ritme/)).toHaveValue('nee');
   await expect(page.getByLabel(/Eigen herinneringen/)).toHaveValue('nee');
@@ -393,10 +400,12 @@ test('slaap, ritme en herinneringen staan standaard uit en zijn aan te zetten', 
 
 test('kolven met de timer en daarna ml per kant invullen', async ({ page }) => {
   const errors = await openApp(page);
+  await naarTab(page, 'moeder');
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   await moeder.getByRole('button', { name: /Kolven/ }).click();
   await dlg(page).getByRole('button', { name: '⏱ Timer starten' }).click();
   await expect(page.locator('#toast')).toContainText('Kolftimer gestart');
+  await naarTab(page, 'vandaag');
   const timer = page.locator('section.card', { has: page.locator('.timer') });
   await expect(timer).toContainText('Moeder · 🥛 Kolven');
   await timer.getByRole('button', { name: '⏹ Klaar' }).click();
@@ -405,12 +414,14 @@ test('kolven met de timer en daarna ml per kant invullen', async ({ page }) => {
   await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
   await expect(page.locator('#toast')).toContainText('Kolven opgeslagen');
   await expect(timer).toHaveCount(0);
+  await naarTab(page, 'moeder');
   await expect(moeder).toContainText('Vandaag 120 ml gekolfd (1×: links 50 · rechts 70)');
   expect(errors).toEqual([]);
 });
 
 test('elke portie in de melkvoorraad krijgt een code met datum en volgnummer', async ({ page }) => {
   const errors = await openApp(page);
+  await naarTab(page, 'moeder');
   const moeder = page.locator('section.card', { has: page.locator('h2', { hasText: /^Moeder$/ }) });
   const d = new Date(), code = n => `${d.getDate()}-${d.getMonth() + 1} #${n}`;
   for (const ml of ['60', '80']) {
@@ -438,7 +449,7 @@ test('mijlpaalmelding op Vandaag is weg te klikken en blijft in de lijst Mijlpal
   await expect(page.locator('#babyline')).toContainText('Noor');
   await expect(page.getByText('Noor: terug op geboortegewicht!')).toHaveCount(0);
   // in de lijst Mijlpalen staat hij nog
-  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await naarTab(page, 'groei');
   await page.getByRole('button', { name: 'Mijlpalen', exact: true }).click();
   await expect(page.locator('ul.list')).toContainText('Terug op geboortegewicht');
   expect(errors).toEqual([]);
@@ -446,7 +457,7 @@ test('mijlpaalmelding op Vandaag is weg te klikken en blijft in de lijst Mijlpal
 
 test('mijlpalen: meer leeftijden automatisch en meer momenten om vast te leggen, per fase', async ({ page }) => {
   const errors = await openApp(page, seedLog({ dagenOud: 400 }));
-  await page.locator('#nav button[data-view="tijdlijn"]').click();
+  await naarTab(page, 'groei');
   await page.getByRole('button', { name: 'Mijlpalen', exact: true }).click();
   const lijst = page.locator('ul.list');
   for (const t of ['2 weken oud', '1 maand oud', '100 dagen oud', '9 maanden oud', '1 jaar oud!']) await expect(lijst).toContainText(t);
@@ -457,4 +468,152 @@ test('mijlpalen: meer leeftijden automatisch en meer momenten om vast te leggen,
   await expect(lijst).toContainText('Eerste tandje');
   await expect(vast.getByRole('button', { name: /Eerste tandje/ })).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+// ---- Indeling ----
+const reg = (type, dagenGeleden, extra = {}) => {
+  const t = new Date(Date.now() - dagenGeleden * DAY).toISOString();
+  return { id: `${type}-${dagenGeleden}`, tijdstip: t, babyId: 'b1', type, waarde: '', eenheid: '', details: {}, notitie: '',
+    door: 'Testouder', aangemaakt: t, status: 'actief', ...extra };
+};
+const reeks = (type, van, tot, extra) => Array.from({ length: tot - van + 1 }, (_, i) => reg(type, van + i + 0.01, extra));
+const sorteer = log => log.sort((a, b) => b.tijdstip.localeCompare(a.tijdstip));
+const knoppen = page => page.locator('.quick button[data-q]').evaluateAll(x => x.map(b => b.dataset.q));
+const EERSTE_WEKEN = ['borst', 'fles', 'plas', 'poep', 'slaap', 'kolven', 'temp'];
+
+test('knoppen tonen wanneer iets voor het laatst was', async ({ page }) => {
+  const uur = 1 / 24;
+  const errors = await openApp(page, seedLog({ log: sorteer([
+    reg('borst', 2 * uur, { waarde: 15, details: { kant: 'links' } }), reg('fles', 5 * uur, { waarde: 60 }),
+    reg('slaap', 3 * uur, { waarde: 120 }), reg('kolven', 4 * uur, { waarde: 80, babyId: 'moeder' }), reg('temp', 60 * uur, { waarde: 36.8 }),
+  ]) }));
+  await expect(quick(page, 'Borst')).toContainText(/links2u 0\dm/);
+  await expect(quick(page, 'Fles')).toContainText(/60 ml5u 0\dm/);
+  await expect(quick(page, 'Slaap')).toContainText(/wakker1u 0\dm/);
+  await expect(quick(page, 'Kolven')).toContainText(/80 ml4u 0\dm/);
+  await expect(quick(page, 'Temp.')).toContainText('36,8 °C2 dagen');
+  await expect(quick(page, 'Plas').locator('small')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('ongebruikte knoppen gaan naar Meer en komen terug na gebruik; kolven blijft staan', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 90, log: sorteer([
+    ...reeks('borst', 0, 20, { waarde: 15, details: { kant: 'links' } }), ...reeks('plas', 0, 20), ...reeks('slaap', 0, 20, { waarde: 60 }),
+    reg('fles', 25, { waarde: 60 }),
+  ]) }));
+  expect(await knoppen(page)).toEqual(['borst', 'plas', 'slaap', 'kolven']);
+  await page.getByRole('button', { name: /Meer registreren/ }).click();
+  await dlg(page).getByRole('button', { name: /Fles/ }).click();
+  await dlg(page).getByRole('button', { name: 'Opslaan' }).click();
+  await expect(quick(page, 'Fles')).toBeVisible();
+  expect(await knoppen(page)).toEqual(['borst', 'fles', 'plas', 'slaap', 'kolven']);
+  expect(errors).toEqual([]);
+});
+
+test('de leeftijd bepaalt de knoppen, per baby bij verschillende leeftijden', async ({ page }) => {
+  const storage = seedLog({ dagenOud: 20, log: sorteer([
+    ...reeks('borst', 0, 18, { waarde: 15 }),
+    ...reeks('fles', 0, 18, { waarde: 150, babyId: 'b2' }).map(e => ({ ...e, id: 'b2' + e.id })),
+  ]) });
+  const cache = JSON.parse(storage['kh.cache.test-logboek']);
+  cache.babies.push({ ...cache.babies[0], babyId: 'b2', naam: 'Sem', geboortemoment: new Date(Date.now() - 400 * DAY).toISOString() });
+  storage['kh.cache.test-logboek'] = JSON.stringify(cache);
+  const errors = await openApp(page, storage);
+  // eerste weken: vaste knoppen, ook als ze niet gebruikt zijn
+  expect(await knoppen(page)).toEqual(EERSTE_WEKEN);
+  await page.locator('#babybar button', { hasText: 'Sem' }).click();
+  await expect(page.locator('.stats button')).toHaveCount(1);   // Sem: alleen voedingen worden bijgehouden
+  expect(await knoppen(page)).toEqual(['fles', 'kolven']);
+  await page.locator('#babybar button', { hasText: 'Noor' }).click();
+  expect(await knoppen(page)).toEqual(EERSTE_WEKEN);
+  expect(errors).toEqual([]);
+});
+
+test('wat ouders zelf vaak registreren krijgt een knop op Vandaag', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 20, log: sorteer([
+    ...reeks('medicijn', 1, 3, { details: { naam: 'Druppels' } }), ...reeks('spugen', 1, 2),
+  ]) }));
+  expect(await knoppen(page)).toEqual([...EERSTE_WEKEN, 'medicijn']);
+  await page.getByRole('button', { name: /Meer registreren/ }).click();
+  await expect(dlg(page).getByRole('button', { name: /Medicijn/ })).toHaveCount(0);
+  await expect(dlg(page).getByRole('button', { name: /Spugen/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('een nieuw logboek van een oudere baby begint met de gewone knoppen', async ({ page }) => {
+  await openApp(page, seedLog({ dagenOud: 100, log: sorteer(reeks('fles', 0, 4, { waarde: 150 })) }));
+  expect(await knoppen(page)).toEqual(['borst', 'fles', 'plas', 'poep', 'slaap', 'kolven']);
+});
+
+test('wie slaap en luiers niet meer bijhoudt, ziet geen totalen die niet kloppen', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 90, log: sorteer([
+    ...reeks('fles', 0, 20, { waarde: 150 }), ...reeks('slaap', 12, 20, { waarde: 60 }), ...reeks('plas', 20, 40), ...reeks('poep', 20, 40),
+    reg('slaap', 0.1, { waarde: 60 }), reg('temp', 10, { waarde: 38.4 }),
+  ]) }));
+  const vandaag = page.locator('section.card', { has: page.locator('h2', { hasText: /^Vandaag$/ }) });
+  await expect(vandaag).toContainText('Voedingen');
+  await expect(vandaag).not.toContainText('Slaap');
+  await expect(vandaag).not.toContainText('Luiers');
+  await expect(quick(page, 'Slaap')).toBeVisible();
+  await expect(quick(page, 'Slaap')).not.toContainText('wakker');
+  await expect(quick(page, 'Plas')).toHaveCount(0);
+  await expect(page.locator('.signal.danger')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('in de eerste 6 weken blijven de luierwaarschuwing en koorts staan, ook als er weinig is ingevoerd', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 20.5, log: sorteer([
+    ...reeks('borst', 0, 18, { waarde: 15, details: { kant: 'links' } }), reg('plas', 18), reg('poep', 18), reg('temp', 4, { waarde: 38.4 }),
+  ]) }));
+  await expect(page.locator('.diaper')).toBeVisible();
+  await expect(quick(page, 'Plas')).toBeVisible();
+  await expect(page.locator('main .signal.danger')).toContainText('38,4 °C');
+  await page.getByRole('button', { name: /aandachtspunt/ }).click();
+  await expect(dlg(page)).toContainText('Te weinig luiers');
+  expect(errors).toEqual([]);
+});
+
+test('koorts en bloedverlies van de moeder staan ook op Vandaag', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ log: [reg('herstel', 0.05, { babyId: 'moeder', details: { temp: 38.5, bloed: 'veel' } })] }));
+  await expect(page.locator('main .signal.danger')).toContainText('Moeder had 38,5 °C');
+  await page.getByRole('button', { name: /aandachtspunt/ }).click();
+  await expect(dlg(page)).toContainText('Moeder: Bloedverlies veel');
+  expect(errors).toEqual([]);
+});
+
+test('fles onthoudt de vorige soort en hoeveelheid; een portie uit de voorraad vult de ml in', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ log: [
+    reg('fles', 0.1, { waarde: 75, details: { soort: 'kunstvoeding' } }),
+    reg('voorraad', 0.2, { babyId: 'moeder', waarde: 110, details: { plek: 'koelkast' } }),
+  ] }));
+  await quick(page, 'Fles').click();
+  await expect(dlg(page).getByLabel('Hoeveelheid (ml)')).toHaveValue('75');
+  await expect(dlg(page).getByLabel('Soort')).toHaveValue('kunstvoeding');
+  await expect(dlg(page).getByRole('button', { name: 'Opslaan' })).toBeFocused();   // geen toetsenbord
+  await dlg(page).getByLabel('Uit de melkvoorraad').selectOption({ index: 1 });
+  await expect(dlg(page).getByLabel('Hoeveelheid (ml)')).toHaveValue('110');
+  await expect(dlg(page).getByLabel('Soort')).toHaveValue('afgekolfd');
+  expect(errors).toEqual([]);
+});
+
+test('tikken op een totaal opent de grafiek', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ log: [reg('slaap', 0.05, { waarde: 60 }), reg('plas', 0.05)] }));
+  await page.getByRole('button', { name: /^Luiers/ }).click();
+  await expect(page.locator('[data-graf="luiers"]')).toBeInViewport();
+  await naarTab(page, 'vandaag');
+  await page.locator('.stats').getByRole('button', { name: /Slaap/ }).click();
+  await expect(page.locator('[data-graf="slaap"]')).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test('Vandaag past op smalle schermen, ook in nachtmodus', async ({ page }) => {
+  await openApp(page);
+  for (const thema of ['licht', 'nacht']) {
+    await page.evaluate(t => setTheme(t), thema);
+    for (const width of [320, 360, 412]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${thema} ${width}`).toBeLessThanOrEqual(0);
+      await expect(page.locator('#gear')).toBeInViewport({ ratio: 1 });
+    }
+  }
 });
