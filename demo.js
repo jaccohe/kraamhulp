@@ -247,12 +247,12 @@ function oefenBevalling() {
       voor:() => { later(130); weeen([[119, 40], [107, 38], [96, 44], [84, 42], [74, 47], [64, 45], [55, 50], [46, 52], [38, 49], [31, 55], [24, 57], [18, 54], [12, 60], [7, 58], [2, 62]]); } },
     { kop:'Bellen', tekst:() => ['', 'Bel op het moment dat jullie hebben afgesproken, en altijd als je twijfelt.', 'Bij een meerling bel je meteen bij pijnlijke of regelmatige weeën.', 'Vóór 37 weken bel je bij weeën altijd direct, dus in het echt al bij de eerste.'][n] + (n === 3 ? ' De belknop staat daarom nu bovenaan. Vul het nummer in het echt vooraf in.' : ' Het nummer en jullie afspraak staan hier. Vul ze in het echt vooraf in met ‘Wijzigen’.') + ' Tijdens het oefenen belt de knop niet.', doel:() => [...document.querySelectorAll('#view .card')].find(c => c.querySelector('a.knop')) },
     { kop:'In het ziekenhuis', tekst:'De weeën zelf timen hoeft nu niet meer. Je hoort: 4 centimeter, en 3 weeën per 10 minuten. Tik op ‘Meting of notitie ziekenhuis’ en vul het in.', hint:'Oefenen: kies 4 centimeter en 3 weeën, en tik op Opslaan.',
-      doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].pop(), voor:() => { later(60); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
+      doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].find(b => b.textContent.includes('Meting')), voor:() => { later(60); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
     { kop:'Anderhalf uur later', tekst:'De vliezen breken en het vruchtwater is helder. Tik op ‘Vliezen zijn gebroken’.', hint:'Oefenen: kies ‘Helder, wit of lichtroze’, en tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#view .card button')].find(b => b.textContent.includes('Vliezen zijn gebroken')), voor:() => later(90), klaar:() => aantal('vliezen') > 0 },
     { kop:'3 uur later', tekst:() => 'Je hoort: 10 centimeter, je mag gaan persen. Vul het weer in en kijk wat het balkje doet.' + (n === 3 ? ' Een drieling komt vaak met een keizersnede. Dan sla je dit over.' : ''), hint:'Oefenen: kies 10 centimeter, en tik op Opslaan.',
-      doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].pop(), voor:() => { later(180); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
-    { kop:() => n > 1 ? 'Ze zijn er!' : 'De baby is er!', tekst:() => n > 1 ? 'Drie kwartier later zijn de baby’s geboren. Tik onderaan op ‘De baby’s zijn geboren’.' : 'Drie kwartier later is de baby geboren. Tik onderaan op ‘Baby is geboren’.',
+      doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].find(b => b.textContent.includes('Meting')), voor:() => { later(180); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
+    { kop:() => n > 1 ? 'Ze zijn er!' : 'De baby is er!', tekst:() => n > 1 ? 'Drie kwartier later zijn de baby’s geboren. Tik op ‘De baby’s zijn geboren’.' : 'Drie kwartier later is de baby geboren. Tik op ‘Baby is geboren’.',
       hint:() => n > 1 ? 'Oefenen: aan de letter, het geslacht en de laatste echo zie je wie wie is. Namen vooraf invullen hoeft niet. Tik op Opslaan.' : 'Oefenen: de naam staat er al. Tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#view .card button')].find(b => /(zijn|is) geboren/.test(b.textContent)), voor:() => later(45), klaar:() => !S.set.uitgerekend },
     { kop:'Terugkijken', tekst:'Vanaf nu is het de gewone app, met de naam bovenin. Tik onderin op ‘Moeder’ om terug te zien hoe het ging.', doel:'nav [data-view="moeder"]', klaar:() => S.view === 'moeder', na:() => { S.verloopOpen = true; } },
@@ -290,7 +290,7 @@ function oefenBevalling() {
   };
   // Schoon beginnen: zonder de voorbeeldweeën, en zonder de bevalling van Fien in de terugblik
   S.log = S.log.filter(e => !bezig(e));
-  Object.assign(S, { oefenen:true, babyId:'zwanger', zwWeek:BEVALLING, verloopOpen:false, weeAlles:false });
+  Object.assign(S, { oefenen:true, babyId:'zwanger', zwWeek:BEVALLING, verloopOpen:false, weeAlles:false, zwMeer:false });
   zwangerVan(1);
   delete S.bevalFase;
   document.addEventListener('click', nietBellen, true);

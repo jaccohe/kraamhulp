@@ -113,7 +113,7 @@
   .zwnu { margin-left:8px; padding:1px 8px; border-radius:9px; background:var(--accent-soft); font-size:.75rem; }
   .wee-blok { fill:var(--accent); } .wee-in { fill:var(--card); font-size:11px; font-weight:600; } .wee-maat { stroke:var(--muted); stroke-width:1.5; fill:none; }
   .weeoordeel { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; font-size:.95rem; } .weeoordeel p { margin:0 0 8px; } .weeoordeel p:last-child { margin:8px 0 0; }
-  #bevaltijdlijn { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+  #bevaltijdlijn { margin-top:4px; }
   .tikrij { display:grid; gap:6px; margin-top:6px; } .tikrij button { min-width:0; min-height:46px; padding:0; font-size:1.05rem; } .tikrij button.aan, [data-theme] .tikrij button.aan { background:var(--accent); color:var(--card); }
   .cms { display:grid; } #bevaltijdlijn .cms button { text-align:left; padding:4px 0; font-weight:normal; font-size:.9rem; color:var(--text); min-height:36px; }
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
@@ -4033,26 +4033,25 @@ function weeStaafjes(s) {
   const box = h('div', { class:'chart' });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l.length} weeën op de tijd, hoe hoger hoe langer">${g}</svg>`;
   const laatst = [s.nuDuur ? weeTijd(s.nuDuur) : '', s.nuTussen ? `om de ${weeTussen(s.nuTussen)}` : '', s.nuTussen ? `${fmtNum(600 / s.nuTussen, 1)} per 10 min` : '', s.regelmatig == null ? '' : s.regelmatig ? 'regelmatig' : 'wisselend'].filter(Boolean).join(' · ');
-  return h('div', { class:'weestaafjes' }, box, s.nuTussen ? h('p', {}, 'Laatste drie: ', h('b', {}, laatst)) : null,
-    h('p', { class:'muted', style:'font-size:.82rem' }, 'Hoger is langer. In de gekleurde band duren ze zo lang als bij ontsluiting. Hoe pijnlijk ze zijn, weet je zelf het best: dat telt zwaarder.'));
+  return h('div', { class:'weestaafjes' }, box, s.nuTussen ? h('p', {}, 'Laatste drie: ', h('b', {}, laatst)) : null);
 }
+// Kort: de conclusie en de staafjes. De gemiddelden van het afgelopen uur staan bij de uitleg zodra de laatste drie weeën genoeg zeggen (Jacco vond het druk)
 function weeCijfers() {
   const s = weeStats(), b = t => h('b', {}, t);
-  return h('div', { id:'weecijfers' }, h('p', { class:'muted', style:'margin:14px 0 2px' }, 'Afgelopen uur'),
-    h('p', { style:'margin:0' }, ...(!s.n ? ['Geen weeën.'] : [b(s.n === 1 ? '1 wee' : `${s.n} weeën`), '.',
+  const uur = [h('p', { style:'margin:14px 0 0' }, h('span', { class:'muted' }, 'Afgelopen uur: '), ...(!s.n ? ['geen weeën.'] : [b(s.n === 1 ? '1 wee' : `${s.n} weeën`), '.',
       ...(s.tussen ? [' Er begint er gemiddeld één om de ', b(weeTussen(s.tussen)), '.'] : []),
       ...(s.duur ? [s.n === 1 ? ' Die duurde ' : ' Een wee duurt gemiddeld ', b(weeTijd(s.duur)), '.'] : [])])),
-    s.tempo && !s.patroon?.wat.startsWith(s.tempo) ? h('p', { class:'line', style:'margin-top:8px' }, s.tempo) : null,
-    weeOordeel(s));
+    s.tempo && !s.patroon?.wat.startsWith(s.tempo) ? h('p', { class:'line', style:'margin-top:8px' }, s.tempo) : null];
+  return h('div', { id:'weecijfers' }, s.nuTussen ? null : uur, weeOordeel(s), weeUitleg(s.nuTussen ? uur : null));
 }
 // Uitleg met een tekening van twee weeën. Bron: oudersvannu.nl (voorweeen en ontsluiting)
-function weeUitleg() {
+function weeUitleg(cijfers) {
   const tekening = h('div', { class:'chart' }), wee = x => `<rect class="wee-blok" x="${x}" y="30" width="62" height="26" rx="8"/><text class="wee-in" x="${x + 31}" y="47" text-anchor="middle">wee</text>`;
   const maat = (a, z, y, tekst, ty) => `<path class="wee-maat" d="M${a},${y - 4}V${y + 4}M${a},${y}H${z}M${z},${y - 4}V${y + 4}"/><text class="g-lbl" x="${(a + z) / 2}" y="${ty}" text-anchor="middle">${tekst}</text>`;
   tekening.innerHTML = `<svg viewBox="0 0 340 92" role="img" aria-label="Duur is van het begin tot het eind van een wee. Om de zoveel minuten is van het begin van de ene tot het begin van de volgende wee.">`
     + `<line class="g-grid" x1="10" x2="330" y1="56" y2="56"/>${wee(30)}${wee(230)}${maat(30, 92, 20, 'hoelang hij duurt', 12)}${maat(30, 230, 70, 'om de zoveel minuten (inclusief de pauze)', 86)}</svg>`;
-  return h('details', { class:'note', id:'weeuitleg', open:S.weeUitleg || null }, h('summary', { onclick:ev => { S.weeUitleg = !ev.target.closest('details').open; } }, 'Hoe worden de tijden gemeten?'),
-    tekening);
+  return h('details', { class:'note', id:'weeuitleg', open:S.weeUitleg || null }, h('summary', { onclick:ev => { S.weeUitleg = !ev.target.closest('details').open; } }, 'Cijfers en uitleg'), cijfers,
+    h('p', { style:'margin:8px 0' }, 'Hoger is langer. In de gekleurde band duren ze zo lang als bij ontsluiting. Hoe pijnlijk ze zijn, weet je zelf het best: dat telt zwaarder.'), tekening);
 }
 // Een dubbele tik mag niet meteen een nieuwe wee starten of stoppen
 let weeTik = 0;
@@ -4060,7 +4059,8 @@ function weeKnop() {
   if (Date.now() - weeTik < 1500) return;
   weeTik = Date.now();
   const e = weeLoopt();
-  if (!e) return run(() => zwBewaar('wee', { status:'lopend' }));
+  // bij de eerste wee wordt het scherm korter: naar boven, zodat de knop in beeld blijft
+  if (!e) { const eerste = !zwBegonnen(); return run(async () => { await zwBewaar('wee', { status:'lopend' }); if (eerste) window.scrollTo(0, 0); }); }
   const sec = Math.round((Date.now() - new Date(e.tijdstip)) / 1000);
   // langer dan 5 minuten: vergeten te stoppen, dus de duur niet zomaar overnemen
   return sec > 300 ? openWee(e) : run(() => editEntry(e, { waarde:sec, status:'actief' }));
@@ -4116,19 +4116,21 @@ function bevalTijdlijn() {
   // Een meting van de afgelopen dag gaat voor het patroon van de weeën. Vanaf 5 cm heet het de actieve fase (oudersvannu.nl); daaronder zeggen we niets
   const metingen = zwLog('ontsluiting').filter(e => Date.now() - new Date(e.tijdstip) < 864e5)
     .sort((a, b) => new Date(b.tijdstip) - new Date(a.tijdstip) || new Date(b.aangemaakt) - new Date(a.aangemaakt)), cms = metingen.filter(heeftCm), cm = cms.length ? num(cms[0].waarde) : null;
-  const nu = cm >= 10 ? 2 : cm >= 5 || s.opGang ? 1 : -1, k = S.bevalFase ?? Math.max(nu, cm > 0 ? 1 : 0), [naam, duur, tekst] = fasen[k];
+  const nu = cm >= 10 ? 2 : cm >= 5 || s.opGang ? 1 : -1, k = S.bevalFase ?? Math.max(nu, cm > 0 ? 1 : 0), [naam, duur, tekst] = fasen[k], uitleg = S.bevalFase != null;   // de tekst komt pas als je op een stukje tikt
   const eigen = [s.patroon ? `⏱️ Eerste wee ${klok(s.begin)}, ${ago(s.begin)}` : '', v ? `💧 Vliezen gebroken ${klok(v.tijdstip)}` : ''].filter(Boolean).join(' · ');
   return h('div', { id:'bevaltijdlijn' }, h('div', { class:'fasen' }, fasen.map(([f], i) => h('button', { type:'button', class:(i === k ? 'gekozen' : '') + (i === nu ? ' nu' : i < Math.max(nu, cm > 0 ? 1 : 0) ? ' klaar' : ''), 'aria-pressed':String(i === k),
-      onclick:() => { S.bevalFase = i; render(); } }, h('i', cm > 0 && i === 1 ? { style:`background:linear-gradient(90deg, var(--accent) ${cm * 10}%, var(--accent-soft) ${cm * 10}%)` } : {}), f))),
+      onclick:() => { if (S.bevalFase === i) delete S.bevalFase; else S.bevalFase = i; render(); } }, h('i', cm > 0 && i === 1 ? { style:`background:linear-gradient(90deg, var(--accent) ${cm * 10}%, var(--accent-soft) ${cm * 10}%)` } : {}), f))),
     h('p', { class:'line' }, h('b', {}, naam), duur ? ` · ${duur}` : ''),
-    s.opGang && k === 1 && cm == null ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
-    h('p', { class:'line muted' }, tekst), eigen ? h('p', { class:'line' }, eigen) : null,
+    uitleg && s.opGang && k === 1 && cm == null ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
+    uitleg ? h('p', { class:'line muted' }, tekst) : null, eigen ? h('p', { class:'line' }, eigen) : null,
     cms.length > 1 ? tijdGrafiek({ pts:cms.map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(e.waarde) })).reverse(), ya:0, yb:10, ticks:[[0, 0], [5, 5], [10, '10 cm']], pl:42, naam:'Ontsluiting in centimeters',
       zeg:p => [h('strong', {}, `${fmtNum(p.y)} cm`)] }) : null,
     metingen.length ? h('div', { class:'cms' }, metingen.slice(0, 6).map(e => h('button', { type:'button', class:'link', onclick:() => openOntsluiting(e) }, h('span', { class:'muted' }, fmtTime(e.tijdstip)), ' ',
       h('b', {}, ontsluitingTxt(e)), e.notitie ? ` ${e.notitie}` : ''))) : null,
-    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:8px', onclick:() => openOntsluiting() }, '🏥 Meting of notitie ziekenhuis') : null);
+    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:8px', onclick:() => openOntsluiting() }, '🏥 Meting of notitie ziekenhuis') : null,
+    S.canEdit && !v ? h('button', { class:'secondary', style:'width:100%;margin-top:8px', onclick:() => openVliezen() }, '💧 Vliezen zijn gebroken') : null);
 }
+const verloopCard = () => card('Verloop', bevalTijdlijn());
 function weeCard() {
   const loopt = weeLoopt(), lijst = zwLog('wee').filter(e => e.status === 'actief');
   return card('Weeën',
@@ -4136,11 +4138,9 @@ function weeCard() {
     h('button', { class:'weeknop' + (loopt ? ' loopt' : ''), onclick:weeKnop }, loopt ? 'Wee is voorbij' : 'Wee begint'),
     loopt ? h('button', { class:'link', style:'display:block;margin:6px auto 0', onclick:() => run(() => editEntry(loopt, { status:'verwijderd' })) }, 'Toch geen wee') : null,
     lijst.length || loopt ? weeCijfers() : h('p', { class:'note' }, 'Tik als een wee begint en nog een keer als hij voorbij is.'),
-    S.set.belAfspraak ? h('p', { class:'line', style:'margin-top:8px;white-space:pre-line' }, h('small', { class:'muted', style:'display:block' }, 'Jullie afspraak om te bellen'), S.set.belAfspraak) : null,
-    weeUitleg(),
-    bevalTijdlijn(),
-    lijst.length ? h('ul', { class:'list', style:'margin-top:8px' }, lijst.slice(0, S.weeAlles ? 200 : 4).map(e => weeRij(e, lijst[lijst.indexOf(e) + 1]))) : null,
-    lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.weeAlles = !S.weeAlles; render(); } }, S.weeAlles ? 'Minder tonen' : `Alle ${lijst.length} tonen`) : null);
+    S.set.belAfspraak && !zwBegonnen() ? h('p', { class:'line', style:'margin-top:8px;white-space:pre-line' }, h('small', { class:'muted', style:'display:block' }, 'Jullie afspraak om te bellen'), S.set.belAfspraak) : null,
+    lijst.length ? h('button', { class:'link', onclick:() => { S.weeAlles = !S.weeAlles; render(); } }, S.weeAlles ? 'Weeën verbergen' : lijst.length === 1 ? 'Toon de wee' : `Toon alle ${lijst.length} weeën`) : null,
+    lijst.length && S.weeAlles ? h('ul', { class:'list', style:'margin-top:8px' }, lijst.slice(0, 200).map(e => weeRij(e, lijst[lijst.indexOf(e) + 1]))) : null);
 }
 
 // --- Vliezen --- [waarde, tekst, direct bellen]
@@ -4148,7 +4148,7 @@ const VRUCHTWATER = [['helder', 'Helder, wit of lichtroze', false], ['groen', 'G
   ['rood', 'Rood (bloed)', true], ['onbekend', 'Weet ik niet', false]];
 const vruchtwater = e => VRUCHTWATER.find(k => k[0] === e.details?.kleur) || VRUCHTWATER[5];
 function openVliezen(e) {
-  openForm({ title:'💧 Vliezen gebroken', noBaby:true,
+  openForm({ title:'💧 Vliezen gebroken', noBaby:true, intro:'Naar de tijd en de kleur wordt gevraagd als je belt.',
     fields:[tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Hoe laat?'),
       { name:'kleur', label:'Kleur van het vruchtwater', type:'select', value:e ? vruchtwater(e)[0] : '', options:[...(e ? [] : [['', '– kies –']]), ...VRUCHTWATER.map(([k, l]) => [k, l])] },
       { name:'notitie', label:'Notitie (bijvoorbeeld hoeveel, geur)', type:'textarea', value:e?.notitie || '' }],
@@ -4163,8 +4163,7 @@ function openVliezen(e) {
 }
 function vliezenCard() {
   const e = zwLog('vliezen')[0];
-  if (!e) return card('Vliezen gebroken', h('p', { class:'muted', style:'margin:0 0 10px' }, 'Noteer hoe laat het was en welke kleur het vruchtwater heeft. Daar wordt naar gevraagd als je belt.'),
-    h('button', { class:'secondary', style:'width:100%', onclick:() => openVliezen() }, '💧 Vliezen zijn gebroken'));
+  if (!e) return null;   // de knop staat bij Verloop
   return card('Vliezen gebroken', h('ul', { class:'list' }, entryRow(e)),
     vruchtwater(e)[2] ? null : h('p', { class:'note' }, `Is je baby nog niet ingedaald, of weet je dat niet zeker? Ga dan liggen en bel ${belWie()} direct, ook ’s nachts. Bel ook als de kleur verandert in groen, bruin of donkergeel.`));
 }
@@ -4311,7 +4310,7 @@ function zwBalk() {
     groot, terug, naar);
 }
 // Onder de balk: het trimester, of bij het stukje Bevalling de weeën en de vliezen (tenzij die al bovenaan staan)
-const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), vliezenCard()] : [zwTrimCard()];
+const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), verloopCard()] : [zwTrimCard()];
 function zwTrimCard() {
   const t = zwTrim(zwWeek()), nu = zwDagen(), tNu = zwTrim(zwWeekNu()), van = i => TRIMESTER[i] * 7;
   const open = ([a, b]) => a <= nu && (!b || nu <= b);
@@ -4608,10 +4607,13 @@ function viewZwanger() {
     DEMO && !S.oefenen ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => oefenBevalling() }, '▶️ Oefen de bevalling') : null);   // staat in demo.js
   if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];
   // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
-  const midden = h('div', { id:'zwmidden' }, zwMidden());
-  return [sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null,
-    stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard(), drukCard(), klachtCard()] : [midden, zwGroeiCard(), drukCard(), klachtCard(), belCard()],
-    card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
+  const midden = h('div', { id:'zwmidden' }, zwMidden()), alarm = sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null;
+  const geboren = card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'));
+  if (!zwBegonnen()) return [alarm, stand, midden, zwGroeiCard(), drukCard(), klachtCard(), belCard(), geboren];
+  // Tijdens de bevalling alleen wat je dan nodig hebt. De rest van de zwangerschap zit achter een knop
+  return [alarm, weeCard(), vliezenCard(), belCard(), verloopCard(), geboren,
+    h('button', { class:'link', id:'zwmeer', style:'display:block;margin:0 auto 14px', 'aria-expanded':String(!!S.zwMeer), onclick:() => { S.zwMeer = !S.zwMeer; render(); } }, S.zwMeer ? 'Minder tonen' : 'Planning, groei, bloeddruk en klachten'),
+    ...S.zwMeer ? [stand, midden, zwGroeiCard(), drukCard(), klachtCard()] : []];
 }
 // Terugblik op de bevalling: alles wat is genoteerd op volgorde, met één grafiek. g: registraties van één zwangerschap, nieuwste eerst
 function bevalVerloop(g) {
