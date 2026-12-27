@@ -107,7 +107,7 @@
   .zwspoor input::-webkit-slider-thumb { -webkit-appearance:none; width:28px; height:28px; border-radius:50%; background:var(--card); border:3px solid var(--accent); }
   .zwspoor input::-moz-range-track { background:none; }
   .zwspoor input::-moz-range-thumb { box-sizing:border-box; width:28px; height:28px; border-radius:50%; background:var(--card); border:3px solid var(--accent); }
-  .zwnamen { display:flex; gap:3px; margin-top:4px; color:var(--muted); } .zwnamen small { font-size:.75rem; } .zwnamen .nu { color:var(--text); font-weight:600; }
+  .zwnamen { display:flex; gap:3px; margin-top:4px; color:var(--muted); } .zwnamen small { font-size:.75rem; min-width:0; white-space:nowrap; } .zwnamen .nu { color:var(--text); font-weight:600; }
   .zwfruit { margin:12px 0 0; min-height:2.8em; }
   .zwlijst { list-style:none; margin:0; padding:0; } .zwlijst li { display:grid; grid-template-columns:7.2em 1fr; gap:10px; padding:7px 0; } .zwlijst .voorbij { opacity:.55; }
   .zwnu { margin-left:8px; padding:1px 8px; border-radius:9px; background:var(--accent-soft); font-size:.75rem; }
@@ -3850,6 +3850,10 @@ const FRUIT = [[4,'🌱','een zaadje'],[7,'🫐','een blauwe bes',1],[9,'🍒','
 const TRIMESTER = [0, 13, 28];   // beginweek
 const zwTrim = week => week >= 28 ? 2 : week >= 13 ? 1 : 0;
 const zwWeekNu = () => Math.floor(zwDagen() / 7);
+const BEVALLING = 99;   // laatste stukje van de balk: daar staan de weeëntimer en de vliezen
+// Is het begonnen, dan staan die er altijd. De voorbeeldweeën van de demo tellen niet mee.
+const zwBegonnen = () => zwLog('vliezen').length > 0 || zwLog('wee').some(e => !String(e.id).startsWith('demo-') && Date.now() - new Date(e.tijdstip) < 12 * 36e5);
+const naarBevalling = () => { S.zwWeek = BEVALLING; render(); window.scrollTo(0, 0); };
 const zwWeek = () => S.zwWeek ?? zwWeekNu();   // de week die op de balk is gekozen
 // Wat er met de baby gebeurt. Bron: The Pregnancy Book (Public Health Agency), hoofdstuk 3
 const ZW_BABY = [[['Week 6', 'Het hartje begint te vormen en te kloppen.'], ['Week 8–9', 'Gezicht, handen en voeten ontstaan.'], ['Week 12', 'Alles zit erop en eraan. Nu vooral groeien.']],
@@ -3891,34 +3895,43 @@ function zwPlanning() {
       : [w(37), w(38), 'Bevalling', 'Als alles goed gaat, bespreek je of je in deze week bevalt of nog wacht, tot uiterlijk 39 weken.']) : null,
   ].filter(Boolean).sort((a, b) => a[0] - b[0]);
 }
+const zwDatum = (d, month = 'short') => { const x = new Date(S.set.uitgerekend + 'T12:00'); x.setDate(x.getDate() + d - 280); return x.toLocaleDateString('nl-NL', { day:'numeric', month }); };   // dag van de zwangerschap naar datum
 function zwBalk() {
   const nu = zwWeekNu(), groot = h('p', { class:'zwfruit' }), mark = h('span', { class:'zwmark', 'aria-hidden':'true' }), terug = h('button', { class:'link', onclick:() => { S.zwWeek = null; render(); } }, 'Terug naar nu');
-  const max = Math.max(40, nu), schuif = h('input', { type:'range', min:0, max, step:1, 'aria-label':'Week bekijken' });
+  const naar = S.canEdit && nu >= Math.min(28, ZW_GEBOREN[zwAantal()] - 9) && !zwBegonnen() ? h('button', { class:'link', id:'naarbev', onclick:naarBevalling }, 'Weeën of vliezen gebroken?') : null;
+  const max = Math.max(ZW_GEBOREN[zwAantal()], nu), eind = S.canEdit ? 7 : 0, schuif = h('input', { type:'range', min:0, max:max + eind, step:1, 'aria-label':'Week bekijken' });
   const toon = () => {
-    const w = zwWeek(), f = [...FRUIT].reverse().find(x => x[0] <= w), n = zwAantal(), samen = n > 1 ? 'jullie baby’s zijn' : 'je baby is', p = Math.min(1, w / max);
-    mark.textContent = f ? f[1] : '🌱';
+    const bev = zwWeek() === BEVALLING, w = zwWeek(), f = [...FRUIT].reverse().find(x => x[0] <= w), n = zwAantal(), samen = n > 1 ? 'jullie baby’s zijn' : 'je baby is', p = Math.min(1, (bev ? max + eind / 2 + 0.5 : w) / (max + eind));
+    mark.textContent = bev ? '👶' : f ? f[1] : '🌱';
     mark.style.left = `calc(${p * 100}% + ${14 - p * 28}px)`;
     // lengtes zijn van een eenling; bij een meerling lopen die later uiteen
-    groot.replaceChildren(h('strong', {}, w === nu ? 'Nu' : `Bij ${w} weken`), !f ? ': nog te klein om te zien.' : `: ${samen} ongeveer zo groot als ${f[2]}`
+    if (bev) groot.replaceChildren(h('strong', {}, 'Bevalling'), ': houd je weeën bij en noteer het als je vliezen breken.');
+    else groot.replaceChildren(h('strong', {}, w === nu ? 'Nu' : `Bij ${w} weken`), !f ? ': nog te klein om te zien.' : `: ${samen} ongeveer zo groot als ${f[2]}`
       + (f && f[3] && (n === 1 || w < 28) ? `, ${f[3]} cm.` : f ? '.' : ''));
-    schuif.setAttribute('aria-valuetext', `${w} weken`);
+    schuif.setAttribute('aria-valuetext', bev ? 'Bevalling' : `${w} weken`);
     terug.hidden = w === nu;
+    if (naar) naar.hidden = bev;
   };
-  schuif.value = zwWeek();
+  const zet = () => { schuif.value = zwWeek() === BEVALLING ? max + eind / 2 + 0.5 : zwWeek(); };
+  zet();
   schuif.addEventListener('input', () => {
-    S.zwWeek = Number(schuif.value) === nu ? null : Number(schuif.value);
+    const v = Number(schuif.value), eerst = S.zwWeek;
+    S.zwWeek = v > max ? BEVALLING : v === nu ? null : v;
     toon();
-    document.querySelector('#zwtrim')?.replaceWith(zwTrimCard());
+    // de timer niet steeds opnieuw opbouwen tijdens het schuiven
+    if (eerst !== BEVALLING || S.zwWeek !== BEVALLING) document.querySelector('#zwmidden')?.replaceChildren(...zwMidden());
   });
+  schuif.addEventListener('change', zet);
   toon();
   const deel = (i, van, tot) => h('i', { style:`flex:${tot - van}` }, h('b', { style:`width:${Math.max(0, Math.min(1, (zwDagen() / 7 - van) / (tot - van))) * 100}%` }));
-  return h('div', { class:'zwbalk' }, h('div', { class:'zwspoor' }, h('div', { class:'zwdelen' }, deel(0, 0, 13), deel(1, 13, 28), deel(2, 28, max)), mark, schuif),
-    h('div', { class:'zwnamen' }, [13, 15, max - 28].map((b, i) => h('small', { style:`flex:${b}`, class:zwTrim(nu) === i ? 'nu' : '' }, `${i + 1}e trimester`))),
-    groot, terug);
+  return h('div', { class:'zwbalk' }, h('div', { class:'zwspoor' }, h('div', { class:'zwdelen' }, deel(0, 0, 13), deel(1, 13, 28), deel(2, 28, max), eind ? h('i', { style:`flex:${eind}` }) : null), mark, schuif),
+    h('div', { class:'zwnamen' }, [13, 15, max - 28].map((b, i) => h('small', { style:`flex:${b}`, class:zwTrim(nu) === i ? 'nu' : '' }, i === 2 && max < 40 ? '3e' : `${i + 1}e trimester`)), eind ? h('small', { style:`flex:${eind}` }, 'Bevalling') : null),
+    groot, terug, naar);
 }
+// Onder de balk: het trimester, of bij het stukje Bevalling de weeën en de vliezen (tenzij die al bovenaan staan)
+const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), vliezenCard()] : [zwTrimCard()];
 function zwTrimCard() {
   const t = zwTrim(zwWeek()), nu = zwDagen(), tNu = zwTrim(zwWeekNu()), van = i => TRIMESTER[i] * 7;
-  const datum = d => { const x = new Date(S.set.uitgerekend + 'T12:00'); x.setDate(x.getDate() + d - 280); return x.toLocaleDateString('nl-NL', { day:'numeric', month:'short' }); };
   const open = ([a, b]) => a <= nu && (!b || nu <= b);
   // wat in dit trimester begint; in het huidige trimester ook wat van eerder nog loopt
   const plan = zwPlanning().filter(p => zwTrim(p[0] / 7) === t || (t === tNu && p[0] < van(t) && open(p)));
@@ -3929,7 +3942,7 @@ function zwTrimCard() {
     h('ul', { class:'zwlijst' }, zwBaby(zwAantal())[t].map(([w, tekst]) => h('li', {}, h('small', { class:'muted' }, w), h('div', {}, tekst)))),
     S.canEdit && plan.length ? [h('h2', { style:'margin-top:16px' }, 'Op de planning'),
       h('ul', { class:'zwlijst' }, plan.map(p => h('li', { class:!open(p) && p[0] < nu ? 'voorbij' : '' },
-        h('small', { class:'muted' }, p[4] || (p[1] ? `${datum(p[0])} t/m ${datum(p[1])}` : `vanaf ${datum(p[0])}`)),
+        h('small', { class:'muted' }, p[4] || (p[1] ? `${zwDatum(p[0])} t/m ${zwDatum(p[1])}` : `vanaf ${zwDatum(p[0])}`)),
         h('div', {}, h('strong', {}, p[2]), open(p) ? h('span', { class:'zwnu' }, 'nu') : null, p[3] ? h('small', { class:'muted', style:'display:block' }, p[3]) : null)))),
       zwAantal() > 1 ? h('p', { class:'note' }, (zwAantal() === 2 ? (S.set.zwPlacenta === 'gedeeld' ? 'Dit is de planning voor een tweeling met een gedeelde placenta. ' : 'Dit is de planning voor een tweeling met eigen placenta’s. Delen ze er een? Kies dat dan bij Groei. ') : '') + 'De planning van je gynaecoloog gaat altijd voor.') : null] : null);
 }
@@ -4080,14 +4093,16 @@ function viewZwanger() {
     h('strong', { style:'display:block;font-size:1.6rem' }, zwDuur(d)),
     h('p', { class:'muted', style:'margin:0' }, `Uitgerekend op ${new Date(S.set.uitgerekend + 'T12:00').toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' })} · `
       + (over > 0 ? `${over} ${over === 1 ? 'dag' : 'dagen'} geleden` : !over ? 'dat is vandaag' : `nog ${-over} ${over === -1 ? 'dag' : 'dagen'}`)),
+    // een meerling komt meestal eerder dan de uitgerekende datum
+    zwAantal() > 1 ? h('p', { class:'muted', id:'zwgemiddeld', style:'margin:4px 0 0' }, `Een ${MEERLING[zwAantal()].toLowerCase()} wordt gemiddeld rond ${ZW_GEBOREN[zwAantal()]} weken geboren`
+      + (d < ZW_GEBOREN[zwAantal()] * 7 ? `, dus rond ${zwDatum(ZW_GEBOREN[zwAantal()] * 7, 'long')}.` : '.')) : null,
     zwBalk(),
     DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null);
   if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];
-  // Weeën en vliezen pas vanaf het derde trimester: daarvoor is het altijd meteen bellen. Vanaf 37 weken, of zodra de bevalling lijkt te beginnen, staat de weeëntimer boven de groei
-  const straks = d >= VOLDRAGEN || zwLog('vliezen').length || zwLog('wee').some(e => Date.now() - new Date(e.tijdstip) < 12 * 36e5);
+  // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
+  const midden = h('div', { id:'zwmidden' }, zwMidden());
   return [sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null,
-    stand, ...straks ? [weeCard(), vliezenCard(), belCard(), zwTrimCard(), zwGroeiCard()]
-      : [zwTrimCard(), zwGroeiCard(), ...d >= TRIMESTER[2] * 7 || zwLog('wee').length ? [weeCard(), vliezenCard()] : [], belCard()],
+    stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard()] : [midden, zwGroeiCard(), belCard()],
     card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
 }
 // Na de geboorte: terug te lezen op het tabblad Moeder, per zwangerschap (meer dan 5 maanden ertussen is een andere)

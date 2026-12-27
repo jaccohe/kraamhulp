@@ -13,6 +13,7 @@ const opslag = ({ over = 28, set = {}, log = [], canEdit = true, babies = [] } =
 });
 // Google Sheets nadoen voor wat niet via de wachtrij gaat
 const zonderGoogle = page => page.evaluate(() => { window.gestuurd = []; api = async (url, o) => { gestuurd.push([decodeURIComponent(url), o?.body]); return {}; }; });
+const naarBevalling = page => page.getByRole('button', { name: 'Weeën of vliezen gebroken?' }).click();
 const kaart = (page, kop) => page.locator('#view .card').filter({ has: page.locator('h2', { hasText: new RegExp(`^${kop}$`) }) });
 
 test('leeg logboek: Nog zwanger zet de stand aan', async ({ page }) => {
@@ -34,6 +35,8 @@ test('leeg logboek: Nog zwanger zet de stand aan', async ({ page }) => {
   await page.locator('#gear').click();
   await expect(page.locator('summary', { hasText: 'Tijd tussen voedingen' })).toHaveCount(0);
   await page.getByRole('button', { name: '‹ Terug' }).click();
+  await expect(kaart(page, 'Weeën')).toHaveCount(0);   // pas na het schuiven of de knop
+  await naarBevalling(page);
   await expect(kaart(page, 'Weeën')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -42,6 +45,7 @@ test('weeëntimer: starten, stoppen, dubbele tik en verwijderen', async ({ page 
   await page.clock.install();
   const errors = await openApp(page, opslag({ over: 5 }));
   const knop = page.locator('.weeknop');
+  await naarBevalling(page);
   await knop.click();
   await expect(knop).toHaveText('Wee is voorbij');
   await knop.click();   // dubbele tik telt niet
@@ -87,6 +91,7 @@ test('direct bellen: kleur van het vruchtwater en vóór 37 weken', async ({ pag
     await page.getByLabel('Kleur van het vruchtwater').selectOption(kleur);
     await page.getByRole('button', { name: 'Opslaan' }).click();
   };
+  await naarBevalling(page);
   await page.getByRole('button', { name: 'Vliezen zijn gebroken' }).click();
   await invullen('helder');
   await expect(kaart(page, 'Vliezen gebroken')).toContainText('nog niet ingedaald');
@@ -98,7 +103,7 @@ test('direct bellen: kleur van het vruchtwater en vóór 37 weken', async ({ pag
   // vóór 37 weken: altijd bellen, ook bij helder vruchtwater en bij weeën
   await page.evaluate(([d]) => { S.set.uitgerekend = d; S.log = []; render(); }, [datum(22)]);
   await expect(page.locator('.signal.danger')).toHaveCount(0);
-  await page.locator('.weeknop').click();
+  await page.locator('.weeknop').click();   // de balk staat nog op Bevalling
   await expect(page.locator('.signal.danger')).toContainText('Weeën vóór 37 weken');
   await page.evaluate(([d]) => { S.set.uitgerekend = d; render(); }, [datum(21)]);
   await expect(page.locator('.signal.danger')).toHaveCount(0);
@@ -228,6 +233,7 @@ test('tweede zwangerschap: Zwanger naast de naam van je kind, in hetzelfde logbo
   await expect(page.locator('.signal.danger')).toHaveCount(0);
   await expect(kaart(page, 'Weeën').locator('li')).toHaveCount(0);
   await expect(page.locator('#nav')).toBeHidden();
+  await page.getByLabel('Week bekijken').fill('45');
   await page.locator('.weeknop').click();
   // de gewone app voor Mees blijft werken, en de keuze blijft staan na herladen
   await page.locator('#babybar button', { hasText: 'Mees' }).click();
@@ -276,6 +282,8 @@ test('demo van de zwangerschap', async ({ page }) => {
   await expect(page.locator('#babyline')).toHaveText('37 weken en 2 dagen zwanger');
   await expect(page.locator('.echograf .g-baby')).toHaveCount(2);   // een tweeling, met de lijn van één baby erbij
   await expect(page.locator('.echograf .g-een')).toHaveCount(1);
+  await expect(kaart(page, 'Weeën')).toHaveCount(0);
+  await naarBevalling(page);
   await expect(kaart(page, 'Weeën')).toContainText('sneller op elkaar');
   // wisselen tussen de baby's en de zwangerschap; bij de baby's staat er niets van de zwangerschap
   await page.locator('#babybar button', { hasText: 'Fien' }).click();
@@ -328,6 +336,10 @@ test('per trimester bij een meerling: eigen teksten en planning, ook per placent
   const trim = page.locator('#zwtrim'), zet = set => page.evaluate(set => { Object.assign(S.set, set); render(); }, set);
   const plan = () => page.evaluate(() => Object.fromEntries(zwPlanning().map(p => [p[2], [p[0] / 7, p[1] / 7]])));
   await expect(trim).toContainText('Een tweeling wordt gemiddeld rond deze week geboren');
+  // de balk loopt tot de gemiddelde week van de geboorte, plus het stukje Bevalling
+  const balk = page.getByLabel('Week bekijken');
+  await expect(balk).toHaveAttribute('max', '44');
+  await expect(page.locator('#zwgemiddeld')).toContainText('rond 37 weken geboren, dus rond ');
   await expect(trim).not.toContainText('klossen');
   await expect(trim).toContainText('eigen placenta’s. Delen ze er een?');
   expect((await plan())['Bevalling']).toEqual([37, 38]);
@@ -337,11 +349,40 @@ test('per trimester bij een meerling: eigen teksten en planning, ook per placent
   expect((await plan())['Bevalling']).toEqual([36, 37]);
   await zet({ zwAantal: '3', zwPlacenta: '' });
   await expect(trim).toContainText('Rond week 34');
+  await expect(balk).toHaveAttribute('max', '41');
   await expect(trim).toContainText('Een drieling wordt vaak met een keizersnede geboren');
   expect((await plan())['Bevalling']).toBeUndefined();
   await zet({ zwAantal: '1' });   // één baby: niets van meerlingen
   await expect(trim).toContainText('Vanaf week 37');
+  await expect(balk).toHaveAttribute('max', '47');
+  await expect(page.locator('#zwgemiddeld')).toHaveCount(0);
   expect(Object.keys(await plan()).some(k => /placenta|echo’s|Bevalling|Ziekenhuistas/.test(k))).toBe(false);
   await expect(page.locator('#view')).not.toContainText('buik opeens veel dikker');
+  expect(errors).toEqual([]);
+});
+
+test('weeën en vliezen: pas bij Bevalling op de balk, en altijd zodra het begonnen is', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 14 }));   // 38 weken
+  const balk = page.getByLabel('Week bekijken'), wee = kaart(page, 'Weeën'), vliezen = kaart(page, 'Vliezen gebroken');
+  await expect(wee).toHaveCount(0);
+  await expect(vliezen).toHaveCount(0);
+  await expect(page.locator('#naarbev')).toBeVisible();
+  await balk.fill('45');
+  await expect(page.locator('#naarbev')).toBeHidden();
+  await expect(page.locator('.zwfruit')).toContainText('Bevalling: houd je weeën bij');
+  await expect(wee).toBeVisible();
+  await expect(vliezen).toBeVisible();
+  await expect(page.locator('#zwtrim')).toHaveCount(0);
+  await balk.fill('20');
+  await expect(wee).toHaveCount(0);
+  await expect(page.locator('#zwtrim .seg .active')).toHaveText('2e trimester');
+  await balk.fill('45');
+  await page.locator('.weeknop').click();
+  await balk.fill('20');   // begonnen: blijft staan, één keer
+  await expect(wee).toHaveCount(1);
+  await expect(page.locator('#zwtrim')).toBeVisible();
+  await balk.fill('45');
+  await expect(wee).toHaveCount(1);
+  await expect(page.locator('#naarbev')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
