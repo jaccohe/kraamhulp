@@ -113,7 +113,7 @@
   .zwnu { margin-left:8px; padding:1px 8px; border-radius:9px; background:var(--accent-soft); font-size:.75rem; }
   .wee-blok { fill:var(--accent); } .wee-in { fill:var(--card); font-size:11px; font-weight:600; } .wee-maat { stroke:var(--muted); stroke-width:1.5; fill:none; }
   .weeoordeel { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; font-size:.95rem; } .weeoordeel p { margin:0 0 8px; } .weeoordeel p:last-child { margin:8px 0 0; }
-  #bevaltijdlijn { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+  #bevaltijdlijn { margin-top:4px; }
   .tikrij { display:grid; gap:6px; margin-top:6px; } .tikrij button { min-width:0; min-height:46px; padding:0; font-size:1.05rem; } .tikrij button.aan, [data-theme] .tikrij button.aan { background:var(--accent); color:var(--card); }
   .cms { display:grid; } #bevaltijdlijn .cms button { text-align:left; padding:4px 0; font-weight:normal; font-size:.9rem; color:var(--text); min-height:36px; }
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
@@ -887,6 +887,30 @@ function setSheet(id) {
   S.sheetId = id; S.loaded = false; S.error = ''; S.lostSheet = false;
   localStorage.setItem('kh.sheetId', id);
 }
+// De logboeken waar Kraamhulp met dit account al bij mag: zelf gemaakt, of eerder gekozen toen ze waren gedeeld. Daar is geen link meer voor nodig.
+const vorigLogboek = () => { try { return localStorage.getItem('kh.vorige'); } catch { return null; } };
+async function haalLogboeken() {
+  const velden = 'id,name,ownedByMe,owners(displayName)', vorige = vorigLogboek();
+  const lijst = await api(`${DRIVE}?q=${enc("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false")}&orderBy=${enc('modifiedTime desc')}&pageSize=10&fields=${enc(`files(${velden})`)}`).then(x => x.files || [], () => []);
+  if (vorige && !lijst.some(f => f.id === vorige)) await api(`${DRIVE}/${vorige}?fields=${enc(velden + ',trashed')}`).then(f => { if (f.id && !f.trashed) lijst.unshift(f); }, () => {});
+  return lijst;
+}
+// Ingelogd zonder logboek: het logboek van voor het uitloggen gaat meteen open, anders komen de bekende logboeken als knop in beeld
+async function zoekLogboeken() {
+  if (DEMO || S.sheetId || S.bekend || S.zoekt || !canSync() || !navigator.onLine) return;
+  S.zoekt = true;
+  const lijst = await haalLogboeken(), vorige = vorigLogboek();
+  S.zoekt = false; S.bekend = lijst;
+  if (S.sheetId) return;   // intussen zelf gekozen
+  if (vorige && !uitnodiging() && lijst.some(f => f.id === vorige)) return kiesLogboek(vorige);
+  render();
+}
+function kiesLogboek(id) {
+  setSheet(id); S.view = 'vandaag'; render();
+  return run(loadOrFail);
+}
+const logboekKnop = f => h('button', { type:'button', onclick:() => kiesLogboek(f.id) }, f.name,
+  h('small', { style:'display:block;font-weight:normal' }, f.ownedByMe ? 'Van jou' : f.owners?.[0]?.displayName ? `Gedeeld door ${f.owners[0].displayName}` : 'Met je gedeeld'));
 
 // ================== REGISTRATIES ==================
 async function addEntry(type, { waarde = '', details = {}, notitie = '', tijdstip = new Date().toISOString(), status = 'actief', babyId = MOEDER_TYPES.includes(type) ? 'moeder' : S.babyId } = {}) {
@@ -2654,13 +2678,19 @@ function viewWelcome() {
 
 function viewSetup() {
   if (S.sheetId && !S.error) return [card(null, h('p', { class:'muted' }, 'Logboek laden…'))];
+  if (!S.sheetId) zoekLogboeken();
+  const vorige = vorigLogboek(), bekend = S.sheetId ? [] : S.bekend || [];
+  if (S.zoekt && vorige) return [card(null, h('p', { class:'muted' }, 'Je logboek zoeken…'))];
   return [card('Logboek koppelen',
     S.error ? h('div', { class:'signal warn' }, S.error) : null,
-    S.error ? null : h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
+    S.error ? null : h('p', {}, bekend.length ? 'Kies je logboek.' : 'Er is nog geen logboek gekoppeld op dit apparaat.'),
     h('div', { class:'fields' },
       S.lostSheet ? h('button', { onclick:() => openPicker(S.sheetId) }, 'Dit logboek openen') : null,
-      h('button', { class:S.lostSheet ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:openGedeeld }, S.lostSheet ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
+      bekend.map(logboekKnop),
+      // andere Google-toegang dan voorheen: de kiezer laat dan alleen dat ene logboek zien
+      !S.sheetId && vorige && !bekend.length ? h('button', { onclick:() => openPicker(vorige) }, 'Vorige logboek openen') : null,
+      h('button', { class:S.lostSheet || bekend.length || (vorige && !S.sheetId) ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
+      h('button', { class:'secondary', onclick:() => run(() => openPicker()) }, S.lostSheet || bekend.length ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
       S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
     h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner tikt op de link die je stuurt, of logt in en kiest "Gedeeld logboek openen".'))];
 }
@@ -3560,7 +3590,7 @@ const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bek
 const deelLink = () => `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
 async function shareSheet(email, role) {
   const link = deelLink();
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar kraamhulp.online, log in met dit Google-account, kies "Gedeeld logboek openen" en zoek in Google Drive.`)}`,
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar kraamhulp.online, log in met dit Google-account en kies "Gedeeld logboek openen".`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
@@ -3906,12 +3936,12 @@ function viewSettings() {
       h('button', { style:'width:100%', onclick:stopDemo }, 'Stoppen en inloggen')) :
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
-      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Stuur ze daarna de link. Die openen ze, of ze plakken hem in deze app bij "Gedeeld logboek openen".'),
+      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Stuur ze daarna de link. Die openen ze, of ze kiezen het logboek in deze app bij "Gedeeld logboek openen".'),
       h('div', { class:'fields' },
         ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
-        h('button', { class:'secondary', onclick:openGedeeld }, 'Ander logboek kiezen'),
-        h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
+        h('button', { class:'secondary', onclick:() => run(() => openPicker()) }, 'Ander logboek kiezen'),
+        h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); localStorage.removeItem('kh.vorige'); S.bekend = null; S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
       h('p', { class:'muted' }, 'Kraamhulp bewaart je gegevens niet op een eigen server. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
@@ -4033,26 +4063,25 @@ function weeStaafjes(s) {
   const box = h('div', { class:'chart' });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l.length} weeën op de tijd, hoe hoger hoe langer">${g}</svg>`;
   const laatst = [s.nuDuur ? weeTijd(s.nuDuur) : '', s.nuTussen ? `om de ${weeTussen(s.nuTussen)}` : '', s.nuTussen ? `${fmtNum(600 / s.nuTussen, 1)} per 10 min` : '', s.regelmatig == null ? '' : s.regelmatig ? 'regelmatig' : 'wisselend'].filter(Boolean).join(' · ');
-  return h('div', { class:'weestaafjes' }, box, s.nuTussen ? h('p', {}, 'Laatste drie: ', h('b', {}, laatst)) : null,
-    h('p', { class:'muted', style:'font-size:.82rem' }, 'Hoger is langer. In de gekleurde band duren ze zo lang als bij ontsluiting. Hoe pijnlijk ze zijn, weet je zelf het best: dat telt zwaarder.'));
+  return h('div', { class:'weestaafjes' }, box, s.nuTussen ? h('p', {}, 'Laatste drie: ', h('b', {}, laatst)) : null);
 }
+// Kort: de conclusie en de staafjes. De gemiddelden van het afgelopen uur staan bij de uitleg zodra de laatste drie weeën genoeg zeggen (Jacco vond het druk)
 function weeCijfers() {
   const s = weeStats(), b = t => h('b', {}, t);
-  return h('div', { id:'weecijfers' }, h('p', { class:'muted', style:'margin:14px 0 2px' }, 'Afgelopen uur'),
-    h('p', { style:'margin:0' }, ...(!s.n ? ['Geen weeën.'] : [b(s.n === 1 ? '1 wee' : `${s.n} weeën`), '.',
+  const uur = [h('p', { style:'margin:14px 0 0' }, h('span', { class:'muted' }, 'Afgelopen uur: '), ...(!s.n ? ['geen weeën.'] : [b(s.n === 1 ? '1 wee' : `${s.n} weeën`), '.',
       ...(s.tussen ? [' Er begint er gemiddeld één om de ', b(weeTussen(s.tussen)), '.'] : []),
       ...(s.duur ? [s.n === 1 ? ' Die duurde ' : ' Een wee duurt gemiddeld ', b(weeTijd(s.duur)), '.'] : [])])),
-    s.tempo && !s.patroon?.wat.startsWith(s.tempo) ? h('p', { class:'line', style:'margin-top:8px' }, s.tempo) : null,
-    weeOordeel(s));
+    s.tempo && !s.patroon?.wat.startsWith(s.tempo) ? h('p', { class:'line', style:'margin-top:8px' }, s.tempo) : null];
+  return h('div', { id:'weecijfers' }, s.nuTussen ? null : uur, weeOordeel(s), weeUitleg(s.nuTussen ? uur : null));
 }
 // Uitleg met een tekening van twee weeën. Bron: oudersvannu.nl (voorweeen en ontsluiting)
-function weeUitleg() {
+function weeUitleg(cijfers) {
   const tekening = h('div', { class:'chart' }), wee = x => `<rect class="wee-blok" x="${x}" y="30" width="62" height="26" rx="8"/><text class="wee-in" x="${x + 31}" y="47" text-anchor="middle">wee</text>`;
   const maat = (a, z, y, tekst, ty) => `<path class="wee-maat" d="M${a},${y - 4}V${y + 4}M${a},${y}H${z}M${z},${y - 4}V${y + 4}"/><text class="g-lbl" x="${(a + z) / 2}" y="${ty}" text-anchor="middle">${tekst}</text>`;
   tekening.innerHTML = `<svg viewBox="0 0 340 92" role="img" aria-label="Duur is van het begin tot het eind van een wee. Om de zoveel minuten is van het begin van de ene tot het begin van de volgende wee.">`
     + `<line class="g-grid" x1="10" x2="330" y1="56" y2="56"/>${wee(30)}${wee(230)}${maat(30, 92, 20, 'hoelang hij duurt', 12)}${maat(30, 230, 70, 'om de zoveel minuten (inclusief de pauze)', 86)}</svg>`;
-  return h('details', { class:'note', id:'weeuitleg', open:S.weeUitleg || null }, h('summary', { onclick:ev => { S.weeUitleg = !ev.target.closest('details').open; } }, 'Hoe worden de tijden gemeten?'),
-    tekening);
+  return h('details', { class:'note', id:'weeuitleg', open:S.weeUitleg || null }, h('summary', { onclick:ev => { S.weeUitleg = !ev.target.closest('details').open; } }, 'Cijfers en uitleg'), cijfers,
+    h('p', { style:'margin:8px 0' }, 'Hoger is langer. In de gekleurde band duren ze zo lang als bij ontsluiting. Hoe pijnlijk ze zijn, weet je zelf het best: dat telt zwaarder.'), tekening);
 }
 // Een dubbele tik mag niet meteen een nieuwe wee starten of stoppen
 let weeTik = 0;
@@ -4060,7 +4089,8 @@ function weeKnop() {
   if (Date.now() - weeTik < 1500) return;
   weeTik = Date.now();
   const e = weeLoopt();
-  if (!e) return run(() => zwBewaar('wee', { status:'lopend' }));
+  // bij de eerste wee wordt het scherm korter: naar boven, zodat de knop in beeld blijft
+  if (!e) { const eerste = !zwBegonnen(); return run(async () => { await zwBewaar('wee', { status:'lopend' }); if (eerste) window.scrollTo(0, 0); }); }
   const sec = Math.round((Date.now() - new Date(e.tijdstip)) / 1000);
   // langer dan 5 minuten: vergeten te stoppen, dus de duur niet zomaar overnemen
   return sec > 300 ? openWee(e) : run(() => editEntry(e, { waarde:sec, status:'actief' }));
@@ -4116,19 +4146,21 @@ function bevalTijdlijn() {
   // Een meting van de afgelopen dag gaat voor het patroon van de weeën. Vanaf 5 cm heet het de actieve fase (oudersvannu.nl); daaronder zeggen we niets
   const metingen = zwLog('ontsluiting').filter(e => Date.now() - new Date(e.tijdstip) < 864e5)
     .sort((a, b) => new Date(b.tijdstip) - new Date(a.tijdstip) || new Date(b.aangemaakt) - new Date(a.aangemaakt)), cms = metingen.filter(heeftCm), cm = cms.length ? num(cms[0].waarde) : null;
-  const nu = cm >= 10 ? 2 : cm >= 5 || s.opGang ? 1 : -1, k = S.bevalFase ?? Math.max(nu, cm > 0 ? 1 : 0), [naam, duur, tekst] = fasen[k];
+  const nu = cm >= 10 ? 2 : cm >= 5 || s.opGang ? 1 : -1, k = S.bevalFase ?? Math.max(nu, cm > 0 ? 1 : 0), [naam, duur, tekst] = fasen[k], uitleg = S.bevalFase != null;   // de tekst komt pas als je op een stukje tikt
   const eigen = [s.patroon ? `⏱️ Eerste wee ${klok(s.begin)}, ${ago(s.begin)}` : '', v ? `💧 Vliezen gebroken ${klok(v.tijdstip)}` : ''].filter(Boolean).join(' · ');
   return h('div', { id:'bevaltijdlijn' }, h('div', { class:'fasen' }, fasen.map(([f], i) => h('button', { type:'button', class:(i === k ? 'gekozen' : '') + (i === nu ? ' nu' : i < Math.max(nu, cm > 0 ? 1 : 0) ? ' klaar' : ''), 'aria-pressed':String(i === k),
-      onclick:() => { S.bevalFase = i; render(); } }, h('i', cm > 0 && i === 1 ? { style:`background:linear-gradient(90deg, var(--accent) ${cm * 10}%, var(--accent-soft) ${cm * 10}%)` } : {}), f))),
+      onclick:() => { if (S.bevalFase === i) delete S.bevalFase; else S.bevalFase = i; render(); } }, h('i', cm > 0 && i === 1 ? { style:`background:linear-gradient(90deg, var(--accent) ${cm * 10}%, var(--accent-soft) ${cm * 10}%)` } : {}), f))),
     h('p', { class:'line' }, h('b', {}, naam), duur ? ` · ${duur}` : ''),
-    s.opGang && k === 1 && cm == null ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
-    h('p', { class:'line muted' }, tekst), eigen ? h('p', { class:'line' }, eigen) : null,
+    uitleg && s.opGang && k === 1 && cm == null ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
+    uitleg ? h('p', { class:'line muted' }, tekst) : null, eigen ? h('p', { class:'line' }, eigen) : null,
     cms.length > 1 ? tijdGrafiek({ pts:cms.map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(e.waarde) })).reverse(), ya:0, yb:10, ticks:[[0, 0], [5, 5], [10, '10 cm']], pl:42, naam:'Ontsluiting in centimeters',
       zeg:p => [h('strong', {}, `${fmtNum(p.y)} cm`)] }) : null,
     metingen.length ? h('div', { class:'cms' }, metingen.slice(0, 6).map(e => h('button', { type:'button', class:'link', onclick:() => openOntsluiting(e) }, h('span', { class:'muted' }, fmtTime(e.tijdstip)), ' ',
       h('b', {}, ontsluitingTxt(e)), e.notitie ? ` ${e.notitie}` : ''))) : null,
-    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:8px', onclick:() => openOntsluiting() }, '🏥 Meting of notitie ziekenhuis') : null);
+    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:8px', onclick:() => openOntsluiting() }, '🏥 Meting of notitie ziekenhuis') : null,
+    S.canEdit && !v ? h('button', { class:'secondary', style:'width:100%;margin-top:8px', onclick:() => openVliezen() }, '💧 Vliezen zijn gebroken') : null);
 }
+const verloopCard = () => card('Verloop', bevalTijdlijn());
 function weeCard() {
   const loopt = weeLoopt(), lijst = zwLog('wee').filter(e => e.status === 'actief');
   return card('Weeën',
@@ -4136,11 +4168,9 @@ function weeCard() {
     h('button', { class:'weeknop' + (loopt ? ' loopt' : ''), onclick:weeKnop }, loopt ? 'Wee is voorbij' : 'Wee begint'),
     loopt ? h('button', { class:'link', style:'display:block;margin:6px auto 0', onclick:() => run(() => editEntry(loopt, { status:'verwijderd' })) }, 'Toch geen wee') : null,
     lijst.length || loopt ? weeCijfers() : h('p', { class:'note' }, 'Tik als een wee begint en nog een keer als hij voorbij is.'),
-    S.set.belAfspraak ? h('p', { class:'line', style:'margin-top:8px;white-space:pre-line' }, h('small', { class:'muted', style:'display:block' }, 'Jullie afspraak om te bellen'), S.set.belAfspraak) : null,
-    weeUitleg(),
-    bevalTijdlijn(),
-    lijst.length ? h('ul', { class:'list', style:'margin-top:8px' }, lijst.slice(0, S.weeAlles ? 200 : 4).map(e => weeRij(e, lijst[lijst.indexOf(e) + 1]))) : null,
-    lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.weeAlles = !S.weeAlles; render(); } }, S.weeAlles ? 'Minder tonen' : `Alle ${lijst.length} tonen`) : null);
+    S.set.belAfspraak && !zwBegonnen() ? h('p', { class:'line', style:'margin-top:8px;white-space:pre-line' }, h('small', { class:'muted', style:'display:block' }, 'Jullie afspraak om te bellen'), S.set.belAfspraak) : null,
+    lijst.length ? h('button', { class:'link', onclick:() => { S.weeAlles = !S.weeAlles; render(); } }, S.weeAlles ? 'Weeën verbergen' : lijst.length === 1 ? 'Toon de wee' : `Toon alle ${lijst.length} weeën`) : null,
+    lijst.length && S.weeAlles ? h('ul', { class:'list', style:'margin-top:8px' }, lijst.slice(0, 200).map(e => weeRij(e, lijst[lijst.indexOf(e) + 1]))) : null);
 }
 
 // --- Vliezen --- [waarde, tekst, direct bellen]
@@ -4148,7 +4178,7 @@ const VRUCHTWATER = [['helder', 'Helder, wit of lichtroze', false], ['groen', 'G
   ['rood', 'Rood (bloed)', true], ['onbekend', 'Weet ik niet', false]];
 const vruchtwater = e => VRUCHTWATER.find(k => k[0] === e.details?.kleur) || VRUCHTWATER[5];
 function openVliezen(e) {
-  openForm({ title:'💧 Vliezen gebroken', noBaby:true,
+  openForm({ title:'💧 Vliezen gebroken', noBaby:true, intro:'Naar de tijd en de kleur wordt gevraagd als je belt.',
     fields:[tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Hoe laat?'),
       { name:'kleur', label:'Kleur van het vruchtwater', type:'select', value:e ? vruchtwater(e)[0] : '', options:[...(e ? [] : [['', '– kies –']]), ...VRUCHTWATER.map(([k, l]) => [k, l])] },
       { name:'notitie', label:'Notitie (bijvoorbeeld hoeveel, geur)', type:'textarea', value:e?.notitie || '' }],
@@ -4163,8 +4193,7 @@ function openVliezen(e) {
 }
 function vliezenCard() {
   const e = zwLog('vliezen')[0];
-  if (!e) return card('Vliezen gebroken', h('p', { class:'muted', style:'margin:0 0 10px' }, 'Noteer hoe laat het was en welke kleur het vruchtwater heeft. Daar wordt naar gevraagd als je belt.'),
-    h('button', { class:'secondary', style:'width:100%', onclick:() => openVliezen() }, '💧 Vliezen zijn gebroken'));
+  if (!e) return null;   // de knop staat bij Verloop
   return card('Vliezen gebroken', h('ul', { class:'list' }, entryRow(e)),
     vruchtwater(e)[2] ? null : h('p', { class:'note' }, `Is je baby nog niet ingedaald, of weet je dat niet zeker? Ga dan liggen en bel ${belWie()} direct, ook ’s nachts. Bel ook als de kleur verandert in groen, bruin of donkergeel.`));
 }
@@ -4311,7 +4340,7 @@ function zwBalk() {
     groot, terug, naar);
 }
 // Onder de balk: het trimester, of bij het stukje Bevalling de weeën en de vliezen (tenzij die al bovenaan staan)
-const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), vliezenCard()] : [zwTrimCard()];
+const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), verloopCard()] : [zwTrimCard()];
 function zwTrimCard() {
   const t = zwTrim(zwWeek()), nu = zwDagen(), tNu = zwTrim(zwWeekNu()), van = i => TRIMESTER[i] * 7;
   const open = ([a, b]) => a <= nu && (!b || nu <= b);
@@ -4608,10 +4637,13 @@ function viewZwanger() {
     DEMO && !S.oefenen ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => oefenBevalling() }, '▶️ Oefen de bevalling') : null);   // staat in demo.js
   if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];
   // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
-  const midden = h('div', { id:'zwmidden' }, zwMidden());
-  return [sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null,
-    stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard(), drukCard(), klachtCard()] : [midden, zwGroeiCard(), drukCard(), klachtCard(), belCard()],
-    card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
+  const midden = h('div', { id:'zwmidden' }, zwMidden()), alarm = sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null;
+  const geboren = card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'));
+  if (!zwBegonnen()) return [alarm, stand, midden, zwGroeiCard(), drukCard(), klachtCard(), belCard(), geboren];
+  // Tijdens de bevalling alleen wat je dan nodig hebt. De rest van de zwangerschap zit achter een knop
+  return [alarm, weeCard(), vliezenCard(), belCard(), verloopCard(), geboren,
+    h('button', { class:'link', id:'zwmeer', style:'display:block;margin:0 auto 14px', 'aria-expanded':String(!!S.zwMeer), onclick:() => { S.zwMeer = !S.zwMeer; render(); } }, S.zwMeer ? 'Minder tonen' : 'Planning, groei, bloeddruk en klachten'),
+    ...S.zwMeer ? [stand, midden, zwGroeiCard(), drukCard(), klachtCard()] : []];
 }
 // Terugblik op de bevalling: alles wat is genoteerd op volgorde, met één grafiek. g: registraties van één zwangerschap, nieuwste eerst
 function bevalVerloop(g) {
@@ -4747,8 +4779,9 @@ function login() {
 function logout() {
   if (!confirmLoseQueue('Toch uitloggen?')) return;
   if (S.sheetId) clearLocal(S.sheetId);
-  // ook de koppeling vergeten: een ander Google-account kan dit logboek meestal niet openen
-  try { localStorage.removeItem('kh.sheetId'); } catch {}
+  // de koppeling los, want een ander Google-account kan dit logboek meestal niet openen. Wel onthouden welk logboek het was:
+  // log je weer in met een account dat erbij mag, dan gaat het vanzelf open (zoekLogboeken)
+  try { if (S.sheetId && S.loaded) localStorage.setItem('kh.vorige', S.sheetId); localStorage.removeItem('kh.sheetId'); } catch {}
   // Bij Google intrekken geldt voor al je apparaten; met de inlogserver log je alleen dit apparaat uit
   if (S.token && !hasSession()) window.google?.accounts?.oauth2.revoke(S.token, () => {});
   forgetToken();
@@ -4767,25 +4800,6 @@ function newSheet() {
 // fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
 // Met de rechten van Kraamhulp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
 // één keer zelf kiezen; delen alleen is niet genoeg.
-// Het logboek uit een geplakte link: van Google Sheets of Drive, uit de deelmail (?logboek=), of alleen de id
-function logboekId(tekst) {
-  const t = String(tekst || '').trim(), m = t.match(/\/d\/([\w-]{20,})/) || t.match(/[?&](?:logboek|id)=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/);
-  return m ? m[1] : null;
-}
-// Een net gedeeld logboek staat in de bestandskiezer tussen alle andere Sheets. Met de link laat de kiezer alleen dat ene bestand zien.
-function openGedeeld() {
-  openForm({ title:'Logboek openen', noBaby:true, submit:'Openen',
-    intro:'Net een logboek gedeeld gekregen? Plak hier de link die je hebt gekregen, of die van de Google Sheet. Dan hoef je niet te zoeken.',
-    fields:[{ name:'link', label:'Link naar het logboek', type:'text', placeholder:'https://…' }],
-    onder:() => h('button', { type:'button', class:'link', style:'padding:10px 0 0', onclick:() => { $('dlg').close(); run(() => openPicker()); } }, 'Geen link? Zoek in Google Drive'),
-    onSubmit:v => {
-      if (!v.link) return invalid('Plak eerst de link, of zoek in Google Drive.');
-      const id = logboekId(v.link);
-      if (!id) return invalid('Dit is geen link naar een logboek. Kopieer de link die je hebt gekregen, of die van de Google Sheet.');
-      $('dlg').close();   // de kiezer zou anders achter dit venster staan
-      return openPicker(id);
-    } });
-}
 async function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
   if (!(await ensureToken().catch(() => false))) return showExpired();

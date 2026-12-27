@@ -65,6 +65,8 @@ test('weeëntimer: starten, stoppen, dubbele tik en verwijderen', async ({ page 
   await knop.click();
   await page.getByLabel('Duur in seconden').fill('65');
   await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(kaart(page, 'Weeën').locator('li')).toHaveCount(0);   // de lijst komt pas als je erom vraagt
+  await page.getByRole('button', { name: 'Toon alle 2 weeën' }).click();
   await expect(kaart(page, 'Weeën').locator('li').first()).toContainText('Duurde 1 min 5 sec');
   await page.clock.runFor(5000);
   await knop.click();
@@ -83,13 +85,14 @@ test('gemiddelden van het afgelopen uur en of ze sneller komen', async ({ page }
   await expect(kaart(page, 'Weeën')).toContainText('eerst om de 10 minuten, nu om de 5');
   // in gewone zinnen, met uitleg die open blijft als het scherm opnieuw wordt getekend
   await expect(page.locator('#weecijfers')).toContainText('5 weeën. Er begint er gemiddeld één om de 6 minuten. Een wee duurt gemiddeld 52 sec.');
+  await page.getByRole('button', { name: /Toon alle \d+ weeën/ }).click();
   await expect(kaart(page, 'Weeën').locator('li').first()).toContainText('Begon 5 minuten na de vorige');
   await expect(page.locator('#weeuitleg')).not.toHaveAttribute('open');
   await page.locator('#weeuitleg summary').click();
-  await expect(page.locator('#weeuitleg')).toContainText('Hoe worden de tijden gemeten?');
+  await expect(page.locator('#weeuitleg')).toContainText('Hoger is langer');
   await page.evaluate(() => { S.set.belAfspraak = 'Bel bij een uur lang om de 4 minuten'; render(); });
   await expect(page.locator('#weeuitleg')).toHaveAttribute('open');
-  await expect(kaart(page, 'Weeën')).toContainText('Bel bij een uur lang om de 4 minuten');
+  await expect(page.locator('#view').getByText('Bel bij een uur lang om de 4 minuten')).toHaveCount(1);   // niet dubbel
   await expect(page.locator('.signal.danger')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -138,7 +141,11 @@ test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) 
   await expect(lijn.locator('.nu')).toHaveCount(0);   // bij het begin niet zeggen waar je bent, dat zou onterecht geruststellen
   await page.evaluate(log => { S.log = log; render(); }, [zw('vliezen', 20, '', { kleur: 'helder' }), ...[2, 7, 12, 17, 22].map(m => zw('wee', m, 60))]);
   await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
+  await expect(lijn).not.toContainText('Jullie weeën passen nu hierbij');   // uitleg pas na een tik
+  await lijn.getByRole('button', { name: 'Ontsluiting' }).click();
   await expect(lijn).toContainText('Jullie weeën passen nu hierbij');
+  await lijn.getByRole('button', { name: 'Ontsluiting' }).click();
+  await expect(lijn).not.toContainText('Jullie weeën passen nu hierbij');
   await expect(lijn).toContainText('Vliezen gebroken');
   await lijn.getByRole('button', { name: 'Geboorte' }).click();
   await expect(lijn).toContainText('15 tot 30 minuten');
@@ -175,6 +182,7 @@ test('meting in het ziekenhuis: één tik per getal, grafiek vanaf twee metingen
   await expect(lijn.locator('svg .g-dot')).toHaveCount(2);
   await noteer(10);
   await expect(lijn.locator('.nu')).toHaveText('Persen');
+  await lijn.getByRole('button', { name: 'Persen' }).click();
   await expect(lijn).toContainText('persdrang');
   await expect(lijn.locator('.klaar')).toHaveText(['Begin', 'Ontsluiting']);
   // alleen een notitie: verandert niets aan de fase
@@ -245,6 +253,8 @@ test('direct bellen: kleur van het vruchtwater en vóór 37 weken', async ({ pag
 test('drieling: echo per baby, eigen gemiddelde, en in één keer geboren', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 42, set: { zwAantal: '3', zwNamen: 'Fien, Mees' }, log: [zw('wee', 3, '', {}, 'lopend')] }));
   await zonderGoogle(page);
+  await expect(kaart(page, 'Groei')).toHaveCount(0);   // tijdens de bevalling achter een knop
+  await page.locator('#zwmeer').click();
   await expect(kaart(page, 'Groei')).toContainText('Gemiddeld bij 34 weken, per baby');
   await expect(kaart(page, 'Groei')).toContainText('ongeveer 1,9 kg');
   await expect(kaart(page, 'Groei')).toContainText('188 drielingen');
@@ -630,7 +640,7 @@ test('per trimester bij een meerling: eigen teksten en planning, ook per placent
 
 test('weeën en vliezen: pas bij Bevalling op de balk, en altijd zodra het begonnen is', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 14 }));   // 38 weken
-  const balk = page.getByLabel('Week bekijken'), wee = kaart(page, 'Weeën'), vliezen = kaart(page, 'Vliezen gebroken');
+  const balk = page.getByLabel('Week bekijken'), wee = kaart(page, 'Weeën'), vliezen = page.getByRole('button', { name: 'Vliezen zijn gebroken' });
   await expect(wee).toHaveCount(0);
   await expect(vliezen).toHaveCount(0);
   await expect(page.locator('#naarbev')).toBeVisible();
@@ -645,7 +655,11 @@ test('weeën en vliezen: pas bij Bevalling op de balk, en altijd zodra het begon
   await expect(page.locator('#zwtrim .seg .active')).toHaveText('2e trimester');
   await balk.fill('45');
   await page.locator('.weeknop').click();
-  await balk.fill('20');   // begonnen: blijft staan, één keer
+  await expect(balk).toHaveCount(0);   // begonnen: alleen wat je nu nodig hebt
+  await expect(page.locator('#zwtrim')).toHaveCount(0);
+  await expect(page.locator('.weeknop')).toBeInViewport();
+  await page.locator('#zwmeer').click();
+  await balk.fill('20');   // de weeën blijven staan, één keer
   await expect(wee).toHaveCount(1);
   await expect(page.locator('#zwtrim')).toBeVisible();
   await balk.fill('45');
