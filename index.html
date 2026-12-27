@@ -1926,40 +1926,68 @@ function tempVerloop(moeder = false) {
   const pts = alle.filter(p => p.t >= van);
   return pts.length > 1 ? { pts, min, max } : null;
 }
-function tempCard(moeder = false) {
-  const v = tempVerloop(moeder);
-  if (!v) return null;
-  const { pts, min, max } = v, nu = Date.now(), UUR = 36e5, ys = pts.map(p => p.y), top = Math.max(...ys), dal = Math.min(...ys), laatst = pts[pts.length - 1];
-  const W = 340, H = 180, pl = 34, pr = 14, pt = 14, pb = 22;
-  const xa = Math.min(pts[0].t - (nu - pts[0].t) * 0.04, nu - 3 * UUR), ya = Math.min(36, Math.floor(dal)), yb = Math.max(39, Math.ceil(top + 0.2));
+// Grafiek met de tijd op de liggende as, tot nu. pts: [{ t, y }], oplopend in tijd; ticks: [[waarde, tekst]]; lijn: stippellijnen;
+// zeg(p) = wat er boven de grafiek komt als je op een meting tikt
+function tijdGrafiek({ pts, ya, yb, ticks, band, lijn = [], pl = 34, naam, zeg }) {
+  const nu = Date.now(), UUR = 36e5, W = 340, H = 180, pr = 14, pt = 14, pb = 22;
+  const xa = Math.min(pts[0].t - (nu - pts[0].t) * 0.04, nu - 3 * UUR);
   const sx = t => +(pl + (t - xa) / (nu - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - (y - ya) / (yb - ya)) * (H - pt - pb)).toFixed(1);
-  const a = Math.max(ya, min), z = Math.min(yb, max, TEMP_KOORTS);
-  let g = z > a ? `<rect class="g-band1" x="${pl}" width="${W - pl - pr}" y="${sy(z)}" height="${(sy(a) - sy(z)).toFixed(1)}"/>` : '';
-  for (let y = ya; y <= yb; y++) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${y}</text>`;
-  // Uren op de klok, en om middernacht de naam van de dag
-  const stap = [1, 2, 3, 6, 12].find(x => (nu - xa) / UUR / x <= 7) || 24, d = new Date(xa);
-  for (d.setHours(0, 0, 0, 0); d.getTime() <= nu; d.setHours(d.getHours() + stap)) {
+  let g = band ? `<rect class="g-band1" x="${pl}" width="${W - pl - pr}" y="${sy(band[1])}" height="${(sy(band[0]) - sy(band[1])).toFixed(1)}"/>` : '';
+  for (const [y, l] of ticks) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${l}</text>`;
+  // Uren op de klok, met om middernacht de naam van de dag; vanaf een week alleen datums
+  const uren = (nu - xa) / UUR, stap = [1, 2, 3, 6, 12].find(x => uren / x <= 7) || 24, dagen = Math.max(1, Math.ceil(uren / 24 / 7)), d = new Date(xa);
+  for (d.setHours(0, 0, 0, 0); d.getTime() <= nu; stap < 24 ? d.setHours(d.getHours() + stap) : d.setDate(d.getDate() + dagen)) {
     if (d.getTime() < xa) continue;
-    const X = sx(d.getTime()), u = d.getHours();
-    g += `<line class="g-grid" x1="${X}" x2="${X}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${X}" y="${H - pb + 13}" text-anchor="middle">${u ? hhmm(d) : d.toLocaleDateString('nl-NL', { weekday:'short' }).replace('.', '')}</text>`;
+    const X = sx(d.getTime()), l = d.getHours() ? hhmm(d) : dagen > 1 ? d.toLocaleDateString('nl-NL', { day:'numeric', month:'numeric' }) : d.toLocaleDateString('nl-NL', { weekday:'short' }).replace('.', '');
+    g += `<line class="g-grid" x1="${X}" x2="${X}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${X}" y="${H - pb + 13}" text-anchor="middle">${l}</text>`;
   }
-  g += `<line class="g-een" x1="${pl}" x2="${W - pr}" y1="${sy(TEMP_KOORTS)}" y2="${sy(TEMP_KOORTS)}"/>`;
+  for (const y of lijn) g += `<line class="g-een" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/>`;
   g += `<path class="g-baby" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t)},${sy(p.y)}`).join('')}"/>` + pts.map(p => `<circle class="g-dot" cx="${sx(p.t)}" cy="${sy(p.y)}" r="4"/>`).join('');
   const box = h('div', { class:'chart' }), read = h('div', { class:'readout g-read', style:'min-height:1.3em' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verloop van de temperatuur, ${pts.length} metingen">${g}</svg>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${naam}, ${pts.length} metingen">${g}</svg>`;
   const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
   const kies = ev => {
     const m = svg.getBoundingClientRect(), x = (ev.clientX - m.left) * W / m.width, ver = pts.map(p => Math.abs(sx(p.t) - x)), i = ver.indexOf(Math.min(...ver)), p = pts[i];
     dots.forEach((el, j) => { el.classList.toggle('g-sel', j === i); el.setAttribute('r', j === i ? 6 : 4); });
-    read.replaceChildren(h('strong', {}, `${fmtNum(p.y, 2)} °C`), ` · ${tempWoord(p.y, min, max)} · ${new Date(p.t) >= todayStart() ? 'vandaag ' : ''}${dagTxt(p.t)}`);
+    read.replaceChildren(...zeg(p), ` · ${new Date(p.t) >= todayStart() ? 'vandaag ' : ''}${dagTxt(p.t)}`);
   };
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
-  const uiterst = [top > max || top >= TEMP_KOORTS ? `hoogste ${fmtNum(top, 2)} °C` : null, dal < min ? `laagste ${fmtNum(dal, 2)} °C` : null].filter(Boolean);
-  return h('section', { class:'card', id:'tempverloop' },
-    cardHead(`Temperatuur${!moeder && multi() ? ' · ' + babyName(S.babyId) : ''}`, S.canEdit ? h('button', { class:'link', onclick:() => moeder ? onQuick('herstel', { voor:'moeder' }) : onQuick('temp') }, '+ Meting') : null),
-    h('p', { class:'line' }, h('strong', {}, `${fmtNum(laatst.y, 2)} °C`), ` · ${ago(laatst.t)}${uiterst.length ? ' · ' + uiterst.join(' · ') : ''}`),
-    read, box, h('div', { class:'legend' }, z > a ? h('span', {}, h('i', { class:'l-band' }), `Normaal (${fmtNum(min)} tot ${fmtNum(max)} °C)`) : null, h('span', {}, h('i', { class:'l-een' }), `Koorts vanaf ${TEMP_KOORTS} °C`)));
+  return [read, box];
+}
+const legenda = (...delen) => h('div', { class:'legend' }, delen.filter(Boolean).map(([cls, l]) => h('span', {}, h('i', { class:cls }), l)));
+// Kaart van zo'n grafiek die vanzelf verschijnt. waarde: de laatste meting, t: wanneer, rest: wat er nog achter komt
+const volgCard = (id, titel, knop, { waarde, t, rest = [] }, ...inhoud) => h('section', { class:'card', id },
+  cardHead(titel, S.canEdit && knop ? h('button', { class:'link', onclick:knop }, '+ Meting') : null),
+  h('p', { class:'line' }, h('strong', {}, waarde), ` · ${[ago(t), ...rest].join(' · ')}`), ...inhoud);
+const vanWie = () => multi() ? ' · ' + babyName(S.babyId) : '';
+
+function tempCard(moeder = false) {
+  const v = tempVerloop(moeder);
+  if (!v) return null;
+  const { pts, min, max } = v, ys = pts.map(p => p.y), top = Math.max(...ys), dal = Math.min(...ys), laatst = pts[pts.length - 1];
+  const ya = Math.min(36, Math.floor(dal)), yb = Math.max(39, Math.ceil(top + 0.2)), a = Math.max(ya, min), z = Math.min(yb, max, TEMP_KOORTS);
+  const ticks = []; for (let y = ya; y <= yb; y++) ticks.push([y, y]);
+  return volgCard('tempverloop', `Temperatuur${moeder ? '' : vanWie()}`, () => moeder ? onQuick('herstel', { voor:'moeder' }) : onQuick('temp'),
+    { waarde:`${fmtNum(laatst.y, 2)} °C`, t:laatst.t, rest:[top > max || top >= TEMP_KOORTS ? `hoogste ${fmtNum(top, 2)} °C` : null, dal < min ? `laagste ${fmtNum(dal, 2)} °C` : null].filter(Boolean) },
+    tijdGrafiek({ pts, ya, yb, ticks, band:z > a ? [a, z] : null, lijn:[TEMP_KOORTS], naam:'Verloop van de temperatuur',
+      zeg:p => [h('strong', {}, `${fmtNum(p.y, 2)} °C`), ` · ${tempWoord(p.y, min, max)}`] }),
+    legenda(z > a ? ['l-band', `Normaal (${fmtNum(min)} tot ${fmtNum(max)} °C)`] : null, ['l-een', `Koorts vanaf ${TEMP_KOORTS} °C`]));
+}
+
+// Gewicht zolang de laatste weging onder het geboortegewicht ligt; na de eerste 6 weken alleen met een weging van de afgelopen 2 weken
+function onderGeboorteCard(b) {
+  const g = num(b.geboortegewicht), DAG = 864e5, geb = new Date(b.geboortemoment || NaN).getTime();
+  if (!(g > 0 && geb > 0)) return null;
+  const w = forBaby(b.babyId).filter(e => e.type === 'gewicht' && e.status === 'actief' && num(e.waarde) > 0).map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(e.waarde) })).filter(p => p.t > geb && p.t <= Date.now()).reverse();
+  const laatst = w[w.length - 1];
+  if (!laatst || laatst.y >= g || (!eersteWeken(b.babyId) && Date.now() - laatst.t > 14 * DAG)) return null;
+  const pts = [{ t:geb, y:g, geboorte:true }, ...w], grens = g * (1 - num(S.set.gewichtVerliesPct) / 100), ys = pts.map(p => p.y);
+  const laag = Math.min(grens, ...ys), hoog = Math.max(...ys), stap = [50, 100, 200, 500].find(x => (hoog - laag) / x <= 5) || 1000, ya = Math.floor((laag - 20) / stap) * stap, yb = Math.ceil((hoog + 20) / stap) * stap;
+  const ticks = []; for (let y = ya; y <= yb; y += stap) ticks.push([y, y]);
+  return volgCard('gewichtverloop', 'Gewicht' + vanWie(), () => onQuick('gewicht'), { waarde:`${fmtNum(laatst.y, 0)} g`, t:laatst.t, rest:[`${pct(laatst.y, g)} sinds de geboorte`] },
+    tijdGrafiek({ pts, ya, yb, ticks, pl:38, band:[grens, g], lijn:[g], naam:'Gewicht sinds de geboorte', zeg:p => [h('strong', {}, `${fmtNum(p.y, 0)} g`), p.geboorte ? ' · geboorte' : ` · ${pct(p.y, g)}`] }),
+    legenda(['l-een', `Geboortegewicht (${fmtNum(g, 0)} g)`], ['l-band', `Tot ${fmtNum(num(S.set.gewichtVerliesPct))}% eronder`]));
 }
 
 // Fleshulp: gewicht × ml per kilo ÷ voedingen. De app stelt zelf geen ml per kilo voor; dat vul je in zoals het is afgesproken.
@@ -2760,6 +2788,7 @@ function viewToday() {
     luiers,
     sigLine(sig.filter(x => x.lvl !== 'danger')),
     vacRegel(bb)));
+  out.push(onderGeboorteCard(bb));
 
   // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
   // zodat je ze zonder wisselen per baby kunt afvinken
