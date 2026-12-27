@@ -410,6 +410,33 @@ function demoOpslag() {
   return { getItem:k => m.get(k) ?? null, setItem:(k, v) => { m.set(k, String(v)); }, removeItem:k => { m.delete(k); } };
 }
 
+// ================== VERHUISD VAN HET OUDE ADRES ==================
+// De pagina op het oude adres (map oud-adres/) stuurt mee wat daar op het apparaat stond: de inlog, het gekozen logboek,
+// instellingen en registraties die nog niet waren verstuurd. Dat staat achter het #, dus het gaat nooit naar een server.
+// Alleen geaccepteerd vanaf het oude adres zelf: anders kan een link van een ander je in een vreemd logboek zetten.
+const OUD_ADRES = 'https://kraamhulp.online';
+if (!DEMO && location.hash.startsWith('#verhuis=')) try {
+  const mee = location.hash.slice(9);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (document.referrer && new URL(document.referrer).origin === OUD_ADRES) verhuisIn(JSON.parse(decodeURIComponent(mee)));
+} catch {}
+function verhuisIn(data) {
+  const lees = k => JSON.parse(localStorage.getItem(k) || 'null');
+  const eerder = lees('kh.verhuisd'), gehad = new Set(eerder || []);   // rij-id's die al zijn overgenomen
+  // Het oude adres stuurt bij elk bezoek alles opnieuw. Inlog en instellingen tellen alleen de eerste keer,
+  // en niet als je hier al bent ingelogd: anders ben je na uitloggen vanzelf weer ingelogd.
+  const instellen = !eerder && !['kh.sheetId', 'kh.sessie', 'kh.auth'].some(k => localStorage.getItem(k));
+  for (const [k, v] of Object.entries(data)) {
+    if (!k.startsWith('kh.') || typeof v !== 'string') continue;
+    if (!k.startsWith('kh.queue.')) { if (instellen) localStorage.setItem(k, v); continue; }
+    const nieuw = JSON.parse(v).map(it => ({ ...it, rows:it.rows.filter(r => !gehad.has(r[0])) })).filter(it => it.rows.length);
+    if (!nieuw.length) continue;
+    localStorage.setItem(k, JSON.stringify([...(lees(k) || []), ...nieuw]));
+    for (const it of nieuw) for (const r of it.rows) gehad.add(r[0]);
+  }
+  localStorage.setItem('kh.verhuisd', JSON.stringify([...gehad]));
+}
+
 // ================== CONFIG (invullen) ==================
 const CLIENT_ID = '1068338948743-ug82cv2rj1c2e4iu0k4td11u3qur2eht.apps.googleusercontent.com';
 const API_KEY   = 'AIzaSyB8fx-xfWT_YVdDZ6m-JI0o1ckCStFrIi8';         // alleen Picker API, beperkt tot je eigen domein
@@ -596,13 +623,15 @@ function setToken(r) {
 }
 function requestToken(prompt = '') {
   return new Promise((resolve, reject) => {
+    const state = uid();   // een antwoord dat niet bij deze aanvraag hoort telt niet
     S.tokenClient.callback = r => {
       if (r.error) return reject(new Error(r.error));
+      if (r.state && r.state !== state) return reject(new Error('antwoord hoort niet bij deze aanvraag'));
       setToken(r);
       resolve();
     };
     S.tokenClient.error_callback = e => reject(new Error(e.message || 'Inloggen geannuleerd'));
-    S.tokenClient.requestAccessToken({ prompt });
+    S.tokenClient.requestAccessToken({ prompt, state });
   });
 }
 const tokenValid = () => S.token && Date.now() < S.exp - 60000;
@@ -655,7 +684,7 @@ async function connect() {
     // eenmalig kenmerk: alleen een inlog die op dit apparaat is begonnen, wordt straks geaccepteerd
     const kenmerk = uid();
     localStorage.setItem('kh.login', kenmerk);
-    location.assign(LOGIN_SERVER + '?start=' + kenmerk);
+    location.assign(LOGIN_SERVER + '?start=' + kenmerk + '&app=' + enc(location.origin));
     return false;
   }
   if (!S.tokenClient) throw new Error('inloggen kan nu niet, probeer het zo opnieuw');
@@ -3590,7 +3619,7 @@ const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bek
 const deelLink = () => `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
 async function shareSheet(email, role) {
   const link = deelLink();
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar kraamhulp.online, log in met dit Google-account en kies "Gedeeld logboek openen".`)}`,
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar ${location.host}, log in met dit Google-account en kies "Gedeeld logboek openen".`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
