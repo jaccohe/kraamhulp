@@ -263,6 +263,75 @@ test('geslacht per baby al tijdens de zwangerschap', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('bloeddruk: invullen, verloop en advies om te bellen', async ({ page }) => {
+  const druk = (uur, b, o) => zw('bloeddruk', uur * 60, b, { onder: o });
+  const errors = await openApp(page, opslag({ over: 56, log: [druk(24 * 21, 112, 70), druk(30, 150, 95)] }));   // 32 weken
+  await zonderGoogle(page);
+  const k = page.locator('#zwdruk'), dlg = page.locator('#dlg'), sig = page.locator('.signal.danger');
+  await expect(sig).toHaveCount(0);   // een hoge meting van langer dan een etmaal geleden
+  await expect(k.locator('.g-dot')).toHaveCount(4);
+  const vul = async (b, o) => {
+    await k.getByRole('button', { name: 'Bloeddruk invullen' }).click();
+    await page.evaluate(() => new Promise(r => setTimeout(r, 60)));   // tot het formulier de cursor heeft gezet
+    await dlg.getByLabel(/^Bovendruk/).fill(b);
+    await dlg.getByLabel(/^Onderdruk/).fill(o);
+    await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  };
+  await vul('70', '115');   // omgedraaid
+  await expect(page.locator('#toast')).toContainText('Controleer de bloeddruk');
+  await dlg.getByRole('button', { name: 'Annuleren' }).click();
+  await vul('139', '89');
+  await expect(k.locator('li')).toHaveCount(3);
+  await expect(k.locator('li').first()).toContainText('139/89');
+  await expect(sig).toHaveCount(0);
+  const zet = (b, o) => page.evaluate(([b, o]) => { const e = zwLog('bloeddruk')[0]; e.waarde = b; e.details = { onder: o }; render(); }, [b, o]);
+  await zet(140, 80);
+  await expect(sig).toContainText('Bel vandaag nog je verloskundige');
+  await zet(120, 90);
+  await expect(sig).toContainText('Bel vandaag nog je verloskundige');
+  await zet(150, 110);
+  await expect(sig).toContainText('veel te hoog. Bel je verloskundige direct');
+  await k.locator('.g-dot').nth(0).click({ force: true });
+  await expect(k.locator('.readout')).toContainText('112/70');
+  await expect(k.locator('.readout')).toContainText('Gemiddeld rond 117/74');   // 29 weken
+  expect(await page.evaluate(() => [11, 12, 19, 40, 41].map(w => drukGem(w)))).toEqual([null, [114, 70], [113, 69], [121, 78], null]);
+  // bewerken en verwijderen
+  page.on('dialog', d => d.accept());
+  await k.locator('li').first().click();
+  await dlg.getByRole('button', { name: 'Verwijderen' }).click();
+  await expect(k.locator('li')).toHaveCount(2);
+  await expect(sig).toHaveCount(0);
+  await page.evaluate(() => { S.canEdit = false; render(); });   // meelezer
+  await expect(k).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('klachten: noteren, en bellen bij klachten waar dat voor geldt', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 170, log: [zw('klacht', 60, '', { soort: 'Hoofdpijn' })] }));   // 15 weken en 5 dagen
+  await zonderGoogle(page);
+  const k = page.locator('#zwklacht'), dlg = page.locator('#dlg'), sig = page.locator('.signal.danger');
+  await expect(k.locator('li')).toHaveText(/Hoofdpijn/);
+  await expect(sig).toHaveCount(0);   // hoofdpijn telt pas vanaf 20 weken
+  await k.getByRole('button', { name: 'Klacht noteren' }).click();
+  await dlg.getByLabel('Waar heb je last van?').selectOption('Iets anders');
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('Schrijf bij de notitie');
+  await dlg.getByLabel(/^Notitie/).fill('Kramp in mijn kuit');
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(k.locator('li').first()).toContainText('Kramp in mijn kuit');
+  await expect(sig).toHaveCount(0);
+  await k.locator('li').first().click();   // bewerken
+  await dlg.getByLabel('Waar heb je last van?').selectOption('Bloedverlies');
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(sig).toContainText('Je noteerde: bloedverlies. Wacht niet af. Bel je verloskundige direct');
+  await page.evaluate(d => { S.set.uitgerekend = d; render(); }, datum(100));   // 25 weken en 5 dagen
+  await expect(sig).toContainText('hoofdpijn');
+  await page.evaluate(() => { S.canEdit = false; render(); });
+  await expect(k).toHaveCount(0);
+  await expect(sig).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('tweede zwangerschap: Zwanger naast de naam van je kind, in hetzelfde logboek', async ({ page }) => {
   const mees = { babyId: 'b1', naam: 'Mees', geboortemoment: new Date(Date.now() - 500 * DAY).toISOString(), geboortegewicht: 3400, lengte: 50, geslacht: 'm', zwangerschap: '' };
   // weeën en vliezen van de vorige zwangerschap mogen niet bij de nieuwe tellen

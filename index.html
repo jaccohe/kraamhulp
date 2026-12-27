@@ -445,6 +445,8 @@ const TYPES = {
   wee:     { label:'Wee',     icon:'⏱️', eenheid:'sec' },
   vliezen: { label:'Vliezen gebroken', icon:'💧', eenheid:'' },
   echo:    { label:'Geschat gewicht groeiecho', icon:'⚖️', eenheid:'g' },
+  bloeddruk:{ label:'Bloeddruk', icon:'🩺', eenheid:'mmHg' },
+  klacht:  { label:'Klacht',  icon:'🤒', eenheid:'' },
 };
 // Knoppen in het blok "Registreren" (de rest heeft een eigen plek)
 const QUICK = ['borst','fles','plas','poep','slaap','spugen','temp','medicijn','gewicht','lengte','hoofdomtrek','notitie'];
@@ -497,7 +499,7 @@ const baby = () => S.babies.find(b => b.babyId === S.babyId) || {};
 const MOEDER_TYPES = ['kolven','herstel','voorraad','herinnering'];
 // Van vóór de geboorte (stand Zwanger): afgeschermd zoals alles van de moeder, maar niet tussen haar gewone registraties
 const isZwanger = e => e.babyId === 'zwanger';
-const ZWANGER_TYPES = ['wee','vliezen','echo'];
+const ZWANGER_TYPES = ['wee','vliezen','echo','bloeddruk','klacht'];
 const isMoeder = e => MOEDER_TYPES.includes(e.type) || e.babyId === 'moeder' || isZwanger(e);
 const forBaby = (id = S.babyId) => S.log.filter(e => !isMoeder(e) && e.babyId === id);
 const forMoeder = () => S.log.filter(e => isMoeder(e) && !isZwanger(e));
@@ -1694,6 +1696,8 @@ function describe(e) {
     case 'wee':     return `Wee · ${weeTijd(num(w) || 0)}`;
     case 'vliezen': return `Vliezen gebroken · vruchtwater ${vruchtwater(e)[0]}`;
     case 'echo':    return `Groeiecho${d.naam ? ' ' + d.naam : ''} · geschat op ${fmtNum(w, 0)} g`;
+    case 'bloeddruk':return `Bloeddruk ${w}/${d.onder}`;
+    case 'klacht':  return d.soort || 'Klacht';
     default:        return e.type;
   }
 }
@@ -2379,7 +2383,7 @@ function onQuick(type, opts = {}) {
 
 function openEdit(e) {
   if (e.type === 'weging') return wegenNa(e);
-  if (ZWANGER_TYPES.includes(e.type)) return { wee:openWee, vliezen:openVliezen, echo:openEcho }[e.type](e);
+  if (ZWANGER_TYPES.includes(e.type)) return { wee:openWee, vliezen:openVliezen, echo:openEcho, bloeddruk:openBloeddruk, klacht:openKlacht }[e.type](e);
   const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
   if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ','), boven:e.type === 'temp' ? tempBalk : null });
@@ -3888,6 +3892,15 @@ function zwSignals() {
   if (v && vruchtwater(v)[2]) out.push(`Het vruchtwater is ${v.details.kleur}. ${bel}`);
   if (vroeg && v) out.push(`Je vliezen zijn gebroken vóór 37 weken. Ga liggen als je baby nog niet is ingedaald of als je dat niet weet. ${bel}`);
   if (vroeg && zwLog('wee').some(e => Date.now() - new Date(e.tijdstip) < 2 * 36e5)) out.push(`Weeën vóór 37 weken: wacht niet af. ${bel}`);
+  // Alleen de laatste meting, van het afgelopen etmaal. Hoog: 140/90 (richtlijn Basis prenatale zorg), ernstig: 160/110 (NVOG)
+  const bd = zwLog('bloeddruk')[0];
+  if (bd && Date.now() - new Date(bd.tijdstip) < 864e5) {
+    const b = num(bd.waarde), o = num(bd.details?.onder), txt = `Je bloeddruk was ${b}/${o} (${ago(bd.tijdstip)}).`;
+    if (b >= 160 || o >= 110) out.push(`${txt} Dat is veel te hoog. ${bel}`);
+    else if (b >= 140 || o >= 90) out.push(`${txt} Dat is hoog in de zwangerschap. Bel vandaag nog ${belWie()}. Heb je ook hoofdpijn, sterretjes voor je ogen of pijn in je bovenbuik? Bel dan direct, ook ’s nachts.`);
+  }
+  const erg = [...new Set(zwLog('klacht').filter(e => Date.now() - new Date(e.tijdstip) < 864e5).map(e => e.details?.soort).filter(k => KLACHT_BEL[k] <= zwWeekNu()))];
+  if (erg.length) out.push(`Je noteerde: ${erg.join(', ').toLowerCase()}. Wacht niet af. ${bel}`);
   return out;
 }
 
@@ -4119,6 +4132,98 @@ function zwGroeiCard() {
     S.canEdit && !echos.length ? h('p', { class:'note' }, 'Alleen als je dat bij een groeiecho hebt gekregen.') : null);
 }
 
+// --- Bloeddruk en klachten van de moeder ---
+// Gemiddelde bloeddruk: [week, bovendruk, onderdruk], Green LJ e.a., Obstet Gynecol 2020;135(3):653-664. Alleen deze weken staan met getallen
+// in het artikel (de laagste onderdruk is bij 19,2 weken); ertussen trekken we een rechte lijn.
+const DRUK_GEM = [[12, 114, 70], [19, 113, 69], [40, 121, 78]];
+function drukGem(week) {
+  if (week < 12 || week > 40) return null;
+  const i = week < 19 ? 0 : 1, [a, b] = [DRUK_GEM[i], DRUK_GEM[i + 1]], f = (week - a[0]) / (b[0] - a[0]);
+  return [1, 2].map(k => a[k] + f * (b[k] - a[k]));
+}
+function openBloeddruk(e) {
+  openForm({ title:'🩺 Bloeddruk', noBaby:true, intro:'Neem de twee getallen over van de meter.',
+    fields:[{ name:'boven', label:'Bovendruk (het hoogste getal)', type:'number', placeholder:'bijv. 115', value:e ? String(e.waarde) : '', focus:!e },
+      { name:'onder', label:'Onderdruk (het laagste getal)', type:'number', placeholder:'bijv. 70', value:e ? String(e.details?.onder ?? '') : '' },
+      { name:'notitie', label:'Notitie (optioneel)', type:'textarea', value:e?.notitie || '' }, tijdField(e ? toLocalInput(e.tijdstip) : undefined)],
+    onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
+    onSubmit:async v => {
+      const b = Math.round(num(v.boven)), o = Math.round(num(v.onder));
+      if (!(b >= 60 && b <= 260 && o >= 30 && o <= 160 && o < b)) return invalid('Controleer de bloeddruk, bijvoorbeeld 115 en 70.');
+      if (!v.tijdstip || new Date(fromLocalInput(v.tijdstip)) > Date.now() + 6e4) return invalid('Controleer het tijdstip.');
+      const nieuw = { waarde:b, details:{ onder:o }, notitie:v.notitie, tijdstip:fromLocalInput(v.tijdstip) };
+      await (e ? editEntry(e, nieuw) : zwBewaar('bloeddruk', nieuw));
+    } });
+}
+// Verloop per zwangerschapsweek, vanaf twee metingen
+function drukGrafiek(metingen) {
+  if (metingen.length < 2) return null;
+  const nu = Date.now(), nuX = zwDagen() / 7;
+  const pts = metingen.map(e => ({ x:nuX - (nu - new Date(e.tijdstip)) / 6048e5, y:num(e.waarde), o:num(e.details?.onder), t:e.tijdstip })).sort((a, b) => a.x - b.x);
+  const W = 340, H = 180, pl = 34, pr = 10, pt = 14, pb = 26, ys = pts.flatMap(p => [p.y, p.o]);
+  const xa = Math.max(0, Math.floor((pts[0].x - 0.5) / 2) * 2), xb = Math.max(xa + 4, Math.ceil(pts[pts.length - 1].x)), stap = xb - xa > 16 ? 4 : 2;
+  const ya = Math.min(50, Math.floor(Math.min(...ys) / 10) * 10), yb = Math.max(150, Math.ceil(Math.max(...ys) / 10) * 10);
+  const sx = x => +(pl + (x - xa) / (xb - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - (y - ya) / (yb - ya)) * (H - pt - pb)).toFixed(1);
+  let g = '';
+  for (let y = Math.ceil(ya / 20) * 20; y <= yb; y += 20) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${y}</text>`;
+  for (let x = Math.ceil(xa / stap) * stap; x <= xb; x += stap) g += `<line class="g-grid" x1="${sx(x)}" x2="${sx(x)}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${sx(x)}" y="${H - pb + 13}" text-anchor="middle">${x}</text>`;
+  g += `<text class="g-lbl" x="${W - pr}" y="${H - 2}" text-anchor="end">weken zwanger</text>`;
+  for (const y of [140, 90]) g += `<line class="g-een" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/>`;
+  const gx = [xa, ...DRUK_GEM.map(r => r[0]), xb].map(x => Math.min(40, Math.max(12, x))).filter((x, i, l) => x >= xa && x <= xb && l.indexOf(x) === i).sort((a, b) => a - b);
+  if (gx.length > 1) for (const k of [0, 1]) g += `<path class="g-mid" d="${gx.map((x, i) => `${i ? 'L' : 'M'}${sx(x)},${sy(drukGem(x)[k])}`).join('')}"/>`;
+  for (const [k, kl] of [['y', 'k0'], ['o', 'k1']]) g += `<path class="g-baby ${kl}" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x)},${sy(p[k])}`).join('')}"/>`
+    + pts.map(p => `<circle class="g-dot ${kl}" cx="${sx(p.x)}" cy="${sy(p[k])}" r="4"/>`).join('');
+  const box = h('div', { class:'chart' }), read = h('div', { class:'readout g-read' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bloeddruk per zwangerschapsweek">${g}</svg>`;
+  const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
+  const kies = ev => {
+    const m = svg.getBoundingClientRect(), x = (ev.clientX - m.left) * W / m.width, ver = pts.map(p => Math.abs(sx(p.x) - x)), i = ver.indexOf(Math.min(...ver)), p = pts[i];
+    dots.forEach((d, j) => { const dit = j % pts.length === i; d.classList.toggle('g-sel', dit); d.setAttribute('r', dit ? 6 : 4); });
+    const gemid = drukGem(Math.floor(zwDagen(p.t) / 7));
+    read.replaceChildren(h('strong', {}, `${p.y}/${p.o}`), ` · ${shortDT(p.t)} · ${zwDuur(zwDagen(p.t))}`, gemid ? h('br') : '', gemid ? h('span', { class:'muted' }, `Gemiddeld rond ${gemid.map(Math.round).join('/')}`) : '');
+  };
+  svg.addEventListener('click', kies);
+  svg.addEventListener('mousemove', kies);
+  return h('div', { style:'margin-top:12px' }, read, box, h('div', { class:'legend' }, h('span', {}, h('i', { class:'k0' }), 'Bovendruk'), h('span', {}, h('i', { class:'k1' }), 'Onderdruk'),
+    gx.length > 1 ? h('span', {}, h('i', {}), 'Gemiddeld') : null, h('span', {}, h('i', { class:'l-een' }), 'Hoog vanaf 140 of 90')));
+}
+function drukCard() {
+  const lijst = zwLog('bloeddruk'), max = 3, gemid = drukGem(zwWeekNu());
+  return h('section', { class:'card', id:'zwdruk' },
+    cardHead('Bloeddruk', lijst.length > max ? h('button', { class:'link', onclick:() => { S.drukAlles = !S.drukAlles; render(); } }, S.drukAlles ? 'Minder tonen' : `Alle ${lijst.length} tonen`) : null),
+    lijst.length ? null : h('p', { class:'muted', style:'margin:0' }, 'Meet je thuis, of wil je de meting van de controle bewaren? Vanaf twee metingen zie je het verloop.'),
+    drukGrafiek(lijst),
+    lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.slice(0, S.drukAlles ? 400 : max).map(e => h('li', { onclick:() => openBloeddruk(e) }, h('span', { class:'ico' }, '🩺'),
+      h('div', { class:'txt' }, h('div', {}, `${e.waarde}/${e.details?.onder}`), h('small', { class:'muted' }, `${shortDT(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}${e.notitie ? ' · ' + e.notitie : ''}`))))) : null,
+    h('p', { class:'note' }, `${gemid ? `Gemiddeld is nu ongeveer ${gemid.map(Math.round).join('/')}. ` : ''}Vaak is de bloeddruk rond 19 weken iets lager en stijgt hij daarna langzaam. Jouw waarden mogen hiervan afwijken.`),
+    h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openBloeddruk() }, 'Bloeddruk invullen'));
+}
+// Bij deze klachten geldt het beladvies uit belNoot, vanaf deze week
+const KLACHT_BEL = { 'Bloedverlies':0, 'Hoofdpijn':20, 'Sterretjes voor de ogen':20, 'Pijn in de bovenbuik':20, 'Minder beweging':26 };
+const KLACHTEN = ['Misselijk', 'Overgeven', 'Erg moe', 'Maagzuur', 'Slecht slapen', 'Rug- of bekkenpijn', 'Harde buik', 'Vocht vasthouden', 'Jeuk', 'Somber of gespannen', ...Object.keys(KLACHT_BEL)];
+function openKlacht(e) {
+  openForm({ title:'🤒 Klacht', noBaby:true,
+    fields:[{ name:'soort', label:'Waar heb je last van?', type:'select', value:e?.details?.soort || '', options:[['', '– kies –'], ...KLACHTEN.map(k => [k, k]), ['Iets anders', 'Iets anders (schrijf het bij de notitie)']] },
+      { name:'notitie', label:'Notitie (optioneel)', type:'textarea', value:e?.notitie || '' }, tijdField(e ? toLocalInput(e.tijdstip) : undefined)],
+    onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
+    onSubmit:async v => {
+      if (!v.soort) return invalid('Kies een klacht.');
+      if (v.soort === 'Iets anders' && !v.notitie) return invalid('Schrijf bij de notitie waar je last van hebt.');
+      if (!v.tijdstip || new Date(fromLocalInput(v.tijdstip)) > Date.now() + 6e4) return invalid('Controleer het tijdstip.');
+      const nieuw = { details:{ soort:v.soort }, notitie:v.notitie, tijdstip:fromLocalInput(v.tijdstip) };
+      await (e ? editEntry(e, nieuw) : zwBewaar('klacht', nieuw));
+    } });
+}
+function klachtCard() {
+  const lijst = zwLog('klacht'), max = 3;
+  return h('section', { class:'card', id:'zwklacht' },
+    cardHead('Klachten', lijst.length > max ? h('button', { class:'link', onclick:() => { S.klachtAlles = !S.klachtAlles; render(); } }, S.klachtAlles ? 'Minder tonen' : `Alle ${lijst.length} tonen`) : null),
+    lijst.length ? h('ul', { class:'list' }, lijst.slice(0, S.klachtAlles ? 400 : max).map(e => h('li', { onclick:() => openKlacht(e) }, h('span', { class:'ico' }, '🤒'),
+      h('div', { class:'txt' }, h('div', {}, e.details?.soort === 'Iets anders' ? e.notitie : describe(e)), h('small', { class:'muted' }, `${shortDT(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}${e.notitie && e.details?.soort !== 'Iets anders' ? ' · ' + e.notitie : ''}`)))))
+      : h('p', { class:'muted', style:'margin:0' }, 'Noteer waar je last van hebt. Handig om bij de controle te laten zien.'),
+    h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openKlacht() }, 'Klacht noteren'));
+}
+
 // --- Instellen, geboorte en het scherm zelf ---
 // Het formulier past zich aan het gekozen aantal baby's aan: de placenta alleen bij een tweeling, het geslacht per baby
 function zwVelden(alle) {
@@ -4205,7 +4310,7 @@ function viewZwanger() {
   // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
   const midden = h('div', { id:'zwmidden' }, zwMidden());
   return [sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null,
-    stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard()] : [midden, zwGroeiCard(), belCard()],
+    stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard(), drukCard(), klachtCard()] : [midden, zwGroeiCard(), drukCard(), klachtCard(), belCard()],
     card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
 }
 // Na de geboorte: terug te lezen op het tabblad Moeder, per zwangerschap (meer dan 5 maanden ertussen is een andere)
