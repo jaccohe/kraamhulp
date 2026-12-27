@@ -3704,7 +3704,8 @@ const zwAantal = () => Math.min(4, Math.max(1, Math.round(num(S.set.zwAantal)) |
 const MEERLING = ['', 'Eén baby', 'Tweeling', 'Drieling', 'Vierling'];
 const zwEigenNaam = i => String(S.set.zwNamen || '').split(',')[i]?.trim() || '';
 const zwNaam = i => zwEigenNaam(i) || (zwAantal() > 1 ? `Baby ${'ABCD'[i]}` : 'Baby');
-const belWie = () => S.set.belWie === 'ziekenhuis' ? 'het ziekenhuis' : 'je verloskundige';
+const belZiekenhuis = () => (S.set.belWie || (zwAantal() > 1 ? 'ziekenhuis' : '')) === 'ziekenhuis';   // bij een meerling loopt de zorg via het ziekenhuis
+const belWie = () => belZiekenhuis() ? 'het ziekenhuis' : 'je verloskundige';
 const zwBewaar = async (type, opts) => addEntry(type, { ...opts, babyId:'zwanger' });
 
 // --- Weeën ---
@@ -3809,10 +3810,10 @@ function zwSignals() {
 
 // --- Bellen ---
 const belKnop = () => S.set.belNummer ? h('a', { class:'knop', href:'tel:' + String(S.set.belNummer).replace(/[^\d+]/g, '') },
-  `📞 ${S.set.belWie === 'ziekenhuis' ? 'Ziekenhuis' : 'Verloskundige'} bellen`) : null;
+  `📞 ${belZiekenhuis() ? 'Ziekenhuis' : 'Verloskundige'} bellen`) : null;
 function openBellen() {
   openForm({ title:'📞 Bellen', noBaby:true,
-    fields:[{ name:'belWie', label:'Wie bel je?', type:'select', value:S.set.belWie || 'verloskundige', options:[['verloskundige', 'Verloskundige'], ['ziekenhuis', 'Ziekenhuis']] },
+    fields:[{ name:'belWie', label:'Wie bel je?', type:'select', value:belZiekenhuis() ? 'ziekenhuis' : 'verloskundige', options:[['verloskundige', 'Verloskundige'], ['ziekenhuis', 'Ziekenhuis']] },
       { name:'belNummer', label:'Telefoonnummer (ook voor ’s nachts)', type:'tel', value:S.set.belNummer || '' },
       { name:'belAfspraak', label:'Jullie afspraak: wanneer bel je?', type:'textarea', value:S.set.belAfspraak || '' }],
     onSubmit:async v => {
@@ -3827,6 +3828,7 @@ async function zwInstellen(v) {
 // Bron: folder Zwanger! van RIVM en beroepsgroepen (pns.nl)
 function belNoot() {
   const d = zwDagen(), als = [d >= 26 * 7 ? 'voel je minder beweging' : '', 'verlies je bloed', d >= VOLDRAGEN ? '' : 'verlies je vruchtwater', d >= 13 * 7 && d < VOLDRAGEN ? 'heb je buik- of rugpijn die steeds terugkomt' : '',
+    zwAantal() > 1 && d >= 13 * 7 && d < VOLDRAGEN ? 'wordt je buik opeens veel dikker of strak gespannen, word je plotseling kortademig' : '',   // tekenen van TTS bij een gedeelde placenta
     d >= 20 * 7 ? 'heb je hoofdpijn, sterretjes voor je ogen of pijn in je bovenbuik' : '', 'vertrouw je iets niet'].filter(Boolean);
   const zin = als.slice(0, -1).join(', ') + ' of ' + als[als.length - 1];
   return `${zin[0].toUpperCase()}${zin.slice(1)}? Wacht dan niet en bel meteen.`;
@@ -3853,25 +3855,40 @@ const zwWeek = () => S.zwWeek ?? zwWeekNu();   // de week die op de balk is geko
 const ZW_BABY = [[['Week 6', 'Het hartje begint te vormen en te kloppen.'], ['Week 8–9', 'Gezicht, handen en voeten ontstaan.'], ['Week 12', 'Alles zit erop en eraan. Nu vooral groeien.']],
   [['Week 16–22', 'Meestal voel je de eerste bewegingen.'], ['Vanaf week 23', 'Je baby reageert op aanraking en geluid.'], ['Week 26', 'De ogen gaan open.']],
   [['Tot week 30', 'Je baby krijgt een slaapritme en heeft soms de hik.'], ['Week 32', 'Meestal ligt je baby nu met het hoofd naar beneden.'], ['Vanaf week 37', 'Je baby is voldragen.']]];
+// Bij een meerling zijn de weken anders. Bronnen: St. Antonius (meerling), NVOG-richtlijn Meerlingzwangerschap; langzamer groeien: de cijfers bij Groei.
+const ZW_GEBOREN = [0, 40, 37, 34, 31];   // gemiddelde week van de geboorte
+const zwBaby = n => n < 2 ? ZW_BABY : [
+  [['Week 6', 'De hartjes beginnen te vormen en te kloppen.'], ['Week 8–12', 'Op de echo is te zien of de baby’s een placenta delen.'], ['Week 12', 'Alles zit erop en eraan. Nu vooral groeien.']],
+  [['Week 16–22', 'Meestal voel je de eerste bewegingen.'], ['Vanaf week 23', 'De baby’s reageren op aanraking en geluid.'], ['Week 26', 'De ogen gaan open.']],
+  [['Tot week 30', 'De baby’s krijgen een slaapritme en hebben soms de hik.'], ['Vanaf week 28', 'Gemiddeld groeien ze nu langzamer dan één baby.'],
+    [`Rond week ${ZW_GEBOREN[n]}`, `Een ${MEERLING[n].toLowerCase()} wordt gemiddeld rond deze week geboren.`]]];
 // Afspraken en regelzaken: [van, t/m, wat, uitleg, tekst in plaats van de datums] in dagen zwangerschap. Bronnen staan in README.md (Before the birth).
 function zwPlanning() {
   const n = zwAantal(), w = (week, dag = 0) => week * 7 + dag, dagVan = datum => zwDagen(datum + 'T12:00'), jaar = Number(S.set.uitgerekend.slice(0, 4));
   const griep = [jaar - 1, jaar].map(j => [Math.max(w(22), dagVan(`${j}-10-15`)), Math.min(280, dagVan(`${j + 1}-03-01`))]).find(([a, b]) => a < b);
-  const verlof = n > 1 ? 30 : 34;
+  const meer = n > 1, verlof = meer ? 30 : 34, deelt = n === 2 && S.set.zwPlacenta === 'gedeeld';
   return [
     [0, w(9, 6), 'Foliumzuur', 'Elke dag, tot week 10. Vitamine D de hele zwangerschap.'],
-    [w(4), w(9, 6), 'Eerste afspraak', 'Bel een verloskundige zodra je weet dat je zwanger bent.', 'zo vroeg mogelijk'],
-    [w(8), w(15, 6), 'Kraamzorg kiezen', 'Liefst vóór week 16. In sommige regio’s is het druk.'],
+    [w(4), w(9, 6), 'Eerste afspraak', meer ? 'Bij een meerling loopt de zorg via de gynaecoloog in het ziekenhuis.' : 'Bel een verloskundige zodra je weet dat je zwanger bent.', 'zo vroeg mogelijk'],
+    [w(8), w(15, 6), 'Kraamzorg kiezen', 'Liefst vóór week 16. ' + (meer ? 'Zeg erbij dat het een meerling is.' : 'In sommige regio’s is het druk.')],
+    meer ? [w(8), w(12), 'Delen ze een placenta?', 'Vraag ernaar bij de echo. Het bepaalt hoe vaak je controles krijgt.' + (n === 2 ? ' Je kiest het hier bij Groei.' : '')] : null,
     [w(10), w(12), 'Termijnecho', 'Daarna weet je de uitgerekende datum precies. Pas die dan hier aan.'],
     [w(10), w(17, 6), 'NIPT', 'Alleen als je dat wilt. Kan vanaf 10 weken, liefst vóór 18 weken.'],
     [w(12, 3), w(14, 3), '13 wekenecho', 'Alleen als je dat wilt.'],
-    [w(16), w(20), 'Baby erkennen', 'Als je niet getrouwd bent en geen geregistreerd partnerschap hebt.'],
+    [w(16), w(20), meer ? 'Baby’s erkennen' : 'Baby erkennen', 'Als je niet getrouwd bent en geen geregistreerd partnerschap hebt.'],
     [w(18), w(21), '20 wekenecho', 'Alleen als je dat wilt. Liefst in week 19.'],
-    [w(22), 0, 'Kinkhoestprik (22 wekenprik)', 'Beschermt je baby in de eerste maanden.'],
+    [w(22), 0, 'Kinkhoestprik (22 wekenprik)', meer ? 'Beschermt je baby’s in de eerste maanden.' : 'Beschermt je baby in de eerste maanden.'],
     griep ? [griep[0], griep[1], 'Griepprik', 'In het griepseizoen, vanaf 22 weken.'] : null,
     [w(22), w(32), 'Kennismaking met de kraamzorg', ''],
     [w(verlof), w(verlof + 2), 'Begin zwangerschapsverlof', 'Je kiest zelf een dag in deze weken. Zeg het uiterlijk 3 weken ervoor tegen je werkgever.'],
-    [w(36), 0, 'Tas klaar, bed op klossen', 'De tas ook als je thuis wilt bevallen.'],
+    !meer ? [w(36), 0, 'Tas klaar, bed op klossen', 'De tas ook als je thuis wilt bevallen.'] : null,
+    meer ? [w(ZW_GEBOREN[n] - 5), 0, 'Ziekenhuistas klaar', 'Een meerling komt vaak eerder, dus zet hem op tijd klaar.'] : null,
+    n > 2 ? [w(14), 0, 'Extra echo’s', 'Het ziekenhuis bepaalt hoe vaak.', 'in overleg'] : null,
+    n > 2 ? [w(28), 0, 'Bevalling bespreken', n > 3 ? 'Een vierling wordt altijd met een keizersnede geboren.' : 'Een drieling wordt vaak met een keizersnede geboren.', 'op tijd'] : null,
+    n === 2 ? (deelt ? [w(14), 0, 'Extra echo’s', 'Meestal elke 2 weken, omdat ze een placenta delen.'] : [w(24), 0, 'Groeiecho’s', 'Meestal elke 4 weken.']) : null,
+    n === 2 ? [w(34), w(36), 'Bevalling bespreken', 'Hoe je bevalt, hangt onder meer af van de ligging.'] : null,
+    n === 2 ? (deelt ? [w(36), w(37), 'Bevalling', 'Het advies bij een gedeelde placenta, als alles goed gaat. Delen ze ook één vruchtzak, dan maakt het ziekenhuis een ander plan.']
+      : [w(37), w(38), 'Bevalling', 'Als alles goed gaat, bespreek je of je in deze week bevalt of nog wacht, tot uiterlijk 39 weken.']) : null,
   ].filter(Boolean).sort((a, b) => a[0] - b[0]);
 }
 function zwBalk() {
@@ -3909,12 +3926,12 @@ function zwTrimCard() {
   return h('section', { class:'card', id:'zwtrim' },
     h('div', { class:'seg' }, [0, 1, 2].map(i => h('button', { class:i === t ? 'active' : '', onclick:() => kies(i) }, `${i + 1}e trimester`))),
     h('h2', {}, zwAantal() > 1 ? 'Jullie baby’s' : 'Je baby'),
-    h('ul', { class:'zwlijst' }, ZW_BABY[t].map(([w, tekst]) => h('li', {}, h('small', { class:'muted' }, w), h('div', {}, zwAantal() > 1 && t === 2 ? tekst.replace('Je baby is', 'De baby’s zijn').replace('Je baby krijgt', 'De baby’s krijgen').replace('heeft', 'hebben').replace('ligt je baby nu met het hoofd', 'liggen baby’s nu met het hoofd') : tekst)))),
+    h('ul', { class:'zwlijst' }, zwBaby(zwAantal())[t].map(([w, tekst]) => h('li', {}, h('small', { class:'muted' }, w), h('div', {}, tekst)))),
     S.canEdit && plan.length ? [h('h2', { style:'margin-top:16px' }, 'Op de planning'),
       h('ul', { class:'zwlijst' }, plan.map(p => h('li', { class:!open(p) && p[0] < nu ? 'voorbij' : '' },
         h('small', { class:'muted' }, p[4] || (p[1] ? `${datum(p[0])} t/m ${datum(p[1])}` : `vanaf ${datum(p[0])}`)),
         h('div', {}, h('strong', {}, p[2]), open(p) ? h('span', { class:'zwnu' }, 'nu') : null, p[3] ? h('small', { class:'muted', style:'display:block' }, p[3]) : null)))),
-      zwAantal() > 1 ? h('p', { class:'note' }, 'Bij een meerling zijn er meer controles en echo’s. Je gynaecoloog maakt daarvoor een eigen planning.') : null] : null);
+      zwAantal() > 1 ? h('p', { class:'note' }, (zwAantal() === 2 ? (S.set.zwPlacenta === 'gedeeld' ? 'Dit is de planning voor een tweeling met een gedeelde placenta. ' : 'Dit is de planning voor een tweeling met eigen placenta’s. Delen ze er een? Kies dat dan bij Groei. ') : '') + 'De planning van je gynaecoloog gaat altijd voor.') : null] : null);
 }
 
 // --- Groei ---

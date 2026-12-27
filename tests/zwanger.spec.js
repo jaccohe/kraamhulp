@@ -321,3 +321,27 @@ test('per trimester: balk met weken, planning met datums en gereedschap dat past
   expect(await page.evaluate(() => zwPlanning().some(p => p[2] === 'Griepprik'))).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test('per trimester bij een meerling: eigen teksten en planning, ook per placenta', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 70, set: { zwAantal: '2' } }));   // 30 weken
+  await zonderGoogle(page);
+  const trim = page.locator('#zwtrim'), zet = set => page.evaluate(set => { Object.assign(S.set, set); render(); }, set);
+  const plan = () => page.evaluate(() => Object.fromEntries(zwPlanning().map(p => [p[2], [p[0] / 7, p[1] / 7]])));
+  await expect(trim).toContainText('Een tweeling wordt gemiddeld rond deze week geboren');
+  await expect(trim).not.toContainText('klossen');
+  await expect(trim).toContainText('eigen placenta’s. Delen ze er een?');
+  expect((await plan())['Bevalling']).toEqual([37, 38]);
+  await expect(page.locator('#view')).toContainText('wordt je buik opeens veel dikker of strak gespannen');
+  await zet({ zwPlacenta: 'gedeeld' });
+  await expect(trim).toContainText('Meestal elke 2 weken, omdat ze een placenta delen');
+  expect((await plan())['Bevalling']).toEqual([36, 37]);
+  await zet({ zwAantal: '3', zwPlacenta: '' });
+  await expect(trim).toContainText('Rond week 34');
+  await expect(trim).toContainText('Een drieling wordt vaak met een keizersnede geboren');
+  expect((await plan())['Bevalling']).toBeUndefined();
+  await zet({ zwAantal: '1' });   // één baby: niets van meerlingen
+  await expect(trim).toContainText('Vanaf week 37');
+  expect(Object.keys(await plan()).some(k => /placenta|echo’s|Bevalling|Ziekenhuistas/.test(k))).toBe(false);
+  await expect(page.locator('#view')).not.toContainText('buik opeens veel dikker');
+  expect(errors).toEqual([]);
+});
