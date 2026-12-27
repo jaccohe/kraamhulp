@@ -246,12 +246,13 @@ test(`oefenbevalling: zelf tikken van de eerste wee tot de terugblik (${keuze})`
   }
   await expect(p).toContainText(/(Ze zijn|De baby is) er!/);
   await view.getByRole('button', { name: /(De baby’s zijn|Baby is) geboren/ }).click();
+  if (keuze === 'Drieling') await expect(dlg.locator('h3').nth(2).locator('xpath=..')).toHaveText('Baby C (Liv)Meisje · laatste echo ongeveer 2.080 gram');
   await opslaan();
   await expect(p).toContainText('Terugkijken');
   await page.locator('nav [data-view="moeder"]').click();
   await expect(p).toContainText('Zo ging de bevalling');
   const terug = page.locator('#bevalverloop');
-  if (namen.length > 1) for (const n of namen) await expect(terug).toContainText(`${n} geboren`);
+  if (namen.length > 1) for (const n of namen) { await expect(terug).toContainText(`${n} geboren`); await expect(terug).toContainText(`baby ${'ABC'[namen.indexOf(n)]} op de echo`); }
   for (const n of namen) await expect(page.locator('header').getByRole('button', { name: n })).toBeVisible();
   await expect(terug).not.toContainText('Fien');
   await expect(terug.locator('.wee-blok')).toHaveCount(16);
