@@ -163,11 +163,13 @@ test('ontsluiting noteren: centimeters bij de tijdlijn, wijzigen en verwijderen'
   await page.getByRole('button', { name: 'Opslaan' }).click();
   await expect(lijn.locator('.cms')).toContainText('3 cm');
   await expect(lijn.locator('.nu')).toHaveCount(0);   // onder 5 cm zegt de app niet in welke fase je bent
+  await expect(lijn.locator('.klaar')).toHaveText('Begin');   // er is ontsluiting, dus het begin is geweest
   await noteer('6');
   await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
   await noteer('10');
   await expect(lijn.locator('.nu')).toHaveText('Persen');
   await expect(lijn).toContainText('persdrang');
+  await expect(lijn.locator('.klaar')).toHaveText(['Begin', 'Ontsluiting']);
   await expect(lijn.locator('.cms button')).toHaveText([/ 3 cm/, / 6 cm/, / 10 cm/]);
   await lijn.locator('.cms button').last().click();
   page.on('dialog', d => d.accept());

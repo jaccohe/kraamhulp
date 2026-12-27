@@ -116,7 +116,7 @@
   #bevaltijdlijn { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
   .cms { display:flex; flex-wrap:wrap; gap:4px 16px; } #bevaltijdlijn .cms button { padding:4px 0; font-weight:normal; font-size:.9rem; color:var(--text); min-height:36px; }
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
-  .fasen i { display:block; height:8px; border-radius:4px; background:var(--accent-soft); margin-bottom:5px; } .fasen .nu i { background:var(--accent); } #bevaltijdlijn .fasen .gekozen { color:var(--text); font-weight:600; } .fasen .gekozen i { box-shadow:0 0 0 1.5px var(--accent); }
+  .fasen i { display:block; height:8px; border-radius:4px; background:var(--accent-soft); margin-bottom:5px; } .fasen .nu i, .fasen .klaar i { background:var(--accent); } #bevaltijdlijn .fasen .gekozen { color:var(--text); font-weight:600; } .fasen .gekozen i { box-shadow:0 0 0 1.5px var(--accent); }
   .weeoordeel .eerst { font-size:.82rem; color:var(--muted); }
   .weeuiteinden { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); } .weebalk { margin-top:8px; font-size:.85rem; } .weebalk > div:first-child { display:flex; justify-content:space-between; }
   .weebalk .baan { position:relative; height:8px; border-radius:4px; margin-top:4px; background:linear-gradient(90deg, var(--line), var(--accent)); } .weebalk i { position:absolute; top:-4px; width:5px; height:16px; margin-left:-2.5px; border-radius:3px; background:var(--text); box-shadow:0 0 0 2px var(--card); }
@@ -4092,7 +4092,7 @@ function bevalTijdlijn() {
     .sort((a, b) => new Date(b.tijdstip) - new Date(a.tijdstip) || new Date(b.aangemaakt) - new Date(a.aangemaakt)), cm = metingen.length ? num(metingen[0].waarde) : null;
   const nu = cm >= 10 ? 2 : cm >= 5 || s.opGang ? 1 : -1, k = S.bevalFase ?? Math.max(nu, cm > 0 ? 1 : 0), [naam, duur, tekst] = fasen[k];
   const eigen = [s.patroon ? `⏱️ Eerste wee ${klok(s.begin)}, ${ago(s.begin)}` : '', v ? `💧 Vliezen gebroken ${klok(v.tijdstip)}` : ''].filter(Boolean).join(' · ');
-  return h('div', { id:'bevaltijdlijn' }, h('div', { class:'fasen' }, fasen.map(([f], i) => h('button', { type:'button', class:(i === k ? 'gekozen' : '') + (i === nu ? ' nu' : ''), 'aria-pressed':String(i === k),
+  return h('div', { id:'bevaltijdlijn' }, h('div', { class:'fasen' }, fasen.map(([f], i) => h('button', { type:'button', class:(i === k ? 'gekozen' : '') + (i === nu ? ' nu' : i < Math.max(nu, cm > 0 ? 1 : 0) ? ' klaar' : ''), 'aria-pressed':String(i === k),
       onclick:() => { S.bevalFase = i; render(); } }, h('i', cm > 0 && i === 1 ? { style:`background:linear-gradient(90deg, var(--accent) ${cm * 10}%, var(--accent-soft) ${cm * 10}%)` } : {}), f))),
     h('p', { class:'line' }, h('b', {}, naam), duur ? ` · ${duur}` : ''),
     s.opGang && k === 1 && cm == null ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
