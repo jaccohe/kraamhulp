@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Een nieuwe push naar een PR stopt de test van de vorige push. Op main loopt elke test af.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   playwright:
     runs-on: ubuntu-latest
@@ -15,5 +20,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Zonder --with-deps: de systeempakketten voor Chromium staan al op ubuntu-latest.
+      # --only-shell: de tests gebruiken alleen de versie zonder venster.
+      - run: npx playwright install --only-shell chromium
       - run: npx playwright test
