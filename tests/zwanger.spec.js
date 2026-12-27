@@ -104,6 +104,7 @@ test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page })
   await zet(om(5, 6, 58));
   await expect(oordeel).toContainText('past bij ontsluitingsweeën');
   await expect(oordeel).toContainText('als dit een uur zo doorgaat');
+  await expect(oordeel.locator('.weebalk i')).toHaveCount(3);
   await zet([[50, 35], [38, 30], [33, 40], [14, 35], [6, 30]]);
   await expect(oordeel).toContainText('nog geen duidelijk patroon');
   await expect(oordeel).toContainText('als je twijfelt');   // nooit alleen geruststellen
@@ -127,17 +128,21 @@ test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page })
 test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 5, log: [zw('wee', 40, 35), zw('wee', 25, 30), zw('wee', 12, 40)] }));
   const lijn = page.locator('#bevaltijdlijn');
-  await expect(lijn.locator('li')).toHaveCount(6);
-  await expect(lijn).toContainText('Eerste wee om');
+  await expect(lijn.locator('button')).toHaveText(['Begin', 'Ontsluiting', 'Persen', 'Geboorte']);
+  await expect(lijn).toContainText('Eerste wee');
   await expect(lijn).toContainText('40 min geleden');
-  await expect(lijn.locator('li.nu')).toHaveCount(0);   // bij het begin geen 'past nu bij', dat zou onterecht geruststellen
+  await expect(lijn.locator('.nu')).toHaveCount(0);   // bij het begin niet zeggen waar je bent, dat zou onterecht geruststellen
   await page.evaluate(log => { S.log = log; render(); }, [zw('vliezen', 20, '', { kleur: 'helder' }), ...[2, 7, 12, 17, 22].map(m => zw('wee', m, 60))]);
-  await expect(lijn.locator('li.nu')).toContainText('Ontsluiting');
-  await expect(lijn).toContainText('Vliezen gebroken om');
+  await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
+  await expect(lijn).toContainText('Jullie weeën passen nu hierbij');
+  await expect(lijn).toContainText('Vliezen gebroken');
+  await lijn.getByRole('button', { name: 'Geboorte' }).click();
+  await expect(lijn).toContainText('15 tot 30 minuten');
   await expect(lijn).not.toContainText('keizersnede');
   await page.evaluate(() => { S.set.zwAantal = '3'; render(); });
   await expect(lijn).toContainText('verschilt per ziekenhuis');
-  await expect(lijn).toContainText('bel je al bij het begin');
+  await lijn.getByRole('button', { name: 'Begin' }).click();
+  await expect(lijn).toContainText('Bij een meerling bel je nu al');
   expect(errors).toEqual([]);
 });
 
