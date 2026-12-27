@@ -1878,6 +1878,7 @@ function aflezenKnop(f, el) {
 // (thuisarts.nl/lichaams-temperatuur). Vanaf 38 °C is het bij allebei koorts, net als in signals() en moederSignals().
 const TEMP_KOORTS = 38;
 const TEMP_MOEDER = { min:35, max:37.5 };
+const tempWoord = (t, min, max) => t >= TEMP_KOORTS ? 'koorts' : t < min ? 'laag' : t > max ? 'iets hoog' : 'normaal';
 function tempBalk(el, moeder = false) {
   const { min, max } = moeder ? TEMP_MOEDER : { min:num(S.set.tempMin), max:num(S.set.tempMax) };
   const van = Math.min(35, Math.floor(min) - 1), tot = 40, plek = t => (Math.min(tot, Math.max(van, t)) - van) / (tot - van) * 100;
@@ -1889,7 +1890,7 @@ function tempBalk(el, moeder = false) {
     streep.hidden = !goed;
     if (goed) streep.style.left = plek(t) + '%';
     uit.replaceChildren(...(!goed ? [h('span', { class:'muted' }, `Normaal is ${fmtNum(min)} tot ${fmtNum(max)} °C`)]
-      : [h('strong', {}, `${fmtNum(t, 2)} °C: ${t >= TEMP_KOORTS ? 'koorts' : t < min ? 'laag' : t > max ? 'iets hoog' : 'normaal'}`),
+      : [h('strong', {}, `${fmtNum(t, 2)} °C: ${tempWoord(t, min, max)}`),
         t >= TEMP_KOORTS ? `. Neem ${moeder ? '' : 'direct '}contact op met je verloskundige of huisarts.` : '']));
   };
   el.addEventListener('input', toon);
@@ -1899,6 +1900,66 @@ function tempBalk(el, moeder = false) {
       h('div', { class:'baan' }, zones.map(([naam, l, r]) => h('i', { class:naam, style:`flex:${r - l} 1 0` })), streep),
       h('div', { class:'schaal' }, [...new Set(zones.slice(1).map(z => z[1]))].map(t => h('span', { style:`left:${plek(t)}%` }, fmtNum(t))))),
     uit);
+}
+
+// Temperatuurgrafiek: meestal is de temperatuur goed en wordt er weinig gemeten, dus de grafiek staat er alleen als er iets te volgen is:
+// - in de afgelopen 2 dagen was een meting te hoog of te laag (dezelfde grenzen als het balkje), of
+// - er wordt opeens vaker gemeten: minstens 3 keer in 24 uur en minstens 2 keer zo vaak als in de week ervoor. In de eerste 10 levensdagen
+//   telt dat niet, want dan is vaak meten gewoon.
+// Hij begint een dag vóór de eerste afwijkende meting (hooguit een week terug) en verdwijnt vanzelf weer.
+function tempVerloop(moeder = false) {
+  const nu = Date.now(), DAG = 864e5, b = baby();
+  const { min, max } = moeder ? TEMP_MOEDER : { min:num(S.set.tempMin), max:num(S.set.tempMax) };
+  const alle = (moeder ? forMoeder() : forBaby()).filter(e => e.status === 'actief' && e.type === (moeder ? 'herstel' : 'temp'))
+    .map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(moeder ? e.details?.temp : e.waarde) })).filter(p => p.y > 0 && p.t <= nu).sort((a, z) => a.t - z.t);
+  const mis = p => p.y < min || p.y > max || p.y >= TEMP_KOORTS, afwijkend = alle.filter(mis).reverse();
+  let van;
+  if (afwijkend.length && nu - afwijkend[0].t < 2 * DAG) {
+    let eerste = afwijkend[0].t;
+    for (const p of afwijkend) { if (eerste - p.t > 2 * DAG) break; eerste = p.t; }
+    van = Math.max(eerste - DAG, nu - 7 * DAG);
+  } else {
+    const etmaal = alle.filter(p => p.t > nu - DAG).length, ervoor = alle.filter(p => p.t <= nu - DAG && p.t > nu - 8 * DAG).length / 7;
+    if (etmaal < 3 || etmaal < 2 * ervoor || (!moeder && b.geboortemoment && lifeDay(b, nu) <= 10)) return null;
+    van = nu - 2 * DAG;
+  }
+  const pts = alle.filter(p => p.t >= van);
+  return pts.length > 1 ? { pts, min, max } : null;
+}
+function tempCard(moeder = false) {
+  const v = tempVerloop(moeder);
+  if (!v) return null;
+  const { pts, min, max } = v, nu = Date.now(), UUR = 36e5, ys = pts.map(p => p.y), top = Math.max(...ys), dal = Math.min(...ys), laatst = pts[pts.length - 1];
+  const W = 340, H = 180, pl = 34, pr = 14, pt = 14, pb = 22;
+  const xa = Math.min(pts[0].t - (nu - pts[0].t) * 0.04, nu - 3 * UUR), ya = Math.min(36, Math.floor(dal)), yb = Math.max(39, Math.ceil(top + 0.2));
+  const sx = t => +(pl + (t - xa) / (nu - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - (y - ya) / (yb - ya)) * (H - pt - pb)).toFixed(1);
+  const a = Math.max(ya, min), z = Math.min(yb, max, TEMP_KOORTS);
+  let g = z > a ? `<rect class="g-band1" x="${pl}" width="${W - pl - pr}" y="${sy(z)}" height="${(sy(a) - sy(z)).toFixed(1)}"/>` : '';
+  for (let y = ya; y <= yb; y++) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${y}</text>`;
+  // Uren op de klok, en om middernacht de naam van de dag
+  const stap = [1, 2, 3, 6, 12].find(x => (nu - xa) / UUR / x <= 7) || 24, d = new Date(xa);
+  for (d.setHours(0, 0, 0, 0); d.getTime() <= nu; d.setHours(d.getHours() + stap)) {
+    if (d.getTime() < xa) continue;
+    const X = sx(d.getTime()), u = d.getHours();
+    g += `<line class="g-grid" x1="${X}" x2="${X}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${X}" y="${H - pb + 13}" text-anchor="middle">${u ? hhmm(d) : d.toLocaleDateString('nl-NL', { weekday:'short' }).replace('.', '')}</text>`;
+  }
+  g += `<line class="g-een" x1="${pl}" x2="${W - pr}" y1="${sy(TEMP_KOORTS)}" y2="${sy(TEMP_KOORTS)}"/>`;
+  g += `<path class="g-baby" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t)},${sy(p.y)}`).join('')}"/>` + pts.map(p => `<circle class="g-dot" cx="${sx(p.t)}" cy="${sy(p.y)}" r="4"/>`).join('');
+  const box = h('div', { class:'chart' }), read = h('div', { class:'readout g-read', style:'min-height:1.3em' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verloop van de temperatuur, ${pts.length} metingen">${g}</svg>`;
+  const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
+  const kies = ev => {
+    const m = svg.getBoundingClientRect(), x = (ev.clientX - m.left) * W / m.width, ver = pts.map(p => Math.abs(sx(p.t) - x)), i = ver.indexOf(Math.min(...ver)), p = pts[i];
+    dots.forEach((el, j) => { el.classList.toggle('g-sel', j === i); el.setAttribute('r', j === i ? 6 : 4); });
+    read.replaceChildren(h('strong', {}, `${fmtNum(p.y, 2)} °C`), ` · ${tempWoord(p.y, min, max)} · ${new Date(p.t) >= todayStart() ? 'vandaag ' : ''}${dagTxt(p.t)}`);
+  };
+  svg.addEventListener('click', kies);
+  svg.addEventListener('mousemove', kies);
+  const uiterst = [top > max || top >= TEMP_KOORTS ? `hoogste ${fmtNum(top, 2)} °C` : null, dal < min ? `laagste ${fmtNum(dal, 2)} °C` : null].filter(Boolean);
+  return h('section', { class:'card', id:'tempverloop' },
+    cardHead(`Temperatuur${!moeder && multi() ? ' · ' + babyName(S.babyId) : ''}`, S.canEdit ? h('button', { class:'link', onclick:() => moeder ? onQuick('herstel', { voor:'moeder' }) : onQuick('temp') }, '+ Meting') : null),
+    h('p', { class:'line' }, h('strong', {}, `${fmtNum(laatst.y, 2)} °C`), ` · ${ago(laatst.t)}${uiterst.length ? ' · ' + uiterst.join(' · ') : ''}`),
+    read, box, h('div', { class:'legend' }, z > a ? h('span', {}, h('i', { class:'l-band' }), `Normaal (${fmtNum(min)} tot ${fmtNum(max)} °C)`) : null, h('span', {}, h('i', { class:'l-een' }), `Koorts vanaf ${TEMP_KOORTS} °C`)));
 }
 
 // Fleshulp: gewicht × ml per kilo ÷ voedingen. De app stelt zelf geen ml per kilo voor; dat vul je in zoals het is afgesproken.
@@ -2633,6 +2694,7 @@ function viewToday() {
   const sig = signals().filter(x => !x.dup);
   const sigDanger = sig.filter(x => x.lvl === 'danger');
   if (sigDanger.length) out.push(card(null, fullSig(sigDanger), h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
+  out.push(tempCard());
 
   // Herinneringen die nu aan de beurt zijn staan bovenaan, de rest verderop
   const herNu = herDue().some(e => !herMoeder(e));
@@ -2749,7 +2811,7 @@ function viewMoeder() {
         [['kolven', '🥛', 'Kolven'], ['herstel', '❤️‍🩹', 'Herstel'], ['medicijn', '💉', 'Medicijn'], ['voorraad', '🧊', 'Voorraad']].map(([k, i, l]) =>
           h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`))) : null,
       sigLine(msig.filter(x => x.lvl !== 'danger' && !x.med))),
-    voorraadCard(), herNu ? null : her, kolfCard(),
+    tempCard(true), voorraadCard(), herNu ? null : her, kolfCard(),
     lijst.length ? card(null, cardHead('Registraties', lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.moederAlles = !alles; render(); } }, alles ? 'Minder tonen' : 'Alles bekijken') : null),
       h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:() => openExport(true) }, '📄 Overzicht afdrukken of als PDF opslaan'),
       alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null, ...zwTerugCards()];

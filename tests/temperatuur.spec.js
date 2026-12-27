@@ -59,3 +59,52 @@ test('balkje bij Herstel moeder heeft eigen grenzen, los van die van de baby', a
   await expect(status).toContainText('Neem contact op met je verloskundige of huisarts');
   expect(errors).toEqual([]);
 });
+
+// Grafiek: alleen als er iets te volgen is. metingen: [uren geleden, temperatuur]
+const met = (metingen, opties = {}, moeder = false) => seedLog({ dagenOud: 60, ...opties, log: metingen.map(([uur, t], i) => {
+  const tijd = new Date(Date.now() - uur * 36e5).toISOString();
+  return { id: 'm' + i, tijdstip: tijd, babyId: moeder ? 'moeder' : 'b1', type: moeder ? 'herstel' : 'temp', waarde: t, eenheid: '°C',
+    details: moeder ? { temp: t } : {}, notitie: '', door: 'Testouder', aangemaakt: tijd, status: 'actief' };
+}).sort((a, b) => b.tijdstip.localeCompare(a.tijdstip)) });
+const grafiek = page => page.locator('#tempverloop');
+
+for (const [naam, metingen, opties, stippen] of [
+  ['weinig gemeten en normaal', [[2, 36.9], [80, 37], [200, 36.8]], {}, 0],
+  ['eerste afwijkende meting, nog niets te vergelijken', [[1, 38.2], [200, 36.8]], {}, 0],
+  ['koorts, met de meting van de dag ervoor', [[1, 38.2], [4, 38.6], [20, 37], [200, 36.8]], {}, 3],
+  ['te laag', [[1, 36.1], [5, 36.8]], {}, 2],
+  ['weer normaal, maar nog geen 2 dagen', [[3, 37], [40, 38.4], [44, 38.1]], {}, 3],
+  ['al 2 dagen normaal', [[3, 37], [30, 37.1], [50, 38.4]], {}, 0],
+  ['opeens vaker gemeten', [[1, 37.1], [6, 37.2], [12, 37], [150, 36.9]], {}, 3],
+  ['altijd al vaak gemeten', Array.from({ length: 24 }, (_, i) => [i * 8 + 1, 37]), {}, 0],
+  ['kraamtijd: vaak meten is gewoon', [[1, 37.1], [6, 37.2], [12, 37]], { dagenOud: 3 }, 0],
+]) test(`temperatuurgrafiek: ${naam}`, async ({ page }) => {
+  const errors = await openApp(page, met(metingen, opties));
+  await expect(page.locator('#view .card').first()).toBeVisible();
+  await expect(grafiek(page)).toHaveCount(stippen ? 1 : 0);
+  await expect(grafiek(page).locator('.g-dot')).toHaveCount(stippen);
+  expect(errors).toEqual([]);
+});
+
+test('temperatuurgrafiek: tikken toont de meting, verwijderde metingen tellen niet mee', async ({ page }) => {
+  const errors = await openApp(page, met([[1, 38.2], [4, 38.6], [20, 37]]));
+  await expect(grafiek(page)).toContainText('38,2 °C · 1u 0m geleden · hoogste 38,6 °C');
+  await grafiek(page).locator('.g-dot').nth(1).click();
+  await expect(grafiek(page).locator('.readout')).toContainText('38,6 °C · koorts');
+  await page.evaluate(() => { S.log.filter(e => e.waarde > 38).forEach(e => { e.status = 'verwijderd'; }); render(); });
+  await expect(grafiek(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('temperatuurgrafiek van de moeder staat alleen op Moeder', async ({ page }) => {
+  // 36,1 is voor de moeder normaal
+  const errors = await openApp(page, met([[1, 38.3], [9, 37.9], [20, 36.1]], {}, true));
+  await expect(page.locator('#view .card').first()).toBeVisible();
+  await expect(grafiek(page)).toHaveCount(0);
+  await page.locator('#nav [data-view="moeder"]').click();
+  await expect(grafiek(page).locator('.g-dot')).toHaveCount(3);
+  await expect(grafiek(page)).not.toContainText('laagste');
+  await grafiek(page).getByRole('button', { name: '+ Meting' }).click();
+  await expect(page.locator('#dlg')).toContainText('Herstel');
+  expect(errors).toEqual([]);
+});

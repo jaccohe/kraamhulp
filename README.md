@@ -16,6 +16,7 @@ The app itself is in Dutch.
 - **Optional parts** (off by default, under Instellingen → Onderdelen): reminders, sleep prediction with rhythm
 - **Reminders**: your own reminders (e.g. pumping or a medicine), once or repeating, for everyone sharing the log or only for you; optionally a reminder when the next medicine dose is allowed
 - **Sleep prediction**: when the baby will probably be tired again, based on the wake window for the (corrected) age and on the baby's own logged sleep
+- **Temperature chart**: appears by itself on Vandaag (for the mother on Moeder) when a reading in the last 2 days was too high or too low, or when you suddenly measure much more often (at least 3 times in 24 hours and twice as often as the week before; not in the first 10 days of life). It needs two readings and disappears again after 2 days of normal readings
 - **Timeline chart**: at the top of Grafieken, one horizontal bar per day for the last 7 days with sleep and feedings, and wet and dirty diapers below it; tap a day for its counts
 - **Trend line**: a smooth dotted line in the daily bar charts that follows the data and gives outliers less weight, with a short conclusion in words (rising, falling, about the same). It uses full days only (not today, not the first day) and needs at least 5 days
 - **Rhythm (Ritme)**: a 7-day pattern of sleep and feedings, daytime vs. night sleep, and a day plan (feed – awake – sleep) from your chosen start of day to bedtime, compared with what really happened
