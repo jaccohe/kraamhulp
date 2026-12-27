@@ -145,6 +145,7 @@ test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met gemiddelde bij
   await page.evaluate(e => { S.log.push(e); S.log.sort(byTimeDesc); render(); }, echo(6, 1450));
   await expect(g.locator('.g-dot')).toHaveCount(2);
   await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
+  await expect(g.locator('.g-een')).toHaveCount(0);
   // de stip van 34 weken ligt vlak bij het gemiddelde (2377 g), dus op de lijn
   const [dot, mid] = await g.evaluate(el => { const d = [...el.querySelectorAll('.g-dot')].pop(), m = el.querySelector('.g-mid').getAttribute('d').match(/[\d.]+,[\d.]+/g).map(p => p.split(',').map(Number));
     return [[+d.getAttribute('cx'), +d.getAttribute('cy')], m]; });
@@ -162,6 +163,11 @@ test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met gemiddelde bij
   await expect(g.locator('.g-baby')).toHaveCount(3);
   await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
   await expect(g.locator('.legend')).toContainText('Gemiddeld (drielingen)');
+  // ter vergelijking de lijn van één baby, in dezelfde weken
+  await expect(g.locator('.g-een')).toHaveCount(1);
+  await expect(g.locator('.legend')).toContainText('Gemiddeld (één baby)');
+  await g.locator('.g-dot').last().click({ force:true });   // de stippen van deze echo liggen op elkaar; elke stip hoort bij week 34
+  await expect(g.locator('.readout')).toContainText('Gemiddeld bij 34 weken: 1,9 kg, bij één baby 2,4 kg');
   const y = await g.locator('.g-naam').evaluateAll(l => l.map(t => +t.getAttribute('y')).sort((a, b) => a - b));
   expect(y.length).toBe(3);
   for (let i = 1; i < 3; i++) expect(y[i] - y[i - 1]).toBeGreaterThanOrEqual(11.9);
@@ -172,7 +178,7 @@ test('verwachte lijn past bij het aantal baby’s', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 56, set: { zwAantal: '2' } }));   // 32 weken
   await zonderGoogle(page);
   const groei = kaart(page, 'Groei');
-  await expect(groei).toContainText('De meeste baby’s van een tweeling wegen dan tussen 1,6 kg en 2,1 kg');
+  await expect(groei).toContainText('De meeste baby’s van een tweeling wegen dan tussen 1,6 kg en 2,1 kg. Bij een zwangerschap van één baby is het gemiddelde 2 kg.');
   expect(await page.evaluate(() => zwRef().rows.find(r => r[0] === 32)[2])).toBe(1815);
   await groei.getByRole('button', { name: 'Gedeelde placenta' }).click();
   await expect(groei.locator('.seg .active')).toHaveText('Gedeelde placenta');
