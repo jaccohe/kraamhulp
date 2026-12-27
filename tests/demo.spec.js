@@ -21,7 +21,7 @@ test('demoknop op de startpagina opent drie baby’s met ruim 30 dagen gegevens'
   await page.locator('.naardemo').click();
   await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
   await expect(page.locator('#dlg')).toBeHidden();   // geen vraag vooraf, ook niet om een naam
-  await expect(page.locator('#babybar button')).toHaveText(['Fien', 'Mees', 'Saar']);
+  await expect(page.locator('#babybar button')).toHaveText(['Fien', 'Mees', 'Saar', '🤰 Zwanger']);
   expect(verzoeken.some(u => u.includes('/demo.js'))).toBe(true);
   const dagen = await page.evaluate(() => S.babies.map(b => new Set(S.log.filter(e => e.babyId === b.babyId).map(e => new Date(e.tijdstip).toDateString())).size));
   for (const n of dagen) expect(n).toBeGreaterThanOrEqual(30);
@@ -98,7 +98,7 @@ for (const [naam, tijd] of [['ochtend', '2026-12-26T08:30:00Z'], ['nacht', '2027
     await page.clock.setFixedTime(new Date(tijd));
     const errors = await openApp(page, {});
     await page.goto('/index.html?demo');
-    await expect(page.locator('#babybar button')).toHaveCount(3);
+    await expect(page.locator('#babybar button')).toHaveCount(4);
     expect(await page.evaluate(() => [...S.babies.flatMap(b => signals(b.babyId)), ...moederSignals()].filter(x => x.lvl !== 'info').map(x => x.txt))).toEqual([]);
     expect(await page.evaluate(() => S.log.filter(e => new Date(e.tijdstip) > Date.now()).length)).toBe(0);
     await page.evaluate(() => { S.set.toonSlaap = 'ja'; });   // Ritme staat standaard uit
@@ -124,7 +124,7 @@ test.describe('met service worker', () => {
     await page.goto('/index.html');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.goto('/index.html?demo');
-    await expect(page.locator('#babybar button')).toHaveCount(3);
+    await expect(page.locator('#babybar button')).toHaveCount(4);
     const urls = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => r.url)))).flat());
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.filter(u => u.includes('demo'))).toEqual([]);

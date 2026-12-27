@@ -175,15 +175,15 @@ function demoGegevens() {
   };
 }
 
-// De stand Zwanger (index.html?demo=zwanger): 38 weken en 3 dagen, met weeën die sneller op elkaar volgen
+// De knop Zwanger naast de baby's (index.html?demo=zwanger opent dat scherm meteen): 38 weken en 3 dagen, met weeën die sneller op elkaar volgen
 function demoZwanger() {
   const nu = Date.now(), MIN = 6e4, log = [];
   const zet = (t, type, waarde, details = {}) => { const iso = new Date(t).toISOString();
-    log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type, waarde, eenheid:TYPES[type].eenheid, details, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); };
+    log.push({ id:'demo-zw-' + log.length, tijdstip:iso, babyId:'zwanger', type, waarde, eenheid:TYPES[type].eenheid, details, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); };
   zet(nu - 24 * 864e5, 'echo', 2450, { kind:0 });
   for (const [m, s] of [[76, 41], [64, 44], [53, 40], [43, 52], [33, 48], [24, 55], [17, 58], [11, 54], [5, 61]]) zet(nu - m * MIN, 'wee', s);
   const d = new Date(nu + 11 * 864e5);
-  return { babies:[], log:log.sort(byTimeDesc), naam:'Lotte',
-    set:{ ...DEFAULT_SET, uitgerekend:toLocalInput(d).slice(0, 10), zwAantal:'1', zwNamen:'', belWie:'verloskundige', belNummer:'0000 000 000',
+  return { log, uitleg:{ zwanger:'Is er nog geen baby, dan zie je alleen dit scherm.' },
+    set:{ uitgerekend:toLocalInput(d).slice(0, 10), zwAantal:'1', zwNamen:'', belWie:'verloskundige', belNummer:'0000 000 000',
       belAfspraak:'Een uur lang elke 5 minuten een wee van ongeveer een minuut.' } };
 }
