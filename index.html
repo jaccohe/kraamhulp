@@ -419,7 +419,7 @@ const TYPES = {
   herinnering:{ label:'Herinnering', icon:'⏰', eenheid:'' },
   wee:     { label:'Wee',     icon:'⏱️', eenheid:'sec' },
   vliezen: { label:'Vliezen gebroken', icon:'💧', eenheid:'' },
-  echo:    { label:'Echogewicht', icon:'⚖️', eenheid:'g' },
+  echo:    { label:'Geschat gewicht groeiecho', icon:'⚖️', eenheid:'g' },
 };
 // Knoppen in het blok "Registreren" (de rest heeft een eigen plek)
 const QUICK = ['borst','fles','plas','poep','slaap','spugen','temp','medicijn','gewicht','lengte','hoofdomtrek','notitie'];
@@ -478,6 +478,13 @@ const forBaby = (id = S.babyId) => S.log.filter(e => !isMoeder(e) && e.babyId ==
 const forMoeder = () => S.log.filter(e => isMoeder(e) && !isZwanger(e));
 const babyName = id => S.babies.find(b => b.babyId === id)?.naam || 'Baby';
 const multi = () => S.babies.length > 1;
+// Bestaat de gekozen baby (of zwangerschap) nog? Zo niet, dan de eerste
+function kiesBaby() {
+  if (S.babyId === 'zwanger' && S.set.uitgerekend) return;
+  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
+}
+// Waar je bovenin tussen wisselt: de baby's en, bij een volgende zwangerschap, het scherm Zwanger
+const wissels = () => [...S.babies, ...(S.babies.length && S.set.uitgerekend ? [{ babyId:'zwanger', naam:'🤰 Zwanger' }] : [])];
 function selectBaby(id) {
   S.babyId = id;
   localStorage.setItem('kh.babyId', id);
@@ -677,7 +684,7 @@ function restoreCache() {
   if (!c || !Array.isArray(c.log)) return;
   Object.assign(S, { log:c.log, babies:c.babies || [], babyRows:c.babyRows || 0, set:{ ...DEFAULT_SET, ...(c.set || {}) },
                      sheetName:c.sheetName || '', canEdit:c.canEdit !== false });
-  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
+  kiesBaby();
   applyPending();
   S.loaded = true;
 }
@@ -783,8 +790,8 @@ async function load({ silent = false } = {}) {
   S.log = [...byId.values()].filter(e => e.status !== 'verwijderd').sort(byTimeDesc);
   S.babies = parseBabies(babyR);
   S.babyRows = Math.max(babyR.length - 1, 0);
-  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
   S.set = { ...DEFAULT_SET, ...Object.fromEntries(setR.filter(r => r[0])) };
+  kiesBaby();
   applyPending();
   S.loaded = true; S.error = ''; S.lostSheet = false; S.sync.offline = false;
   saveCache();
@@ -804,9 +811,20 @@ function parseBabies(rows) {
 }
 
 // Schrijft alle baby's; lege rijen overschrijven eventuele oude rijen eronder
-async function saveBabies(list) {
+function babyRijen(list) {
   const rows = [BABY_COLS, ...list.map(b => BABY_COLS.map(c => b[c] ?? ''))];
   while (rows.length < S.babyRows + 1) rows.push(BABY_COLS.map(() => ''));
+  return rows;
+}
+// Geboorte: baby's en instellingen in één keer, zodat het nooit half opgeslagen is
+async function saveBabiesEnSet(list, set) {
+  const rows = babyRijen(list), kv = [['sleutel','waarde'], ...Object.entries(set)];
+  await api(`${SHEETS}/${S.sheetId}/values:batchUpdate`, { method:'POST', body:JSON.stringify({ valueInputOption:'RAW',
+    data:[{ range:`Baby!A1:H${rows.length}`, values:rows }, { range:`Instellingen!A1:B${kv.length}`, values:kv }] }) });
+  Object.assign(S, { babies:list, babyRows:list.length, set });
+}
+async function saveBabies(list) {
+  const rows = babyRijen(list);
   await api(`${SHEETS}/${S.sheetId}/values/${enc(`Baby!A1:H${rows.length}`)}?valueInputOption=RAW`,
     { method:'PUT', body:JSON.stringify({ values:rows }) });
   S.babies = list;
@@ -1650,7 +1668,7 @@ function describe(e) {
     case 'notitie': return e.notitie;
     case 'wee':     return `Wee · ${weeTijd(num(w) || 0)}`;
     case 'vliezen': return `Vliezen gebroken · vruchtwater ${vruchtwater(e)[0]}`;
-    case 'echo':    return `Echo${zwAantal() > 1 ? ' ' + zwNaam(d.kind || 0) : ''} · ongeveer ${fmtNum(w, 0)} g`;
+    case 'echo':    return `Groeiecho${d.naam ? ' ' + d.naam : ''} · geschat op ${fmtNum(w, 0)} g`;
     default:        return e.type;
   }
 }
@@ -1712,11 +1730,12 @@ function babyLine() {
 function renderBabyBar() {
   const bar = $('babybar');
   // ook zonder (verlopen) inlog wisselen: de app werkt offline verder
-  bar.hidden = !(S.loaded && S.sheetId && multi());
+  bar.hidden = !(S.loaded && S.sheetId && wissels().length > 1);
   if (bar.hidden) return;
-  bar.replaceChildren(...S.babies.map(b => h('button',
+  bar.replaceChildren(...wissels().map(b => h('button',
     { class:b.babyId === S.babyId ? 'active' : '', onclick:() => selectBaby(b.babyId) },
-    b.naam || 'Naamloos', signals(b.babyId).some(s => s.lvl !== 'info') ? ' ⚠️' : '')));
+    b.naam || 'Naamloos', b.babyId === 'zwanger' ? (zwSignals().length ? ' ⚠️' : weeLoopt() ? ' ⏱️' : '')
+      : signals(b.babyId).some(s => s.lvl !== 'info') ? ' ⚠️' : '')));
 }
 
 // ================== VEGEN ==================
@@ -1724,7 +1743,7 @@ function renderBabyBar() {
 // bij de laatste baby veert het scherm terug. Vanaf de schermrand niets doen, want dat is op Android het teruggebaar.
 const VEEG_VIEWS = ['vandaag', 'tijdlijn', 'groei'], VEEG_RAND = 30, VEEG_MIN = 60;
 let veeg = null;
-const buurBaby = stap => S.babies[S.babies.findIndex(b => b.babyId === S.babyId) + stap];
+const buurBaby = stap => wissels()[wissels().findIndex(b => b.babyId === S.babyId) + stap];
 const schuiftZelf = el => { for (; el && el !== document.body; el = el.parentElement)
   if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
 const minderBeweging = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2703,7 +2722,7 @@ function viewMoeder() {
     voorraadCard(), herNu ? null : her, kolfCard(),
     lijst.length ? card(null, cardHead('Registraties', lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.moederAlles = !alles; render(); } }, alles ? 'Minder tonen' : 'Alles bekijken') : null),
       h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:() => openExport(true) }, '📄 Overzicht afdrukken of als PDF opslaan'),
-      alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null, zwTerugCard()];
+      alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null, ...zwTerugCards()];
 }
 
 function perDag(list) {
@@ -3584,6 +3603,7 @@ function viewSettings() {
     zw ? null : fold(multi() ? `Babyprofiel · ${b.naam || ''}` : 'Babyprofiel', !b.geboortemoment, babyForm,
       ro ? null : h('div', { class:'row', style:'margin-top:10px' },
         h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
+        s.uitgerekend || !S.babies.length ? null : h('button', { class:'secondary', onclick:openZwanger }, '🤰 Zwanger'),
         multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
     zw ? null : fold('Tijd tussen voedingen', false, h('p', { class:'muted' }, 'Hiermee berekent de app de volgende voeding en de melding.'), voedForm),
     zw ? null : fold('Signaalgrenzen', false, h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
@@ -3625,8 +3645,8 @@ function viewSettings() {
 }
 
 // ================== ZWANGER ==================
-// Vóór de geboorte: zolang er een uitgerekende datum is en nog geen baby, toont de app alleen dit scherm. Zodra er een baby
-// in het logboek staat, is het vanzelf de gewone app. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen,
+// Vóór de geboorte: zolang er een uitgerekende datum is. Staat er nog geen baby in het logboek, dan toont de app alleen dit
+// scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen,
 // belWie, belNummer, belAfspraak) en in het logboek met babyId 'zwanger' (wee, vliezen, echo).
 // Gewicht in gram per volle week, van één baby: [week, P10, P50, P90]. WHO, Kiserud T e.a. (2017), PLoS Med 14(1):e1002220, tabel 11.
 const EFW = [[14,78,90,104],[15,99,114,132],[16,124,144,166],[17,155,179,207],[18,192,222,255],[19,235,272,313],[20,286,330,380],[21,345,398,458],
@@ -3634,10 +3654,12 @@ const EFW = [[14,78,90,104],[15,99,114,132],[16,124,144,166],[17,155,179,207],[1
   [30,1313,1523,1753],[31,1470,1707,1964],[32,1635,1901,2187],[33,1807,2103,2419],[34,1985,2312,2659],[35,2167,2527,2904],[36,2352,2745,3153],
   [37,2537,2966,3403],[38,2723,3186,3652],[39,2905,3403,3897],[40,3084,3617,4135]];
 const VOLDRAGEN = 37 * 7;   // dagen; daarvoor bij weeën of gebroken vliezen altijd direct bellen
-const zwanger = () => !!S.set.uitgerekend && !S.babies.length;
-const zwLog = type => S.log.filter(e => isZwanger(e) && (!type || e.type === type));
+const zwanger = () => !!S.set.uitgerekend && (!S.babies.length || S.babyId === 'zwanger');   // staat dit scherm voor?
 const dagNr = t => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };   // zomertijd telt zo niet mee
 const zwDagen = (t = Date.now(), datum = S.set.uitgerekend) => 280 - (Date.parse(datum + 'T00:00Z') / 864e5 - dagNr(t));
+// Alleen van deze zwangerschap: wat van vóór het begin ervan is, hoort bij een vorige
+const vanNu = e => !!S.set.uitgerekend && zwDagen(e.tijdstip) >= 0;
+const zwLog = type => S.log.filter(e => isZwanger(e) && (!type || e.type === type) && vanNu(e));
 const zwDuur = d => `${Math.floor(d / 7)} weken` + (d % 7 ? ` en ${d % 7} ${d % 7 === 1 ? 'dag' : 'dagen'}` : '');
 const zwGewicht = g => g < 1000 ? `${Math.round(g / 10) * 10} gram` : `${fmtNum(g / 1000)} kg`;
 const zwAantal = () => Math.min(4, Math.max(1, Math.round(num(S.set.zwAantal)) || 1));
@@ -3762,7 +3784,7 @@ function openBellen() {
 }
 async function zwInstellen(v) {
   const all = { ...S.set, ...v };
-  await saveKV('Instellingen', all); S.set = all; render();
+  await saveKV('Instellingen', all); S.set = all; kiesBaby(); render();
 }
 function belCard() {
   const wijzig = h('button', { class:'link', onclick:openBellen }, 'Wijzigen');
@@ -3775,15 +3797,15 @@ function belCard() {
 // --- Groei ---
 function openEcho(e) {
   const n = zwAantal(), kind = e?.details?.kind || 0;
-  openForm({ title:'⚖️ Gewicht van de echo', noBaby:true, intro:'Het geschatte gewicht dat je bij de echo hoorde.',
+  openForm({ title:'⚖️ Geschat gewicht van groeiecho', noBaby:true, intro:'Vul dit alleen in als je bij de echo een geschat gewicht hebt gekregen.',
     fields:[n > 1 ? { name:'kind', label:'Welke baby?', type:'select', value:String(kind), options:Array.from({ length:n }, (_, i) => [String(i), zwNaam(i)]) } : null,
-      { name:'gram', label:'Gewicht (gram)', type:'number', value:e ? String(e.waarde) : '', focus:!e },
+      { name:'gram', label:'Geschat gewicht (gram)', type:'number', value:e ? String(e.waarde) : '', focus:!e },
       tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Datum van de echo')],
     onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
     onSubmit:async v => {
       const g = Math.round(num(v.gram));
       if (!(g >= 50 && g <= 7000)) return invalid('Vul het gewicht in grammen in, bijvoorbeeld 2600.');
-      const nieuw = { waarde:g, tijdstip:fromLocalInput(v.tijdstip), details:{ kind:Number(v.kind ?? kind) } };
+      const nieuw = { waarde:g, tijdstip:fromLocalInput(v.tijdstip), details:{ kind:Number(v.kind ?? kind), naam:n > 1 ? zwNaam(Number(v.kind)) : '' } };
       if (new Date(nieuw.tijdstip) > Date.now() + 864e5) return invalid('Deze datum ligt in de toekomst.');
       await (e ? editEntry(e, nieuw) : zwBewaar('echo', nieuw));
     } });
@@ -3797,10 +3819,11 @@ function zwGroeiCard() {
           h('p', { class:'note', style:'margin-top:2px' }, `De meeste baby’s wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}. Dit is een gemiddelde (WHO), geen meting van jullie baby.`)]
       : h('p', { class:'muted', style:'margin:0' }, 'Vanaf 14 weken zie je hier hoe zwaar een baby gemiddeld is.'),
     laatste.some(Boolean) ? h('ul', { class:'list', style:'margin-top:10px' }, laatste.map((e, i) => e ? h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
-      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(i) + ': ' : 'Echo: '}${fmtNum(e.waarde, 0)} gram`),
-        h('small', { class:'muted' }, `Schatting op ${fmtShort(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}`))) : null)) : null,
-    laatste.some(Boolean) ? h('p', { class:'note' }, 'Een echogewicht is een schatting en kan 15 tot 20% afwijken.') : null,
-    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openEcho() }, 'Gewicht van de echo invullen') : null);
+      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(i) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
+        h('small', { class:'muted' }, `${fmtShort(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}`))) : null)) : null,
+    laatste.some(Boolean) ? h('p', { class:'note' }, 'Een echo weegt niet: het gewicht wordt berekend uit de maten van je baby en kan 15 tot 20% afwijken.') : null,
+    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openEcho() }, 'Geschat gewicht van groeiecho') : null,
+    S.canEdit && !laatste.some(Boolean) ? h('p', { class:'note' }, 'Alleen als je dat bij een groeiecho hebt gekregen.') : null);
 }
 
 // --- Instellen, geboorte en het scherm zelf ---
@@ -3813,14 +3836,15 @@ function openZwanger() {
     onSubmit:async v => {
       const d = /^\d{4}-\d\d-\d\d$/.test(v.uitgerekend) ? zwDagen(Date.now(), v.uitgerekend) : NaN;
       if (!(d >= 0 && d <= 44 * 7)) return invalid('Controleer de uitgerekende datum.');
-      S.view = 'vandaag';
       await zwInstellen(v);
+      S.view = 'vandaag'; selectBaby('zwanger'); window.scrollTo(0, 0);
     } });
 }
+const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'' };
 function openGeboren() {
   const n = zwAantal(), nu = toLocalInput();
   openForm({ title:n > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren', noBaby:true,
-    intro:'Gefeliciteerd! Hierna wordt dit de gewone app. Wat je nog niet weet, vul je later aan bij Instellingen.',
+    intro:`Gefeliciteerd! ${S.babies.length ? 'Hierna staat je baby bovenin naast ' + S.babies.map(b => b.naam).join(' en ') : 'Hierna wordt dit de gewone app'}. Wat je nog niet weet, vul je later aan bij Instellingen.`,
     fields:Array.from({ length:n }, (_, i) => [n > 1 ? { kop:zwNaam(i) } : null,
       { name:'naam' + i, label:'Naam', type:'text', value:zwEigenNaam(i) },
       { name:'moment' + i, label:'Geboren op', type:'datetime', value:nu },
@@ -3839,9 +3863,9 @@ function openGeboren() {
       }
       // Heeft je partner het op een andere telefoon al gedaan? Dan niet overschrijven
       if (!DEMO && canSync()) await load({ silent:true });
-      if (S.babies.length) return toast('De geboorte is al ingevuld op een ander apparaat.');
-      await saveBabies(lijst);
-      const wee = weeLoopt();   // de laatste wee kan nog lopen
+      if (!S.set.uitgerekend) return toast('De geboorte is al ingevuld op een ander apparaat.');
+      const wee = weeLoopt(), oudeSet = S.set;   // de laatste wee kan nog lopen
+      await saveBabiesEnSet([...S.babies, ...lijst], { ...S.set, ...ZW_LEEG });
       if (wee) await editEntry(wee, { status:'verwijderd' });
       S.view = 'vandaag';
       selectBaby(lijst[0].babyId);
@@ -3849,7 +3873,8 @@ function openGeboren() {
       toast(`🎉 Welkom ${lijst.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1')}!`,
         { label:'Ongedaan maken', onClick:async () => {
           if (S.log.some(e => lijst.some(b => b.babyId === e.babyId))) return toast('Er is al iets geregistreerd. Pas het profiel aan bij Instellingen.');
-          await saveBabies([]); S.babyId = null; render(); } });
+          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '' });
+          S.view = 'vandaag'; selectBaby('zwanger'); } });
     } });
 }
 function viewZwanger() {
@@ -3866,19 +3891,25 @@ function viewZwanger() {
     stand, straks ? null : zwGroeiCard(), weeCard(), vliezenCard(), belCard(), straks ? zwGroeiCard() : null,
     card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
 }
-// Na de geboorte: terug te lezen op het tabblad Moeder
-function zwTerugCard() {
-  const wee = zwLog('wee').filter(e => e.status === 'actief'), rest = zwLog().filter(e => e.type !== 'wee');
-  if (!wee.length && !rest.length) return null;
-  return fold('Zwangerschap en bevalling', false,
-    wee.length ? h('p', { class:'line' }, `⏱️ ${wee.length} ${wee.length === 1 ? 'wee' : 'weeën'} bijgehouden, de eerste op ${shortDT(wee[wee.length - 1].tijdstip)}`) : null,
-    rest.length ? h('ul', { class:'list' }, rest.map(entryRow)) : null);
+// Na de geboorte: terug te lezen op het tabblad Moeder, per zwangerschap (meer dan 5 maanden ertussen is een andere)
+function zwTerugCards() {
+  const groepen = [];
+  for (const e of S.log) if (isZwanger(e) && e.status === 'actief' && !vanNu(e)) {
+    const g = groepen[groepen.length - 1];
+    if (g && new Date(g[g.length - 1].tijdstip) - new Date(e.tijdstip) < 150 * 864e5) g.push(e); else groepen.push([e]);
+  }
+  return groepen.map(g => {
+    const wee = g.filter(e => e.type === 'wee'), rest = g.filter(e => e.type !== 'wee');
+    return fold('Zwangerschap en bevalling' + (groepen.length > 1 ? ' ' + new Date(g[0].tijdstip).getFullYear() : ''), false,
+      wee.length ? h('p', { class:'line' }, `⏱️ ${wee.length} ${wee.length === 1 ? 'wee' : 'weeën'} bijgehouden, de eerste op ${shortDT(wee[wee.length - 1].tijdstip)}`) : null,
+      perDag(rest));
+  });
 }
 function zwInstelCard() {
   return fold('Zwangerschap', true, h('div', { class:'fields' },
     h('button', { class:'secondary', onclick:openZwanger }, 'Datum, aantal baby’s en naam'),
     h('button', { class:'secondary', onclick:openBellen }, 'Telefoonnummer en afspraak'),
-    h('button', { class:'link', onclick:() => confirm('Stand Zwanger uitzetten? Wat je hebt genoteerd, blijft in de Google Sheet staan.') && run(async () => { S.view = 'vandaag'; await zwInstellen({ uitgerekend:'' }); }) }, 'Stand Zwanger uitzetten')));
+    h('button', { class:'link', onclick:() => confirm('Stand Zwanger uitzetten? Wat je hebt genoteerd, blijft in de Google Sheet staan.') && run(async () => { S.view = 'vandaag'; await zwInstellen(ZW_LEEG); }) }, 'Stand Zwanger uitzetten')));
 }
 
 function addBaby() {
@@ -3914,9 +3945,11 @@ function render() {
   document.body.classList.toggle('welcome', !loggedIn);
   $('nav').hidden = !(loggedIn && S.sheetId && S.loaded);
   $('gear').hidden = $('nav').hidden;
+  if (S.loaded && zwanger() && pendingActie) {   // snelkoppeling zoals Plasluier: is er al een baby, dan voor die baby
+    if (S.babies.length) S.babyId = S.babies[0].babyId; else pendingActie = null;
+  }
   if (S.loaded && zwanger()) {   // één scherm, dus geen tabbladen
     $('nav').hidden = true;
-    pendingActie = null;   // een snelkoppeling zoals Plasluier kan nog niets doen
     if (S.view !== 'instellingen') S.view = 'vandaag';
   }
   // Moeder is alleen voor wie mag registreren, niet voor meelezers

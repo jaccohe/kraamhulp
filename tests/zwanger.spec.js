@@ -7,9 +7,9 @@ const datum = dagen => { const d = new Date(Date.now() + dagen * DAY); return `$
 let nr = 0;
 const zw = (type, minGeleden, waarde = '', details = {}, status = 'actief') => { const t = new Date(Date.now() - minGeleden * MIN).toISOString();
   return { id: 'z' + ++nr, tijdstip: t, babyId: 'zwanger', type, waarde, eenheid: '', details, notitie: '', door: 'Testouder', aangemaakt: t, status }; };
-const opslag = ({ over = 28, set = {}, log = [], canEdit = true } = {}) => ({
+const opslag = ({ over = 28, set = {}, log = [], canEdit = true, babies = [] } = {}) => ({
   'kh.sheetId': 'test-logboek', 'kh.naam': 'Testouder',
-  'kh.cache.test-logboek': JSON.stringify({ log, babies: [], babyRows: 0, set: over == null ? {} : { uitgerekend: datum(over), ...set }, sheetName: 'Test', canEdit, t: Date.now() }),
+  'kh.cache.test-logboek': JSON.stringify({ log, babies, babyRows: babies.length, set: over == null ? {} : { uitgerekend: datum(over), ...set }, sheetName: 'Test', canEdit, t: Date.now() }),
 });
 // Google Sheets nadoen voor wat niet via de wachtrij gaat
 const zonderGoogle = page => page.evaluate(() => { window.gestuurd = []; api = async (url, o) => { gestuurd.push([decodeURIComponent(url), o?.body]); return {}; }; });
@@ -109,12 +109,12 @@ test('drieling: echo per baby, geen gemiddelde, en in één keer geboren', async
   const errors = await openApp(page, opslag({ over: 42, set: { zwAantal: '3', zwNamen: 'Fien, Mees' }, log: [zw('wee', 3, '', {}, 'lopend')] }));
   await zonderGoogle(page);
   await expect(kaart(page, 'Groei')).not.toContainText('ongeveer');
-  await page.getByRole('button', { name: 'Gewicht van de echo invullen' }).click();
+  await page.getByRole('button', { name: 'Geschat gewicht van groeiecho' }).click();
   await expect(page.getByLabel('Welke baby?').locator('option')).toHaveText(['Fien', 'Mees', 'Baby C']);
   await page.getByLabel('Welke baby?').selectOption('2');
-  await page.getByLabel('Gewicht (gram)').fill('1850');
+  await page.getByLabel('Geschat gewicht (gram)').fill('1850');
   await page.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(kaart(page, 'Groei')).toContainText('Baby C: 1.850 gram');
+  await expect(kaart(page, 'Groei')).toContainText('Baby C: geschat op 1.850 gram');
   await expect(kaart(page, 'Groei')).toContainText('15 tot 20% afwijken');
   await page.getByRole('button', { name: 'De baby’s zijn geboren' }).click();
   await page.getByRole('button', { name: 'Opslaan' }).click();
@@ -130,7 +130,7 @@ test('drieling: echo per baby, geen gemiddelde, en in één keer geboren', async
   expect(await page.evaluate(() => S.babies.flatMap(b => growthPoints(b, 'wgt')).length)).toBe(1);
   await page.locator('[data-view="moeder"]').click();
   await page.locator('summary', { hasText: 'Zwangerschap en bevalling' }).click();
-  await expect(page.locator('#view')).toContainText('Echo Baby C · ongeveer 1.850 g');
+  await expect(page.locator('#view')).toContainText('Groeiecho Baby C · geschat op 1.850 g');
   expect(errors).toEqual([]);
 });
 
@@ -145,6 +145,56 @@ test('geboorte van één baby, met ongedaan maken', async ({ page }) => {
   expect(await page.evaluate(() => S.babies[0].zwangerschap)).toBe('');
   await page.locator('#toast button').click();
   await expect(kaart(page, 'Zwanger')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('tweede zwangerschap: Zwanger naast de naam van je kind, in hetzelfde logboek', async ({ page }) => {
+  const mees = { babyId: 'b1', naam: 'Mees', geboortemoment: new Date(Date.now() - 500 * DAY).toISOString(), geboortegewicht: 3400, lengte: 50, geslacht: 'm', zwangerschap: '' };
+  // weeën en vliezen van de vorige zwangerschap mogen niet bij de nieuwe tellen
+  const errors = await openApp(page, opslag({ over: null, babies: [mees], log: [zw('vliezen', 500 * 1440, '', { kleur: 'groen' }), zw('wee', 500 * 1440 + 60, 50)] }));
+  await zonderGoogle(page);
+  await expect(page.locator('#babybar')).toBeHidden();
+  await page.locator('#gear').click();
+  await page.locator('summary', { hasText: 'Babyprofiel' }).click();
+  await page.getByRole('button', { name: '🤰 Zwanger' }).click();
+  await page.getByLabel('Uitgerekende datum').fill(datum(5));
+  await page.getByRole('button', { name: 'Opslaan' }).last().click();
+  await expect(page.locator('#babybar button')).toHaveText(['Mees', '🤰 Zwanger']);
+  await expect(page.locator('#babybar .active')).toHaveText('🤰 Zwanger');
+  await expect(page.locator('.signal.danger')).toHaveCount(0);
+  await expect(kaart(page, 'Weeën').locator('li')).toHaveCount(0);
+  await expect(page.locator('#nav')).toBeHidden();
+  await page.locator('.weeknop').click();
+  // de gewone app voor Mees blijft werken, en de keuze blijft staan na herladen
+  await page.locator('#babybar button', { hasText: 'Mees' }).click();
+  await expect(page.locator('#babybar')).toContainText('Zwanger ⏱️');
+  await expect(page.locator('#nav')).toBeVisible();
+  await page.locator('.quick button[data-q="plas"]').click();
+  expect(await page.evaluate(() => S.log.find(e => e.type === 'plas').babyId)).toBe('b1');
+  await page.locator('#babybar button', { hasText: 'Zwanger' }).click();
+  await page.reload();
+  await expect(page.locator('#babybar .active')).toContainText('Zwanger');
+  await zonderGoogle(page);
+  // geboren: de tweede baby komt erbij, de stand Zwanger verdwijnt
+  await page.getByRole('button', { name: 'Baby is geboren' }).click();
+  await page.getByLabel('Naam').fill('Noor');
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#babybar button')).toHaveText(['Mees', 'Noor']);
+  await expect(page.locator('#babybar .active')).toHaveText('Noor');
+  const [url, body] = await page.evaluate(() => gestuurd[0]);
+  expect(url).toContain('values:batchUpdate');   // baby en instellingen samen
+  expect(JSON.parse(body).data[0].values.map(r => r[1])).toEqual(['naam', 'Mees', 'Noor']);
+  expect(JSON.parse(body).data[1].values.find(r => r[0] === 'uitgerekend')[1]).toBe('');
+  // vergissing: terug naar zwanger, Mees blijft
+  await page.locator('#toast button').click();
+  await expect(page.locator('#babybar button')).toHaveText(['Mees', '🤰 Zwanger']);
+  expect(await page.evaluate(() => S.babies.map(b => b.naam))).toEqual(['Mees']);
+  // uitzetten
+  page.on('dialog', d => d.accept());
+  await page.locator('#gear').click();
+  await page.getByRole('button', { name: 'Stand Zwanger uitzetten' }).click();
+  await expect(page.locator('#babybar')).toBeHidden();
+  await expect(page.locator('#babyline')).toContainText('Mees');
   expect(errors).toEqual([]);
 });
 

@@ -93,13 +93,13 @@ The schedule is `vacMomenten()` in `index.html`, checked on 26 December 2026 aga
 
 ### Before the birth
 
-In a log without a baby, tap **Nog zwanger** and enter the due date. The app then shows one screen instead of the tabs, until there is a baby in the log:
+In a log without a baby, tap **Nog zwanger** and enter the due date. The app then shows one screen instead of the tabs, until the birth. In a log that already has a child, use **Instellingen → Babyprofiel → 🤰 Zwanger**: a **🤰 Zwanger** button then appears next to the child's name at the top, and the normal app keeps working for that child. The screen shows:
 
-- **Weeks pregnant** and days to go. For a single baby, also the average weight for that week with the P10–P90 range (WHO, not Dutch figures). Weights from an ultrasound can be entered per baby; they are marked as estimates and never reach the growth charts.
+- **Weeks pregnant** and days to go. For a single baby, also the average weight for that week with the P10–P90 range (WHO, not Dutch figures). An estimated weight from a growth scan can be entered per baby if you were given one; it is marked as an estimate and never reaches the growth charts.
 - **Contraction timer**: one button for start and end, with the average length and interval over the past hour and whether they come closer together. The app does not say when it is time to go; it shows what you agreed with your midwife.
 - **Waters broken** (time and colour) and a **call button** with your own number.
 - The app says to call right away for green, brown, dark yellow or red fluid, and for contractions or broken waters before 37 weeks ([deverloskundige.nl](https://deverloskundige.nl/themas/bevallen/spontaan-gebroken-vliezen), [Ouders van Nu](https://www.oudersvannu.nl/zwanger/bevalling/wanneer-de-verloskundige-bellen)).
-- **Baby is geboren** adds the baby, or all babies of a multiple birth at once, and turns the app into the normal one. The notes can be read back on the **Moeder** tab. People with read-only access only see the weeks and the average.
+- **Baby is geboren** adds the baby, or all babies of a multiple birth at once, and ends the pregnancy screen. The notes can be read back on the **Moeder** tab. People with read-only access only see the weeks and the average.
 
 Try it with `?demo=zwanger`. The code is under `ZWANGER` in `index.html`.
 
