@@ -273,7 +273,9 @@ test('meelezer ziet weken en groei, niet de weeën', async ({ page }) => {
 test('demo van de zwangerschap', async ({ page }) => {
   const errors = await openApp(page, {});
   await page.goto('/index.html?demo=zwanger');
-  await expect(page.locator('#babyline')).toHaveText('38 weken en 3 dagen zwanger');
+  await expect(page.locator('#babyline')).toHaveText('37 weken en 2 dagen zwanger');
+  await expect(page.locator('.echograf .g-baby')).toHaveCount(2);   // een tweeling, met de lijn van één baby erbij
+  await expect(page.locator('.echograf .g-een')).toHaveCount(1);
   await expect(kaart(page, 'Weeën')).toContainText('sneller op elkaar');
   // wisselen tussen de baby's en de zwangerschap; bij de baby's staat er niets van de zwangerschap
   await page.locator('#babybar button', { hasText: 'Fien' }).click();

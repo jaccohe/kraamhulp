@@ -101,7 +101,7 @@ In a log without a baby, tap **Nog zwanger** and enter the due date. The app the
 - The app says to call right away for green, brown, dark yellow or red fluid, and for contractions or broken waters before 37 weeks ([deverloskundige.nl](https://deverloskundige.nl/themas/bevallen/spontaan-gebroken-vliezen), [Ouders van Nu](https://www.oudersvannu.nl/zwanger/bevalling/wanneer-de-verloskundige-bellen)).
 - **Baby is geboren** adds the baby, or all babies of a multiple birth at once, and ends the pregnancy screen. The notes can be read back on the **Moeder** tab. People with read-only access only see the weeks and the average.
 
-The demo has it as a fourth button next to the babies; `?demo=zwanger` opens it directly. The code is under `ZWANGER` in `index.html`.
+The demo has it as a fourth button next to the babies; it shows a twin pregnancy, so the comparison with a single baby is visible. `?demo=zwanger` opens it directly. The code is under `ZWANGER` in `index.html`.
 
 ### Handover and printable overview
 
