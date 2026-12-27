@@ -387,6 +387,41 @@ test('logboek delen met alleen een e-mailadres', async ({ page }) => {
   expect(posts[0].body).toEqual({ type: 'user', role: 'writer', emailAddress: 'partner@voorbeeld.nl' });
   expect(posts[0].url).toContain('sendNotificationEmail=true');
   expect(decodeURIComponent(posts[0].url)).toContain('index.html?logboek=test-logboek');
+  // de link in die e-mail is niet aan te tikken, dus de app vraagt hem zelf te sturen
+  await expect(dlg(page)).toContainText('Gedeeld met partner@voorbeeld.nl. Stuur nu ook de link');
+  await page.evaluate(() => { navigator.share = async d => { window.gedeeld = d.text; }; });
+  await dlg(page).getByRole('button', { name: /Link sturen/ }).click();
+  expect(await page.evaluate(() => gedeeld)).toContain('index.html?logboek=test-logboek ');
+  expect(errors).toEqual([]);
+});
+
+test('gedeeld logboek openen: met een link meteen het juiste bestand, anders zoeken op Kraamhulp', async ({ page }) => {
+  await page.route(/googleapis\.com/, route => route.abort());
+  const storage = { 'kh.tok': JSON.stringify({ t: 'nep-token', exp: Date.now() + 36e5 }) };
+  const errors = await openApp(page, storage);
+  // de kiezer van Google nadoen: onthouden welke lijsten erin staan
+  await page.evaluate(() => {
+    window.kiezers = [];
+    class DocsView { setMode() { return this; } setFileIds(x) { this.ids = x; return this; } setQuery(x) { this.zoek = x; return this; } }
+    class PickerBuilder { constructor() { this.v = []; } addView(v) { this.v.push({ ...v }); return this; } build() { return { setVisible: () => kiezers.push(this.v) }; } }
+    for (const k of ['setOAuthToken', 'setDeveloperKey', 'setAppId', 'setTitle', 'setCallback']) PickerBuilder.prototype[k] = function () { return this; };
+    window.google = { picker: { DocsView, PickerBuilder, ViewId: {}, DocsViewMode: {}, Action: {} } };
+    S.pickerReady = true;
+  });
+  const id = '1Rk_abcdefghijKLMNOPqrstuv-wx', open = () => page.getByRole('button', { name: 'Gedeeld logboek openen' }).click();
+  for (const link of [`https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, `https://kraamhulp.online/?logboek=${id}`, `Kijk: https://drive.google.com/open?id=${id}&x=1`, id]) {
+    await open();
+    await dlg(page).getByLabel('Link naar het logboek').fill(link);
+    await dlg(page).getByRole('button', { name: 'Openen', exact: true }).click();
+    await expect(dlg(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ ids: id }]);
+  }
+  await open();
+  await dlg(page).getByLabel('Link naar het logboek').fill('https://voorbeeld.nl/iets');
+  await dlg(page).getByRole('button', { name: 'Openen', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('geen link naar een logboek');
+  await dlg(page).getByRole('button', { name: /Zoek in Google Drive/ }).click();
+  await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ zoek: 'Kraamhulp' }, {}]);
   expect(errors).toEqual([]);
 });
 

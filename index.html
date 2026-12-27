@@ -2642,9 +2642,9 @@ function viewSetup() {
     h('div', { class:'fields' },
       S.lostSheet ? h('button', { onclick:() => openPicker(S.sheetId) }, 'Dit logboek openen') : null,
       h('button', { class:S.lostSheet ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:() => openPicker() }, S.lostSheet ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
+      h('button', { class:'secondary', onclick:openGedeeld }, S.lostSheet ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
       S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
-    h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner logt in en kiest "Gedeeld logboek openen".'))];
+    h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner tikt op de link die je stuurt, of logt in en kiest "Gedeeld logboek openen".'))];
 }
 
 // Kop van een kaart met rechts een kleine knop (bijv. "Alles bekijken")
@@ -3534,9 +3534,10 @@ function inviteCard() {
 // Deelt de Google Sheet met een e-mailadres via de Drive API (alleen deze ene Sheet, nooit "iedereen met de link").
 // Eerder gebruikte adressen worden op dit apparaat onthouden, zodat je ze de volgende keer kunt kiezen.
 const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bekijken (bijv. familie)' };
+const deelLink = () => `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
 async function shareSheet(email, role) {
-  const link = `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Log in met dit Google-account en tik op "Logboek openen".`)}`,
+  const link = deelLink();
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar kraamhulp.online, log in met dit Google-account, kies "Gedeeld logboek openen" en zoek in Google Drive.`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
@@ -3552,6 +3553,13 @@ function openShare() {
   const mail = h('input', { type:'email', inputmode:'email', autocomplete:'email', placeholder:'naam@voorbeeld.nl', list:'dl-deel' });
   const role = h('select', {}, Object.entries(ROLLEN).map(([v, l]) => h('option', { value:v }, l)));
   const wie = h('div', { class:'muted', style:'font-size:.85rem' }, 'Gedeeld met: laden…');
+  // De e-mail van Google is platte tekst (emailMessage), dus de link daarin is niet aan te tikken. Daarom stuur je hem hier zelf. Geeft zelf geen toegang: dat doet alleen het delen hierboven
+  const stuur = async () => {
+    const text = `Open ons logboek in Kraamhulp: ${deelLink()} . Log in met het Google-account waarmee ik het heb gedeeld.`;
+    if (navigator.share) { try { await navigator.share({ text }); } catch {} return; }
+    try { await navigator.clipboard.writeText(text); toast('Link gekopieerd'); } catch { toast('Kopiëren lukt niet op dit apparaat'); }
+  };
+  const stuurKnop = h('button', { type:'button', class:'link', style:'padding:10px 0 0', onclick:stuur }, '📤 Link sturen, bijvoorbeeld via WhatsApp'), na = h('p', { role:'status', style:'margin:12px 0 0' });
   const lijst = async () => {
     const ps = await sharedWith();
     wie.replaceChildren(...(ps == null || !ps.length ? [] : ['Gedeeld met:', h('ul', { style:'margin:4px 0 0;padding-left:18px' }, ps.map(p =>
@@ -3562,15 +3570,21 @@ function openShare() {
       const email = mail.value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Vul een geldig e-mailadres in');
       const ok = await run(async () => { await shareSheet(email, role.value); toast(`Gedeeld met ${email}`); });
-      if (ok !== false) { mail.value = ''; lijst(); }
+      if (ok !== false) {
+        mail.value = ''; lijst();
+        na.textContent = `Gedeeld met ${email}. Stuur nu ook de link: die is in de e-mail van Google niet aan te tikken.`;
+        stuurKnop.className = ''; stuurKnop.style.cssText = 'width:100%;margin-top:8px';
+        stuurKnop.scrollIntoView({ block:'nearest' });
+      }
     } },
     h('h2', {}, 'Logboek delen'),
-    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google met een link die het logboek direct in Kraamhulp opent.'),
+    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Stuur daarna zelf de link die het logboek in Kraamhulp opent.'),
     h('div', { class:'fields' },
       h('label', {}, 'E-mailadres (Google-account)', mail,
         h('datalist', { id:'dl-deel' }, lsGet('kh.deelAdressen', []).map(x => h('option', { value:x })))),
       h('label', {}, 'Mag', role)),
     wie,
+    na, stuurKnop,
     h('div', { class:'row' }, h('button', { type:'button', class:'secondary', onclick:() => dlg.close() }, 'Sluiten'), h('button', { type:'submit' }, 'Delen'))));
   dlg.showModal();
   setTimeout(() => mail.focus(), 50);
@@ -3869,11 +3883,11 @@ function viewSettings() {
       h('button', { style:'width:100%', onclick:stopDemo }, 'Stoppen en inloggen')) :
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
-      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Zij openen het daarna in deze app via "Gedeeld logboek openen".'),
+      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Stuur ze daarna de link. Die openen ze, of ze plakken hem in deze app bij "Gedeeld logboek openen".'),
       h('div', { class:'fields' },
         ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
-        h('button', { class:'secondary', onclick:() => openPicker() }, 'Ander logboek kiezen'),
+        h('button', { class:'secondary', onclick:openGedeeld }, 'Ander logboek kiezen'),
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
@@ -4559,13 +4573,32 @@ function newSheet() {
 // fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
 // Met de rechten van Kraamhulp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
 // één keer zelf kiezen; delen alleen is niet genoeg.
+// Het logboek uit een geplakte link: van Google Sheets of Drive, uit de deelmail (?logboek=), of alleen de id
+function logboekId(tekst) {
+  const t = String(tekst || '').trim(), m = t.match(/\/d\/([\w-]{20,})/) || t.match(/[?&](?:logboek|id)=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/);
+  return m ? m[1] : null;
+}
+// Een net gedeeld logboek staat in de bestandskiezer tussen alle andere Sheets. Met de link laat de kiezer alleen dat ene bestand zien.
+function openGedeeld() {
+  openForm({ title:'Logboek openen', noBaby:true, submit:'Openen',
+    intro:'Net een logboek gedeeld gekregen? Plak hier de link die je hebt gekregen, of die van de Google Sheet. Dan hoef je niet te zoeken.',
+    fields:[{ name:'link', label:'Link naar het logboek', type:'text', placeholder:'https://…' }],
+    onder:() => h('button', { type:'button', class:'link', style:'padding:10px 0 0', onclick:() => { $('dlg').close(); run(() => openPicker()); } }, 'Geen link? Zoek in Google Drive'),
+    onSubmit:v => {
+      if (!v.link) return invalid('Plak eerst de link, of zoek in Google Drive.');
+      const id = logboekId(v.link);
+      if (!id) return invalid('Dit is geen link naar een logboek. Kopieer de link die je hebt gekregen, of die van de Google Sheet.');
+      $('dlg').close();   // de kiezer zou anders achter dit venster staan
+      return openPicker(id);
+    } });
+}
 async function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
   if (!(await ensureToken().catch(() => false))) return showExpired();
-  const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
-  if (typeof fileId === 'string') view.setFileIds(fileId);
-  new google.picker.PickerBuilder()
-    .addView(view)
+  const lijst = () => new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+  // Zonder link: eerst zoeken op de naam die elk logboek van de app krijgt (createSheet), daarnaast alle Sheets, voor wie de naam heeft veranderd
+  const views = typeof fileId === 'string' ? [lijst().setFileIds(fileId)] : [lijst().setQuery('Kraamhulp'), lijst()];
+  views.reduce((b, v) => b.addView(v), new google.picker.PickerBuilder())
     .setOAuthToken(S.token)
     .setDeveloperKey(API_KEY)
     .setAppId(APP_ID)

@@ -39,7 +39,7 @@ The app itself is in Dutch.
 - **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
 - **Alerts** for temperature, time since last feeding and weight loss after birth (thresholds adjustable in settings)
 - **Multiple babies** (e.g. twins) in one log; tap a name at the top or swipe left/right on Vandaag, Tijdlijn and Groei to switch
-- **Share one log** with a partner or maternity nurse; every entry shows who logged it
+- **Share one log** with a partner or maternity nurse; every entry shows who logged it. **Gedeeld logboek openen** takes a pasted link (the one you were sent, or the link of the Google Sheet) and then shows only that file; without a link it searches Google Drive for "Kraamhulp". After sharing, **Link sturen** sends the link with WhatsApp or similar, because Google's sharing email is plain text and the link in it can't be tapped
 - **Works offline**: entries are saved on the device and sent to Google Sheets automatically when there is a connection again
 - **Installable web app** with its own home screen icon; it opens offline and updates itself
 - **Night mode**: only red light on black, with big buttons; on demand (🌙 at the top) or automatically between 22:00 and 7:00
