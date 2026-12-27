@@ -1,0 +1,24 @@
+# Voor het oude adres (kraamhulp.online) op gewone webhosting, in public_html naast een kopie van de app.
+# Zolang verhuisd.html er niet staat, werkt de app hier gewoon. Staat hij er wel, dan krijgt elke pagina op dit adres
+# de doorstuurpagina, ook oude links met ?logboek=, ?actie= of ?demo en onbekende paden. Terugdraaien = verhuisd.html weghalen.
+DirectoryIndex index.html
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+</IfModule>
+RewriteEngine On
+
+# De controle voor het certificaat moet zonder omleiding bereikbaar zijn
+RewriteRule ^\.well-known/ - [L]
+
+# Altijd https zonder www: daar staan de gegevens van de app op het apparaat
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://kraamhulp.online%{REQUEST_URI} [R=302,L]
+RewriteCond %{HTTP_HOST} ^www\. [NC]
+RewriteRule ^ https://kraamhulp.online%{REQUEST_URI} [R=302,L]
+
+# Verhuisd: elke pagina (adres zonder punt, of .html) wordt de doorstuurpagina. Losse bestanden zoals sw.js blijven zichzelf.
+RewriteCond %{DOCUMENT_ROOT}/verhuisd.html -f
+RewriteCond %{REQUEST_URI} !^/verhuisd\.html$
+RewriteRule (^|/)[^./]*$|\.html$ /verhuisd.html [L]

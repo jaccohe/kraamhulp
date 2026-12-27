@@ -14,7 +14,7 @@ const oud = {
 async function adressen(page, { nieuwBereikbaar = true } = {}) {
   await page.route('**/*', route => {
     const u = new URL(route.request().url());
-    if (u.origin === OUD) return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(wortel, 'oud-adres/index.html')) });
+    if (u.origin === OUD) return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(wortel, 'oud-adres/verhuisd.html')) });
     const f = path.join(wortel, u.pathname === '/' ? 'index.html' : u.pathname);
     if (u.origin === NIEUW && nieuwBereikbaar && fs.existsSync(f)) return route.fulfill({ path: f });
     return route.abort();
@@ -86,15 +86,16 @@ test.describe('site even weg tijdens de verhuizing', () => {
   test.use({ serviceWorkers: 'allow' });
   test('de bewaarde app opent in plaats van een foutpagina', async ({ browser }) => {
     const http = require('http');
-    let weg = false;
+    let weg = false, verhuisd = false;
     const server = http.createServer((q, r) => {
       const p = new URL(q.url, 'http://x').pathname, f = path.join(wortel, p === '/' ? 'index.html' : p);
+      if (verhuisd && p === '/') return r.writeHead(200, { 'Content-Type': 'text/html' }).end(fs.readFileSync(path.join(wortel, 'oud-adres/verhuisd.html')));
       if (weg || !fs.existsSync(f)) return r.writeHead(404, { 'Content-Type': 'text/html' }).end('GitHub 404');
       r.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'text/javascript' }[path.extname(f)] || 'application/octet-stream' }).end(fs.readFileSync(f));
     });
     await new Promise(ok => server.listen(0, '127.0.0.1', ok));
     const context = await browser.newContext({ serviceWorkers: 'allow' }), page = await context.newPage();
-    await context.route(/google|kraamhulp\.online/, r => r.abort());
+    await context.route(/google|kraamhulp\.online|kraamapp\.nl/, r => r.abort());
     try {
       const url = `http://127.0.0.1:${server.address().port}/`;
       await page.goto(url);
@@ -102,6 +103,9 @@ test.describe('site even weg tijdens de verhuizing', () => {
       weg = true;
       await page.goto(url + '?actie=plas');
       await expect(page.locator('.hero h1')).toBeVisible();
+      verhuisd = true;   // en zodra de doorstuurpagina er staat, houdt de bewaarde app hem niet tegen
+      await page.goto(url + '?actie=plas');
+      await expect(page).toHaveTitle('Kraamhulp heet nu Kraamapp');
     } finally { await context.close(); server.close(); }
   });
 });

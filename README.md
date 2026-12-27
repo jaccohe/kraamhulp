@@ -2,7 +2,7 @@
 
 A simple, free web app for logging a newborn's care: feedings, diapers, temperature, weight, length and notes, plus pumping for the mother. It is made for the first weeks at home, works great on a phone and can be installed on your home screen like a normal app.
 
-**Live app:** https://kraamhulp.online
+**Live app:** https://kraamapp.nl
 
 The app itself is in Dutch.
 
@@ -148,7 +148,9 @@ GitHub Actions runs the same tests on every pull request and every push to `main
 
 **Version number.** The service worker caches the app under a version number (`CACHE` in `sw.js`, shown as `APP_VERSION` in Settings). When you push a change to `main` without raising it, `.github/workflows/versie.yml` raises it for you and asks GitHub Pages to rebuild. Raising it by hand also works; the workflow then does nothing.
 
-**Custom domain.** The `CNAME` file holds the custom domain (`kraamhulp.online`). Leave it in place: GitHub Pages removes it when you clear the custom domain under **Settings → Pages**, and adds it again when you fill it in.
+**Custom domain.** The `CNAME` file holds the custom domain (`kraamapp.nl`). Leave it in place: GitHub Pages removes it when you clear the custom domain under **Settings → Pages**, and adds it again when you fill it in.
+
+**Previous domain.** `kraamhulp.online` is on ordinary web hosting (Vimexx): a copy of the app plus `oud-adres/.htaccess` in `public_html`. Adding `oud-adres/verhuisd.html` next to it turns every page there into the redirect to the new domain; it also moves the login, settings and unsent entries on the device.
 
 ## Self-hosting on GitHub Pages
 
