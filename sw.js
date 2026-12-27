@@ -62,7 +62,7 @@ self.addEventListener('fetch', e => {
   );
 });
 
-// Tik op een melding: open Kraamhulp (of breng het bestaande venster naar voren)
+// Tik op een melding: open Kraamapp (of breng het bestaande venster naar voren)
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type:'window', includeUncontrolled:true }).then(list => {

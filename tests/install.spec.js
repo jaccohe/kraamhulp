@@ -14,7 +14,7 @@ test('installatiebanner verschijnt bij eerste gebruik en blijft weg na wegklikke
   const errors = await openApp(page, {});
   await expect(bar(page)).toBeHidden();   // zolang de browser niets aanbiedt
   await biedAan(page);
-  await expect(bar(page)).toContainText('Installeer Kraamhulp als app');
+  await expect(bar(page)).toContainText('Installeer Kraamapp als app');
   await bar(page).getByRole('button', { name: 'Banner sluiten' }).click();
   await expect(bar(page)).toBeHidden();
   await page.reload();

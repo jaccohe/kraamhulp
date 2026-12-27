@@ -7,7 +7,7 @@ const dlg = page => page.locator('#dlg');
 
 test('startpagina laadt zonder fouten', async ({ page }) => {
   const errors = await openApp(page, {});
-  await expect(page.locator('.hero h1')).toHaveText('Kraamhulp');
+  await expect(page.locator('.hero h1')).toHaveText('Kraamapp');
   await expect(page.locator('.cta')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -410,7 +410,7 @@ test('gedeeld logboek openen: meteen de bestandskiezer, met een uitnodiging alle
   });
   await page.getByRole('button', { name: 'Gedeeld logboek openen' }).click();
   await expect(dlg(page)).toBeHidden();   // geen vraag om een link
-  await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ zoek: 'Kraamhulp' }, {}]);
+  await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ zoek: 'Kraamapp' }, { zoek: 'Kraamhulp' }, {}]);
   await page.evaluate(() => { localStorage.setItem('kh.uitnodiging', '1Rk_abcdefghijKLMNOP'); render(); });
   await page.getByRole('button', { name: 'Logboek openen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ ids: '1Rk_abcdefghijKLMNOP' }]);
