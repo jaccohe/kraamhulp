@@ -282,6 +282,8 @@ test('demo van de zwangerschap', async ({ page }) => {
   await expect(page.locator('#babyline')).toHaveText('37 weken en 2 dagen zwanger');
   await expect(page.locator('.echograf .g-baby')).toHaveCount(2);   // een tweeling, met de lijn van één baby erbij
   await expect(page.locator('.echograf .g-een')).toHaveCount(1);
+  // tweeling: de grafiek stopt bij 37 weken, niet bij 40
+  expect(await page.locator('.echograf .g-lbl').allTextContents()).not.toContain('40');
   await expect(kaart(page, 'Weeën')).toHaveCount(0);
   await naarBevalling(page);
   await expect(kaart(page, 'Weeën')).toContainText('sneller op elkaar');
