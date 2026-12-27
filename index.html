@@ -4200,7 +4200,7 @@ function drukCard() {
 }
 // Bij deze klachten geldt het beladvies uit belNoot, vanaf deze week
 const KLACHT_BEL = { 'Bloedverlies':0, 'Hoofdpijn':20, 'Sterretjes voor de ogen':20, 'Pijn in de bovenbuik':20, 'Minder beweging':26 };
-const KLACHTEN = ['Misselijk', 'Overgeven', 'Erg moe', 'Maagzuur', 'Slecht slapen', 'Rug- of bekkenpijn', 'Harde buik', 'Vocht vasthouden', 'Jeuk', 'Somber of gespannen', ...Object.keys(KLACHT_BEL)];
+const KLACHTEN = ['Misselijk', 'Overgeven', 'Erg moe', 'Duizelig', 'Flauwgevallen', 'Maagzuur', 'Slecht slapen', 'Rug- of bekkenpijn', 'Harde buik', 'Vocht vasthouden', 'Jeuk', 'Somber of gespannen', ...Object.keys(KLACHT_BEL)];
 function openKlacht(e) {
   openForm({ title:'🤒 Klacht', noBaby:true,
     fields:[{ name:'soort', label:'Waar heb je last van?', type:'select', value:e?.details?.soort || '', options:[['', '– kies –'], ...KLACHTEN.map(k => [k, k]), ['Iets anders', 'Iets anders (schrijf het bij de notitie)']] },
