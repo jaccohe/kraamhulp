@@ -3878,11 +3878,11 @@ function zwBalk() {
   const nu = zwWeekNu(), groot = h('p', { class:'zwfruit' }), mark = h('span', { class:'zwmark', 'aria-hidden':'true' }), terug = h('button', { class:'link', onclick:() => { S.zwWeek = null; render(); } }, 'Terug naar nu');
   const max = Math.max(40, nu), schuif = h('input', { type:'range', min:0, max, step:1, 'aria-label':'Week bekijken' });
   const toon = () => {
-    const w = zwWeek(), f = [...FRUIT].reverse().find(x => x[0] <= w), n = zwAantal(), samen = n > 1 ? 'Jullie baby’s zijn' : 'Je baby is', p = Math.min(1, w / max);
+    const w = zwWeek(), f = [...FRUIT].reverse().find(x => x[0] <= w), n = zwAantal(), samen = n > 1 ? 'jullie baby’s zijn' : 'je baby is', p = Math.min(1, w / max);
     mark.textContent = f ? f[1] : '🌱';
     mark.style.left = `calc(${p * 100}% + ${14 - p * 28}px)`;
     // lengtes zijn van een eenling; bij een meerling lopen die later uiteen
-    groot.replaceChildren(h('strong', {}, w === nu ? 'Nu' : `Bij ${w} weken`), !f ? ': nog te klein om te zien.' : `: ${w === nu ? samen.toLowerCase() : samen.toLowerCase()} ongeveer zo groot als ${f[2]}`
+    groot.replaceChildren(h('strong', {}, w === nu ? 'Nu' : `Bij ${w} weken`), !f ? ': nog te klein om te zien.' : `: ${samen} ongeveer zo groot als ${f[2]}`
       + (f && f[3] && (n === 1 || w < 28) ? `, ${f[3]} cm.` : f ? '.' : ''));
     schuif.setAttribute('aria-valuetext', `${w} weken`);
     terug.hidden = w === nu;
