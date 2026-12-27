@@ -160,6 +160,14 @@ function demoGegevens() {
   const fien = profielen[0].start;
   for (const [d, g] of [[51, 1090], [23, 1760], [9, 2080]]) { const iso = new Date(fien - d * DAG).toISOString();
     log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type:'echo', waarde:g, eenheid:TYPES.echo.eenheid, details:{ kind:0, voor:'demo-a' }, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); }
+  // De bevalling van Fien, voor de terugblik op Moeder: thuis de weeën bijgehouden, in het ziekenhuis de metingen
+  const beval = (min, type, waarde, details = {}, notitie = '') => { const iso = new Date(fien - min * MIN).toISOString();
+    log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type, waarde, eenheid:TYPES[type].eenheid, details:{ ...details, voor:'demo-a' }, notitie, door:'Daan', aangemaakt:iso, status:'actief' }); };
+  for (let min = 560, i = 0; min > 330; i++) { beval(min, 'wee', Math.round(34 + i * 1.3 + (i * 7) % 9)); min -= Math.max(4, 14 - i * 0.5 + (i * 5) % 4 - 1.5); }
+  beval(300, 'ontsluiting', 4, { per10:2 }, 'CTG goed');
+  beval(214, 'vliezen', '', { kleur:'helder' });
+  beval(160, 'ontsluiting', 7, { per10:3 });
+  beval(48, 'ontsluiting', 10, { per10:4 }, 'Mag gaan persen');
   zet(nu - 2 * UUR, 'moeder', 'medicijn', '', { naam:'Paracetamol', dosis:'500 mg', interval:6 });
   const herinner = (tekst, om, herhaal) => zet(nu - 3 * UUR, 'moeder', 'herinnering', '', { tekst, om:new Date(om).toISOString(), ...(herhaal ? { herhaal } : {}) });
   herinner('Kolven', nu + 80 * MIN, 3);
@@ -200,7 +208,8 @@ function demoZwanger() {
   for (const [d, ...g] of [[77, 940, 870], [49, 1520, 1430], [21, 2290, 2020], [7, 2600, 2380]]) g.forEach((w, kind) => zet(nu - d * 864e5, 'echo', w, { kind }));
   for (const [m, s] of [[76, 41], [64, 44], [53, 40], [43, 52], [33, 48], [24, 55], [17, 58], [11, 54], [5, 61]]) zet(nu - m * MIN, 'wee', s);
   for (const [d, b, o, pols] of [[150, 112, 68, 81], [122, 108, 64, 84], [94, 110, 66, 86], [66, 114, 70, 87], [38, 118, 73, 92], [24, 116, 72, 90], [10, 121, 76, 93], [3, 119, 75, 89]]) zet(nu - d * 864e5, 'bloeddruk', b, { onder:o, pols });
-  zet(nu - 14 * MIN, 'ontsluiting', 3);
+  zet(nu - 50 * MIN, 'ontsluiting', 2, { per10:1 });
+  zet(nu - 14 * MIN, 'ontsluiting', 3, { per10:2 });
   for (const [d, soort] of [[2, 'Slecht slapen'], [9, 'Maagzuur'], [31, 'Rug- of bekkenpijn']]) zet(nu - d * 864e5, 'klacht', '', { soort });
   const d = new Date(nu + 19 * 864e5);
   return { log, uitleg:{ zwanger:'Is er nog geen baby, dan zie je alleen dit scherm.' },

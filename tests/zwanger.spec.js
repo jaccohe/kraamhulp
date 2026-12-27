@@ -104,7 +104,11 @@ test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page })
   await zet(om(5, 6, 58));
   await expect(oordeel).toContainText('past bij ontsluitingsweeën');
   await expect(oordeel).toContainText('als dit een uur zo doorgaat');
-  await expect(oordeel.locator('.weebalk i')).toHaveCount(3);
+  await expect(oordeel.locator('.wee-blok')).toHaveCount(6);
+  await expect(oordeel).toContainText('58 sec · om de 5 minuten · 2 per 10 min · regelmatig');
+  await zet([[1, 60]]);   // één wee: nog geen tijd ertussen
+  await expect(oordeel.locator('.wee-blok')).toHaveCount(1);
+  await expect(oordeel).not.toContainText('Laatste drie');
   await zet([[50, 35], [38, 30], [33, 40], [14, 35], [6, 30]]);
   await expect(oordeel).toContainText('nog geen duidelijk patroon');
   await expect(oordeel).toContainText('als je twijfelt');   // nooit alleen geruststellen
@@ -146,35 +150,70 @@ test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test('ontsluiting noteren: centimeters bij de tijdlijn, wijzigen en verwijderen', async ({ page }) => {
+test('meting in het ziekenhuis: één tik per getal, grafiek vanaf twee metingen, wijzigen en verwijderen', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 5 }));
-  const lijn = page.locator('#bevaltijdlijn'), noteer = async cm => {
-    await lijn.getByRole('button', { name: '+ Ontsluiting noteren' }).click();
-    await page.getByLabel('Centimeters (0 tot 10)').fill(cm);
-    await page.getByRole('button', { name: 'Opslaan' }).click();
-  };
+  const lijn = page.locator('#bevaltijdlijn'), dlg = page.locator('#dlg'), opslaan = () => dlg.getByRole('button', { name: 'Opslaan' }).click();
+  const open = () => lijn.getByRole('button', { name: 'Meting of notitie ziekenhuis' }).click();
+  const tik = (veld, n) => dlg.getByRole('button', { name: `${veld}: ${n}`, exact: true }).click();
+  const CM = 'Ontsluiting (centimeter)', PER10 = 'Weeën per 10 minuten (van het CTG)';
+  const noteer = async cm => { await open(); await tik(CM, cm); await opslaan(); };
   await naarBevalling(page);
-  await noteer('');
-  await expect(page.locator('#toast')).toContainText('0 tot 10');
-  await page.getByLabel('Centimeters (0 tot 10)').fill('12');
-  await page.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(page.locator('#toast')).toContainText('0 tot 10');
-  await page.getByLabel('Centimeters (0 tot 10)').fill('3');
-  await page.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(lijn.locator('.cms')).toContainText('3 cm');
+  await open();
+  await opslaan();
+  await expect(page.locator('#toast')).toContainText('Tik een getal aan');
+  await tik(CM, 4);
+  await tik(CM, 4);   // nog een keer: weer leeg
+  await tik(CM, 3);
+  await tik(PER10, 2);
+  await opslaan();
+  await expect(lijn.locator('.cms')).toContainText('3 cm · 2 weeën per 10 min');
   await expect(lijn.locator('.nu')).toHaveCount(0);   // onder 5 cm zegt de app niet in welke fase je bent
-  await noteer('6');
+  await expect(lijn.locator('.klaar')).toHaveText('Begin');   // er is ontsluiting, dus het begin is geweest
+  await expect(lijn.locator('svg')).toHaveCount(0);
+  await noteer(6);
   await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
-  await noteer('10');
+  await expect(lijn.locator('svg .g-dot')).toHaveCount(2);
+  await noteer(10);
   await expect(lijn.locator('.nu')).toHaveText('Persen');
   await expect(lijn).toContainText('persdrang');
-  await expect(lijn.locator('.cms button')).toHaveText([/ 3 cm/, / 6 cm/, / 10 cm/]);
+  await expect(lijn.locator('.klaar')).toHaveText(['Begin', 'Ontsluiting']);
+  // alleen een notitie: verandert niets aan de fase
+  await open();
+  await page.getByLabel('Notitie').fill('Over 2 uur weer onderzoek');
+  await opslaan();
+  await expect(lijn.locator('.cms')).toContainText('Over 2 uur weer onderzoek');
+  await expect(lijn.locator('.nu')).toHaveText('Persen');
+  // de eerste meting staat na het openen nog aangetikt
   await lijn.locator('.cms button').last().click();
+  await expect(dlg.locator('.tikrij .aan')).toHaveText(['3', '2']);
+  await dlg.getByRole('button', { name: 'Annuleren' }).click();
   page.on('dialog', d => d.accept());
-  await page.locator('#dlg').getByRole('button', { name: /Verwijder/ }).click();
-  await expect(lijn.locator('.cms button')).toHaveCount(2);
+  await lijn.locator('.cms button', { hasText: '10 cm' }).click();
+  await dlg.getByRole('button', { name: 'Verwijderen' }).click();
+  await expect(lijn.locator('.cms button')).toHaveCount(3);
   await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
   expect((await queued(page)).length).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('terugblik op de bevalling: volgorde, duur en één grafiek', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: null, babies: [
+    { babyId: 'a', naam: 'Fien', geboortemoment: new Date(Date.now() - 3000 * MIN).toISOString(), geboortegewicht: 1900 },
+    { babyId: 'b', naam: 'Mees', geboortemoment: new Date(Date.now() - 2990 * MIN).toISOString(), geboortegewicht: '' }],
+    log: [zw('ontsluiting', 3060, 8, {}, 'actief'), zw('vliezen', 3200, '', { kleur: 'helder' }), zw('ontsluiting', 3240, 4, { per10: 3 }),
+      ...[3300, 3310, 3320, 3340, 3360].map(m => zw('wee', m, 50)), zw('wee', 3000 + 3 * 1440, 30), zw('bloeddruk', 5000, 120, { onder: 70 })] }));
+  await page.locator('[data-view="moeder"]').click();
+  const t = page.locator('#bevalverloop');
+  await t.locator('summary').click();
+  await expect(t).toContainText('tot de eerste baby 6u 0m, en tot de laatste 6u 10m');   // de voorwee van dagen eerder telt niet mee
+  await expect(t.locator('li .txt > div:first-child')).toHaveText([/Eerste wee/, '4 cm · 3 weeën per 10 min', /Vliezen gebroken, vruchtwater helder/, '8 cm', 'Fien geboren', 'Mees geboren']);
+  await expect(t.locator('svg .wee-blok')).toHaveCount(5);
+  await expect(t.locator('svg .g-dot')).toHaveCount(2);
+  await page.evaluate(() => render());
+  await expect(t.locator('svg')).toBeVisible();   // blijft open
+  // zonder iets van de bevalling is er geen terugblik
+  await page.evaluate(() => { S.log = S.log.filter(e => e.type === 'bloeddruk'); render(); });
+  await expect(t).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -504,7 +543,12 @@ test('demo van de zwangerschap', async ({ page }) => {
   await page.locator('#babybar button', { hasText: 'Fien' }).click();
   await expect(page.locator('#babyline')).toContainText('Fien');
   await page.locator('[data-view="moeder"]').click();
-  await expect(page.locator('#view')).not.toContainText('Zwangerschap en bevalling');
+  // alleen de terugblik op de bevalling van Fien, niets van de zwangerschap die nu loopt
+  const terug = page.locator('#bevalverloop');
+  await terug.locator('summary').click();
+  await expect(terug).toContainText('Fien geboren');
+  await expect(terug.locator('svg .g-dot')).toHaveCount(3);
+  await expect(terug).not.toContainText('3 cm');
   await page.locator('#babybar button', { hasText: 'Zwanger' }).click();
   await expect(page.locator('.weeknop')).toBeVisible();
   expect(errors).toEqual([]);
