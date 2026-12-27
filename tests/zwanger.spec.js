@@ -65,7 +65,7 @@ test('weeëntimer: starten, stoppen, dubbele tik en verwijderen', async ({ page 
   await knop.click();
   await page.getByLabel('Duur in seconden').fill('65');
   await page.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(kaart(page, 'Weeën').locator('li').first()).toContainText('1 min 05');
+  await expect(kaart(page, 'Weeën').locator('li').first()).toContainText('Duurde 1 min 5 sec');
   await page.clock.runFor(5000);
   await knop.click();
   await page.getByRole('button', { name: 'Toch geen wee' }).click();
@@ -81,6 +81,15 @@ test('gemiddelden van het afgelopen uur en of ze sneller komen', async ({ page }
   expect(s.duur).toBe(52);
   expect(Math.round(s.tussen)).toBe(375);
   await expect(kaart(page, 'Weeën')).toContainText('eerst om de 10 minuten, nu om de 5');
+  // in gewone zinnen, met uitleg die open blijft als het scherm opnieuw wordt getekend
+  await expect(page.locator('#weecijfers')).toContainText('5 weeën. Er begint er gemiddeld één om de 6 minuten. Een wee duurt gemiddeld 52 sec.');
+  await expect(kaart(page, 'Weeën').locator('li').first()).toContainText('Begon 5 minuten na de vorige');
+  await expect(page.locator('#weeuitleg')).not.toHaveAttribute('open');
+  await page.locator('#weeuitleg summary').click();
+  await expect(page.locator('#weeuitleg')).toContainText('Ontsluitingsweeën');
+  await page.evaluate(() => { S.set.belAfspraak = 'Bel bij een uur lang om de 4 minuten'; render(); });
+  await expect(page.locator('#weeuitleg')).toHaveAttribute('open');
+  await expect(kaart(page, 'Weeën')).toContainText('Bel bij een uur lang om de 4 minuten');
   await expect(page.locator('.signal.danger')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

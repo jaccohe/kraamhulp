@@ -111,6 +111,7 @@
   .zwfruit { margin:12px 0 0; min-height:2.8em; }
   .zwlijst { list-style:none; margin:0; padding:0; } .zwlijst li { display:grid; grid-template-columns:7.2em 1fr; gap:10px; padding:7px 0; } .zwlijst .voorbij { opacity:.55; }
   .zwnu { margin-left:8px; padding:1px 8px; border-radius:9px; background:var(--accent-soft); font-size:.75rem; }
+  .wee-blok { fill:var(--accent); } .wee-in { fill:var(--card); font-size:11px; font-weight:600; } .wee-maat { stroke:var(--muted); stroke-width:1.5; fill:none; }
   .weeknop.loopt { background:var(--text); color:var(--card); }
   button.secondary { background:var(--accent-soft); color:var(--text); }
   button.danger { background:var(--danger-bg); color:var(--danger); }
@@ -3939,7 +3940,9 @@ const zwBewaar = async (type, opts) => addEntry(type, { ...opts, babyId:'zwanger
 
 // --- Weeën ---
 const weeLoopt = () => zwLog('wee').find(e => e.status === 'lopend');
-const weeTijd = s => { s = Math.round(s); return s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min${s % 60 ? ' ' + String(s % 60).padStart(2, '0') : ''}`; };
+const weeTijd = s => { s = Math.round(s); return s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} sec` : ''}`; };
+// Tijd tussen twee weeën: vanaf 2 minuten zijn hele minuten genoeg
+const weeTussen = s => s < 120 ? weeTijd(s) : `${Math.round(s / 60)} minuten`;
 const gem = a => a.reduce((s, x) => s + x, 0) / a.length;
 function weeStats(nu = Date.now()) {
   const alle = zwLog('wee').map(e => ({ t:new Date(e.tijdstip).getTime(), s:e.status === 'actief' ? num(e.waarde) : NaN })).sort((a, b) => a.t - b.t);
@@ -3956,11 +3959,26 @@ function weeStats(nu = Date.now()) {
   }
   return { n:uur.length, duur:duren.length ? gem(duren) : null, tussen:uur.length > 1 ? (uur[uur.length - 1].t - uur[0].t) / 1000 / (uur.length - 1) : null, tempo };
 }
+// In gewone zinnen, want losse getallen zeggen weinig als je niet weet waar ze voor staan
 function weeCijfers() {
-  const s = weeStats(), vak = (k, v) => h('div', {}, h('small', { class:'muted' }, k), h('strong', {}, v));
-  return h('div', { id:'weecijfers' }, h('p', { class:'muted', style:'margin:14px 0 6px' }, 'Afgelopen uur'),
-    h('div', { class:'stats' }, vak('Aantal', s.n), vak('Duur gemiddeld', s.duur ? weeTijd(s.duur) : '–'), vak('Begin tot begin', s.tussen ? weeTijd(s.tussen) : '–')),
-    s.tempo ? h('p', { class:'line', style:'margin-top:10px' }, s.tempo) : null);
+  const s = weeStats(), b = t => h('b', {}, t);
+  return h('div', { id:'weecijfers' }, h('p', { class:'muted', style:'margin:14px 0 2px' }, 'Afgelopen uur'),
+    h('p', { style:'margin:0' }, ...(!s.n ? ['Geen weeën.'] : [b(s.n === 1 ? '1 wee' : `${s.n} weeën`), '.',
+      ...(s.tussen ? [' Er begint er gemiddeld één om de ', b(weeTussen(s.tussen)), '.'] : []),
+      ...(s.duur ? [s.n === 1 ? ' Die duurde ' : ' Een wee duurt gemiddeld ', b(weeTijd(s.duur)), '.'] : [])])),
+    s.tempo ? h('p', { class:'line', style:'margin-top:8px' }, s.tempo) : null);
+}
+// Uitleg met een tekening van twee weeën. Bron: oudersvannu.nl (voorweeen en ontsluiting). Met opzet geen oordeel over de eigen weeën.
+function weeUitleg() {
+  const tekening = h('div', { class:'chart' }), wee = x => `<rect class="wee-blok" x="${x}" y="30" width="62" height="26" rx="8"/><text class="wee-in" x="${x + 31}" y="47" text-anchor="middle">wee</text>`;
+  const maat = (a, z, y, tekst, ty) => `<path class="wee-maat" d="M${a},${y - 4}V${y + 4}M${a},${y}H${z}M${z},${y - 4}V${y + 4}"/><text class="g-lbl" x="${(a + z) / 2}" y="${ty}" text-anchor="middle">${tekst}</text>`;
+  tekening.innerHTML = `<svg viewBox="0 0 340 92" role="img" aria-label="Duur is van het begin tot het eind van een wee. Om de zoveel minuten is van het begin van de ene tot het begin van de volgende wee.">`
+    + `<line class="g-grid" x1="10" x2="330" y1="56" y2="56"/>${wee(30)}${wee(230)}${maat(30, 92, 20, 'hoelang hij duurt', 12)}${maat(30, 230, 70, 'om de zoveel minuten (inclusief de pauze)', 86)}</svg>`;
+  return h('details', { class:'note', id:'weeuitleg', open:S.weeUitleg || null }, h('summary', { onclick:ev => { S.weeUitleg = !ev.target.closest('details').open; } }, 'Wat betekenen deze tijden?'),
+    tekening,
+    h('p', {}, h('b', {}, 'Voorweeën'), ' duren meestal 30 tot 40 seconden, komen onregelmatig en worden niet sterker. Ze kunnen vanzelf weer stoppen.'),
+    h('p', {}, h('b', {}, 'Ontsluitingsweeën'), ' duren ongeveer een minuut, komen regelmatig (om de 3 tot 5 minuten als de bevalling goed op gang is) en worden steeds sterker.'),
+    h('p', {}, 'Let dus op drie dingen: worden ze langer, komen ze sneller na elkaar en worden ze sterker? De app kan niet zien of de bevalling is begonnen. Bel volgens jullie afspraak, en ook als je twijfelt.'));
 }
 // Een dubbele tik mag niet meteen een nieuwe wee starten of stoppen
 let weeTik = 0;
@@ -3988,7 +4006,7 @@ function openWee(e) {
 function weeRij(e, vorige) {
   const tussen = vorige ? (new Date(e.tijdstip) - new Date(vorige.tijdstip)) / 1000 : 0;
   return h('li', { onclick:() => openWee(e) }, h('span', { class:'ico' }, '⏱️'),
-    h('div', { class:'txt' }, h('div', {}, weeTijd(num(e.waarde) || 0)), tussen > 0 && tussen < 7200 ? h('small', { class:'muted' }, `${weeTijd(tussen)} na het begin van de vorige`) : null),
+    h('div', { class:'txt' }, h('div', {}, `Duurde ${weeTijd(num(e.waarde) || 0)}`), tussen > 0 && tussen < 7200 ? h('small', { class:'muted' }, `Begon ${weeTussen(tussen)} na de vorige`) : null),
     h('small', { class:'meta' }, fmtTime(e.tijdstip), dagNr(e.tijdstip) === dagNr(Date.now()) ? null : [h('br'), fmtShort(e.tijdstip)]));
 }
 function weeCard() {
@@ -3998,6 +4016,8 @@ function weeCard() {
     h('button', { class:'weeknop' + (loopt ? ' loopt' : ''), onclick:weeKnop }, loopt ? 'Wee is voorbij' : 'Wee begint'),
     loopt ? h('button', { class:'link', style:'display:block;margin:6px auto 0', onclick:() => run(() => editEntry(loopt, { status:'verwijderd' })) }, 'Toch geen wee') : null,
     lijst.length || loopt ? weeCijfers() : h('p', { class:'note' }, 'Tik als een wee begint en nog een keer als hij voorbij is.'),
+    S.set.belAfspraak ? h('p', { class:'line', style:'margin-top:8px;white-space:pre-line' }, h('small', { class:'muted', style:'display:block' }, 'Jullie afspraak om te bellen'), S.set.belAfspraak) : null,
+    weeUitleg(),
     lijst.length ? h('ul', { class:'list', style:'margin-top:8px' }, lijst.slice(0, S.weeAlles ? 200 : 4).map(e => weeRij(e, lijst[lijst.indexOf(e) + 1]))) : null,
     lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.weeAlles = !S.weeAlles; render(); } }, S.weeAlles ? 'Minder tonen' : `Alle ${lijst.length} tonen`) : null);
 }
