@@ -4598,18 +4598,63 @@ function viewZwanger() {
     stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard(), drukCard(), klachtCard()] : [midden, zwGroeiCard(), drukCard(), klachtCard(), belCard()],
     card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
 }
+// Terugblik op de bevalling: alles wat is genoteerd op volgorde, met één grafiek. g: registraties van één zwangerschap, nieuwste eerst
+function bevalVerloop(g) {
+  const UUR = 36e5, tijd = e => new Date(e.tijdstip).getTime(), alles = g.filter(e => ['wee', 'vliezen', 'ontsluiting'].includes(e.type)).sort((a, b) => tijd(a) - tijd(b));
+  if (!alles.length) return null;
+  const eersteT = tijd(alles[0]), laatsteT = tijd(alles[alles.length - 1]);
+  const kind = S.babies.map(b => ({ b, t:new Date(b.geboortemoment || NaN).getTime() })).filter(x => x.t >= eersteT && x.t < laatsteT + 48 * UUR).sort((a, b) => a.t - b.t);
+  // Begin van de bevalling: terug vanaf de geboorte tot er meer dan 12 uur niets was. Zo tellen voorweeën van dagen eerder niet mee
+  const tot = kind.length ? kind[kind.length - 1].t : laatsteT;
+  let bij = [], vorige = kind.length ? kind[0].t : laatsteT;
+  for (const e of alles.filter(e => tijd(e) <= tot + 6 * UUR).reverse()) { if (vorige - tijd(e) > 12 * UUR) break; bij.unshift(e); vorige = Math.min(vorige, tijd(e)); }
+  if (!bij.length) return null;
+  const wee = bij.filter(e => e.type === 'wee' && num(e.waarde) > 0), begin = tijd(bij[0]), einde = Math.max(tot, tijd(bij[bij.length - 1])), na = t => t > begin ? `na ${dur(t - begin)}` : 'begin';
+  const regels = [
+    ...(wee.length ? [[tijd(wee[0]), '⏱️', 'Eerste wee die is bijgehouden']] : []),
+    ...bij.filter(e => e.type === 'vliezen').map(e => [tijd(e), '💧', `Vliezen gebroken, vruchtwater ${vruchtwater(e)[1].toLowerCase()}`, e.notitie]),
+    ...bij.filter(e => e.type === 'ontsluiting').map(e => [tijd(e), '🏥', ontsluitingTxt(e) || 'Notitie', e.notitie]),
+    ...kind.map(({ b, t }) => [t, '👶', `${b.naam} geboren`, b.geboortegewicht ? `${fmtNum(num(b.geboortegewicht), 0)} gram` : '']),
+  ].sort((a, b) => a[0] - b[0]);
+  return h('section', { class:'card', id:'bevalverloop' }, h('details', { class:'fold', open:S.verloopOpen || null }, h('summary', { onclick:ev => { S.verloopOpen = !ev.target.closest('details').open; } }, h('h2', {}, 'Zo ging de bevalling')),
+    kind.length ? h('p', {}, 'Van het eerste moment tot ', kind.length > 1 ? 'de eerste baby ' : `de geboorte van ${kind[0].b.naam} `, h('b', {}, dur(kind[0].t - begin)),
+      kind.length > 1 ? [', en tot de laatste ', h('b', {}, dur(tot - begin))] : '', '.') : null,
+    einde > begin ? bevalGrafiek(bij, wee, kind, begin, einde) : null,
+    h('ul', { class:'list' }, regels.map(([t, ico, tekst, extra]) => h('li', { style:'cursor:default' }, h('span', { class:'ico' }, ico), h('div', { class:'txt' }, h('div', {}, tekst), extra ? h('small', { class:'muted' }, extra) : null),
+      h('small', { class:'meta' }, fmtTime(new Date(t)), h('br'), na(t)))))));
+}
+// Boven de ontsluiting, daaronder elke wee als staafje, op dezelfde tijd-as
+function bevalGrafiek(bij, wee, kind, begin, einde) {
+  const cms = bij.filter(e => e.type === 'ontsluiting' && heeftCm(e)), W = 340, pl = 38, pr = 14, rand = (einde - begin) * 0.03, van = begin - rand, tot = einde + rand;
+  const x = t => +(pl + (t - van) / (tot - van) * (W - pl - pr)).toFixed(1), T = e => new Date(e.tijdstip).getTime(), hc = cms.length ? 96 : 0, y0 = 20 + hc, yc = cm => +(y0 - cm / 10 * hc).toFixed(1);
+  const top = Math.max(75, ...wee.map(e => num(e.waarde))), w0 = wee.length ? y0 + 62 : y0, yw = sec => +(w0 - sec / top * 46).toFixed(1), H = w0 + 18;
+  const lijn = (y, l) => `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}"/><text class="g-lbl" x="${pl - 4}" y="${y + 3}" text-anchor="end">${l}</text>`;
+  let g = cms.length ? lijn(yc(0), '0') + lijn(yc(5), '5') + lijn(yc(10), '10 cm') : '';
+  if (wee.length) g += lijn(yw(0), '0') + lijn(yw(60), '1 min');
+  const uren = (tot - van) / 36e5, stap = [0.25, 0.5, 1, 2, 3, 6, 12].find(u => uren / u <= 6) || 24, d = new Date(van);
+  for (d.setHours(0, 0, 0, 0); d.getTime() <= tot; d.setMinutes(d.getMinutes() + stap * 60)) if (x(d.getTime()) >= pl + 6 && x(d.getTime()) <= W - 20)
+    g += `<text class="g-lbl" x="${x(d.getTime())}" y="${H - 4}" text-anchor="middle">${fmtTime(d)}</text>`;
+  for (const [t, ico] of [...bij.filter(e => e.type === 'vliezen').map(e => [T(e), '💧']), ...kind.map(k => [k.t, '👶'])]) g += `<line class="g-een" x1="${x(t)}" x2="${x(t)}" y1="16" y2="${w0}"/><text x="${x(t)}" y="12" font-size="11" text-anchor="middle">${ico}</text>`;
+  const breed = Math.max(1.5, Math.min(6, ...wee.map(e => x(T(e))).sort((a, b) => a - b).map((v, i, l) => i ? (v - l[i - 1]) * 0.7 : 6)));
+  for (const e of wee) g += `<rect class="wee-blok" x="${(x(T(e)) - breed / 2).toFixed(1)}" width="${breed.toFixed(1)}" y="${yw(num(e.waarde))}" height="${(w0 - yw(num(e.waarde))).toFixed(1)}" rx="${Math.min(2, breed / 2)}"/>`;
+  if (cms.length) g += `<path class="g-baby" d="${cms.map((e, i) => `${i ? 'L' : 'M'}${x(T(e))},${yc(num(e.waarde))}`).join('')}"/>` + cms.map(e => `<circle class="g-dot" cx="${x(T(e))}" cy="${yc(num(e.waarde))}" r="4"/>`).join('');
+  const box = h('div', { class:'chart' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verloop van de bevalling, ${cms.length} keer ontsluiting en ${wee.length} weeën">${g}</svg>`;
+  return [box, h('p', { class:'muted', style:'font-size:.82rem;margin:0 0 8px' }, [cms.length ? 'De lijn is de ontsluiting.' : '', wee.length ? 'Elk staafje is een wee, hoger is langer.' : ''].filter(Boolean).join(' '))];
+}
 // Na de geboorte: terug te lezen op het tabblad Moeder, per zwangerschap (meer dan 5 maanden ertussen is een andere)
 function zwTerugCards() {
   const groepen = [];
-  for (const e of S.log) if (isZwanger(e) && e.status === 'actief' && !vanNu(e) && !e.details?.voor) {
+  // details.voor: hoort bij een baby die er al is (echo's daarvan staan bij Groei)
+  for (const e of S.log) if (isZwanger(e) && e.status === 'actief' && (e.details?.voor ? e.type !== 'echo' : !vanNu(e))) {
     const g = groepen[groepen.length - 1];
     if (g && new Date(g[g.length - 1].tijdstip) - new Date(e.tijdstip) < 150 * 864e5) g.push(e); else groepen.push([e]);
   }
-  return groepen.map(g => {
+  return groepen.flatMap(g => {
     const wee = g.filter(e => e.type === 'wee'), rest = g.filter(e => e.type !== 'wee');
-    return fold('Zwangerschap en bevalling' + (groepen.length > 1 ? ' ' + new Date(g[0].tijdstip).getFullYear() : ''), false,
+    return [bevalVerloop(g), fold('Zwangerschap en bevalling' + (groepen.length > 1 ? ' ' + new Date(g[0].tijdstip).getFullYear() : ''), false,
       wee.length ? h('p', { class:'line' }, `⏱️ ${wee.length} ${wee.length === 1 ? 'wee' : 'weeën'} bijgehouden, de eerste op ${shortDT(wee[wee.length - 1].tijdstip)}`) : null,
-      perDag(rest));
+      perDag(rest))];
   });
 }
 function zwInstelCard() {

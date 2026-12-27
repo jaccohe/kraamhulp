@@ -196,6 +196,27 @@ test('meting in het ziekenhuis: één tik per getal, grafiek vanaf twee metingen
   expect(errors).toEqual([]);
 });
 
+test('terugblik op de bevalling: volgorde, duur en één grafiek', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: null, babies: [
+    { babyId: 'a', naam: 'Fien', geboortemoment: new Date(Date.now() - 3000 * MIN).toISOString(), geboortegewicht: 1900 },
+    { babyId: 'b', naam: 'Mees', geboortemoment: new Date(Date.now() - 2990 * MIN).toISOString(), geboortegewicht: '' }],
+    log: [zw('ontsluiting', 3060, 8, {}, 'actief'), zw('vliezen', 3200, '', { kleur: 'helder' }), zw('ontsluiting', 3240, 4, { per10: 3 }),
+      ...[3300, 3310, 3320, 3340, 3360].map(m => zw('wee', m, 50)), zw('wee', 3000 + 3 * 1440, 30), zw('bloeddruk', 5000, 120, { onder: 70 })] }));
+  await page.locator('[data-view="moeder"]').click();
+  const t = page.locator('#bevalverloop');
+  await t.locator('summary').click();
+  await expect(t).toContainText('tot de eerste baby 6u 0m, en tot de laatste 6u 10m');   // de voorwee van dagen eerder telt niet mee
+  await expect(t.locator('li .txt > div:first-child')).toHaveText([/Eerste wee/, '4 cm · 3 weeën per 10 min', /Vliezen gebroken, vruchtwater helder/, '8 cm', 'Fien geboren', 'Mees geboren']);
+  await expect(t.locator('svg .wee-blok')).toHaveCount(5);
+  await expect(t.locator('svg .g-dot')).toHaveCount(2);
+  await page.evaluate(() => render());
+  await expect(t.locator('svg')).toBeVisible();   // blijft open
+  // zonder iets van de bevalling is er geen terugblik
+  await page.evaluate(() => { S.log = S.log.filter(e => e.type === 'bloeddruk'); render(); });
+  await expect(t).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('direct bellen: kleur van het vruchtwater en vóór 37 weken', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 5, set: { belNummer: '06-1234 5678', belWie: 'ziekenhuis' } }));
   const invullen = async kleur => {
@@ -522,7 +543,12 @@ test('demo van de zwangerschap', async ({ page }) => {
   await page.locator('#babybar button', { hasText: 'Fien' }).click();
   await expect(page.locator('#babyline')).toContainText('Fien');
   await page.locator('[data-view="moeder"]').click();
-  await expect(page.locator('#view')).not.toContainText('Zwangerschap en bevalling');
+  // alleen de terugblik op de bevalling van Fien, niets van de zwangerschap die nu loopt
+  const terug = page.locator('#bevalverloop');
+  await terug.locator('summary').click();
+  await expect(terug).toContainText('Fien geboren');
+  await expect(terug.locator('svg .g-dot')).toHaveCount(3);
+  await expect(terug).not.toContainText('3 cm');
   await page.locator('#babybar button', { hasText: 'Zwanger' }).click();
   await expect(page.locator('.weeknop')).toBeVisible();
   expect(errors).toEqual([]);

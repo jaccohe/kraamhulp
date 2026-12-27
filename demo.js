@@ -160,6 +160,14 @@ function demoGegevens() {
   const fien = profielen[0].start;
   for (const [d, g] of [[51, 1090], [23, 1760], [9, 2080]]) { const iso = new Date(fien - d * DAG).toISOString();
     log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type:'echo', waarde:g, eenheid:TYPES.echo.eenheid, details:{ kind:0, voor:'demo-a' }, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); }
+  // De bevalling van Fien, voor de terugblik op Moeder: thuis de weeën bijgehouden, in het ziekenhuis de metingen
+  const beval = (min, type, waarde, details = {}, notitie = '') => { const iso = new Date(fien - min * MIN).toISOString();
+    log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type, waarde, eenheid:TYPES[type].eenheid, details:{ ...details, voor:'demo-a' }, notitie, door:'Daan', aangemaakt:iso, status:'actief' }); };
+  for (let min = 560, i = 0; min > 330; i++) { beval(min, 'wee', Math.round(34 + i * 1.3 + (i * 7) % 9)); min -= Math.max(4, 14 - i * 0.5 + (i * 5) % 4 - 1.5); }
+  beval(300, 'ontsluiting', 4, { per10:2 }, 'CTG goed');
+  beval(214, 'vliezen', '', { kleur:'helder' });
+  beval(160, 'ontsluiting', 7, { per10:3 });
+  beval(48, 'ontsluiting', 10, { per10:4 }, 'Mag gaan persen');
   zet(nu - 2 * UUR, 'moeder', 'medicijn', '', { naam:'Paracetamol', dosis:'500 mg', interval:6 });
   const herinner = (tekst, om, herhaal) => zet(nu - 3 * UUR, 'moeder', 'herinnering', '', { tekst, om:new Date(om).toISOString(), ...(herhaal ? { herhaal } : {}) });
   herinner('Kolven', nu + 80 * MIN, 3);
