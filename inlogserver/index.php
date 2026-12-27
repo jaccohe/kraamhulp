@@ -1,5 +1,5 @@
 <?php
-// Inlogserver voor Kraamhulp. Draait op https://login.kraamhulp.online/ (gewone webhosting, PHP 7.4 of nieuwer).
+// Inlogserver voor Kraamhulp. Draait op https://login.kraamapp.nl/ (gewone webhosting, PHP 7.4 of nieuwer).
 //
 // Google geeft een webpagina zonder server alleen een toegangssleutel van een uur. Met het geheim van de app
 // (config.php, alleen op de server) geeft Google ook een vernieuwingssleutel. Die wordt hier versleuteld en op het

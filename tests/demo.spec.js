@@ -135,7 +135,7 @@ test('demo: alle drie de baby’s hadden na elkaar koorts, en Vandaag blijft rus
 test.describe('met service worker', () => {
   test.use({ serviceWorkers: 'allow' });
   test('de demo wordt niet op het apparaat bewaard', async ({ page }) => {
-    await page.context().route(/google\.com|login\.kraamhulp\.online/, route => route.abort());
+    await page.context().route(/google\.com|login\.kraamapp\.nl/, route => route.abort());
     await page.goto('/index.html');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.goto('/index.html?demo');
