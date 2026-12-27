@@ -128,7 +128,7 @@ test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page })
 test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 5, log: [zw('wee', 40, 35), zw('wee', 25, 30), zw('wee', 12, 40)] }));
   const lijn = page.locator('#bevaltijdlijn');
-  await expect(lijn.locator('button')).toHaveText(['Begin', 'Ontsluiting', 'Persen', 'Geboorte']);
+  await expect(lijn.locator('.fasen button')).toHaveText(['Begin', 'Ontsluiting', 'Persen', 'Geboorte']);
   await expect(lijn).toContainText('Eerste wee');
   await expect(lijn).toContainText('40 min geleden');
   await expect(lijn.locator('.nu')).toHaveCount(0);   // bij het begin niet zeggen waar je bent, dat zou onterecht geruststellen
@@ -143,6 +143,38 @@ test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) 
   await expect(lijn).toContainText('verschilt per ziekenhuis');
   await lijn.getByRole('button', { name: 'Begin' }).click();
   await expect(lijn).toContainText('Bij een meerling bel je nu al');
+  expect(errors).toEqual([]);
+});
+
+test('ontsluiting noteren: centimeters bij de tijdlijn, wijzigen en verwijderen', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 5 }));
+  const lijn = page.locator('#bevaltijdlijn'), noteer = async cm => {
+    await lijn.getByRole('button', { name: '+ Ontsluiting noteren' }).click();
+    await page.getByLabel('Centimeters (0 tot 10)').fill(cm);
+    await page.getByRole('button', { name: 'Opslaan' }).click();
+  };
+  await naarBevalling(page);
+  await noteer('');
+  await expect(page.locator('#toast')).toContainText('0 tot 10');
+  await page.getByLabel('Centimeters (0 tot 10)').fill('12');
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#toast')).toContainText('0 tot 10');
+  await page.getByLabel('Centimeters (0 tot 10)').fill('3');
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(lijn.locator('.cms')).toContainText('3 cm');
+  await expect(lijn.locator('.nu')).toHaveCount(0);   // onder 5 cm zegt de app niet in welke fase je bent
+  await noteer('6');
+  await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
+  await noteer('10');
+  await expect(lijn.locator('.nu')).toHaveText('Persen');
+  await expect(lijn).toContainText('persdrang');
+  await expect(lijn.locator('.cms button')).toHaveText([/ 3 cm/, / 6 cm/, / 10 cm/]);
+  await lijn.locator('.cms button').last().click();
+  page.on('dialog', d => d.accept());
+  await page.locator('#dlg').getByRole('button', { name: /Verwijder/ }).click();
+  await expect(lijn.locator('.cms button')).toHaveCount(2);
+  await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
+  expect((await queued(page)).length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 

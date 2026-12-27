@@ -114,6 +114,7 @@
   .wee-blok { fill:var(--accent); } .wee-in { fill:var(--card); font-size:11px; font-weight:600; } .wee-maat { stroke:var(--muted); stroke-width:1.5; fill:none; }
   .weeoordeel { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; font-size:.95rem; } .weeoordeel p { margin:0 0 8px; } .weeoordeel p:last-child { margin:8px 0 0; }
   #bevaltijdlijn { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+  .cms { display:flex; flex-wrap:wrap; gap:4px 16px; } #bevaltijdlijn .cms button { padding:4px 0; font-weight:normal; font-size:.9rem; color:var(--text); min-height:36px; }
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
   .fasen i { display:block; height:8px; border-radius:4px; background:var(--accent-soft); margin-bottom:5px; } .fasen .nu i { background:var(--accent); } #bevaltijdlijn .fasen .gekozen { color:var(--text); font-weight:600; } .fasen .gekozen i { box-shadow:0 0 0 1.5px var(--accent); }
   .weeoordeel .eerst { font-size:.82rem; color:var(--muted); }
@@ -452,6 +453,7 @@ const TYPES = {
   herinnering:{ label:'Herinnering', icon:'⏰', eenheid:'' },
   wee:     { label:'Wee',     icon:'⏱️', eenheid:'sec' },
   vliezen: { label:'Vliezen gebroken', icon:'💧', eenheid:'' },
+  ontsluiting: { label:'Ontsluiting', icon:'📏', eenheid:'cm' },
   echo:    { label:'Geschat gewicht groeiecho', icon:'⚖️', eenheid:'g' },
   bloeddruk:{ label:'Bloeddruk', icon:'🩺', eenheid:'mmHg' },
   klacht:  { label:'Klacht',  icon:'🤒', eenheid:'' },
@@ -507,7 +509,7 @@ const baby = () => S.babies.find(b => b.babyId === S.babyId) || {};
 const MOEDER_TYPES = ['kolven','herstel','voorraad','herinnering'];
 // Van vóór de geboorte (stand Zwanger): afgeschermd zoals alles van de moeder, maar niet tussen haar gewone registraties
 const isZwanger = e => e.babyId === 'zwanger';
-const ZWANGER_TYPES = ['wee','vliezen','echo','bloeddruk','klacht'];
+const ZWANGER_TYPES = ['wee','vliezen','ontsluiting','echo','bloeddruk','klacht'];
 const isMoeder = e => MOEDER_TYPES.includes(e.type) || e.babyId === 'moeder' || isZwanger(e);
 const forBaby = (id = S.babyId) => S.log.filter(e => !isMoeder(e) && e.babyId === id);
 const forMoeder = () => S.log.filter(e => isMoeder(e) && !isZwanger(e));
@@ -1704,6 +1706,7 @@ function describe(e) {
     case 'voorraad':return `Melkvoorraad ${voorraadCode(e)} · ${w} ml · ${voorraadStatus(e)}`;
     case 'notitie': return e.notitie;
     case 'wee':     return `Wee · ${weeTijd(num(w) || 0)}`;
+    case 'ontsluiting': return `Ontsluiting ${fmtNum(num(w) || 0)} cm`;
     case 'vliezen': return `Vliezen gebroken · vruchtwater ${vruchtwater(e)[0]}`;
     case 'echo':    return `Groeiecho${d.naam ? ' ' + d.naam : ''} · geschat op ${fmtNum(w, 0)} g`;
     case 'bloeddruk':return `Bloeddruk ${w}/${d.onder}${d.pols ? ` · hartslag ${d.pols}` : ''}`;
@@ -2517,7 +2520,7 @@ function onQuick(type, opts = {}) {
 
 function openEdit(e) {
   if (e.type === 'weging') return wegenNa(e);
-  if (ZWANGER_TYPES.includes(e.type)) return { wee:openWee, vliezen:openVliezen, echo:openEcho, bloeddruk:openBloeddruk, klacht:openKlacht }[e.type](e);
+  if (ZWANGER_TYPES.includes(e.type)) return { wee:openWee, vliezen:openVliezen, ontsluiting:openOntsluiting, echo:openEcho, bloeddruk:openBloeddruk, klacht:openKlacht }[e.type](e);
   const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
   if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ','), boven:e.type === 'temp' ? tempBalk : null });
@@ -3906,7 +3909,7 @@ function viewSettings() {
 // ================== ZWANGER ==================
 // Vóór de geboorte: zolang er een uitgerekende datum is. Staat er nog geen baby in het logboek, dan toont de app alleen dit
 // scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen, zwPlacenta, zwGeslacht,
-// belWie, belNummer, belAfspraak) en in het logboek met babyId 'zwanger' (wee, vliezen, echo).
+// belWie, belNummer, belAfspraak) en in het logboek met babyId 'zwanger' (wee, vliezen, ontsluiting, echo).
 // Gewicht in gram per volle week: [week, P10, P50, P90]. Eén baby: de curve van Hadlock FP e.a. (1991), Radiology 181:129-133, die de
 // Nederlandse Kwaliteitsnorm Foetale Echoscopische Parameters (NVOG, 2026) voorschrijft, met een SD van 12,7% van de P50.
 const EFW = Array.from({ length:27 }, (_, i) => {
@@ -4057,6 +4060,21 @@ function weeRij(e, vorige) {
     h('div', { class:'txt' }, h('div', {}, `Duurde ${weeTijd(num(e.waarde) || 0)}`), tussen > 0 && tussen < 7200 ? h('small', { class:'muted' }, `Begon ${weeTussen(tussen)} na de vorige`) : null),
     h('small', { class:'meta' }, fmtTime(e.tijdstip), dagNr(e.tijdstip) === dagNr(Date.now()) ? null : [h('br'), fmtShort(e.tijdstip)]));
 }
+// Ontsluiting zoals die bij een onderzoek is gemeten; de app schat hem nooit zelf
+function openOntsluiting(e) {
+  openForm({ title:'📏 Ontsluiting', noBaby:true, intro:'Vul in wat je van de verloskundige of arts hoort.',
+    fields:[{ name:'cm', label:'Centimeters (0 tot 10)', type:'number', value:e ? String(e.waarde) : '' }, tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Hoe laat gemeten?'),
+      { name:'notitie', label:'Notitie', type:'textarea', value:e?.notitie || '' }],
+    onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
+    onSubmit:async v => {
+      const cm = num(v.cm);
+      if (String(v.cm).trim() === '' || !(cm >= 0 && cm <= 10)) return invalid('Vul 0 tot 10 centimeter in.');
+      const nieuw = { tijdstip:fromLocalInput(v.tijdstip), waarde:cm, notitie:v.notitie };
+      if (new Date(nieuw.tijdstip) > Date.now() + 6e4) return invalid('Dit tijdstip ligt in de toekomst.');
+      delete S.bevalFase;   // het balkje springt naar de fase die bij de meting hoort
+      await (e ? editEntry(e, nieuw) : zwBewaar('ontsluiting', nieuw));
+    } });
+}
 // Van de eerste wee tot de geboorte, met de eigen tijden erbij. Duur per fase: oudersvannu.nl (ontsluiting, uitdrijving, nageboorte);
 // meerling: antoniusziekenhuis.nl (Bevallen van twee of meer). Alleen bij ontsluiting staat 'past nu bij', want bij het begin zou dat onterecht geruststellen.
 // Eén balkje; tik op een stukje voor de uitleg.
@@ -4069,13 +4087,18 @@ function bevalTijdlijn() {
     ['Geboorte', '', (n > 1 ? 'Na de eerste baby kijkt de gynaecoloog hoe de volgende ligt. De placenta’s komen na de laatste baby.' : 'De placenta komt meestal na 15 tot 30 minuten.')
       + (n === 3 ? ' Of het een gewone bevalling of een keizersnede wordt, verschilt per ziekenhuis.' : n > 3 ? ' Een vierling wordt vrijwel altijd met een keizersnede geboren.' : '')],
   ];
-  const k = S.bevalFase ?? (s.opGang ? 1 : 0), [naam, duur, tekst] = fasen[k];
+  // Een meting van de afgelopen dag gaat voor het patroon van de weeën. Vanaf 5 cm heet het de actieve fase (oudersvannu.nl); daaronder zeggen we niets
+  const metingen = zwLog('ontsluiting').filter(e => Date.now() - new Date(e.tijdstip) < 864e5)
+    .sort((a, b) => new Date(b.tijdstip) - new Date(a.tijdstip) || new Date(b.aangemaakt) - new Date(a.aangemaakt)), cm = metingen.length ? num(metingen[0].waarde) : null;
+  const nu = cm >= 10 ? 2 : cm >= 5 || s.opGang ? 1 : -1, k = S.bevalFase ?? Math.max(nu, cm > 0 ? 1 : 0), [naam, duur, tekst] = fasen[k];
   const eigen = [s.patroon ? `⏱️ Eerste wee ${klok(s.begin)}, ${ago(s.begin)}` : '', v ? `💧 Vliezen gebroken ${klok(v.tijdstip)}` : ''].filter(Boolean).join(' · ');
-  return h('div', { id:'bevaltijdlijn' }, h('div', { class:'fasen' }, fasen.map(([f], i) => h('button', { type:'button', class:(i === k ? 'gekozen' : '') + (s.opGang && i === 1 ? ' nu' : ''), 'aria-pressed':String(i === k),
-      onclick:() => { S.bevalFase = i; render(); } }, h('i', {}), f))),
+  return h('div', { id:'bevaltijdlijn' }, h('div', { class:'fasen' }, fasen.map(([f], i) => h('button', { type:'button', class:(i === k ? 'gekozen' : '') + (i === nu ? ' nu' : ''), 'aria-pressed':String(i === k),
+      onclick:() => { S.bevalFase = i; render(); } }, h('i', cm > 0 && i === 1 ? { style:`background:linear-gradient(90deg, var(--accent) ${cm * 10}%, var(--accent-soft) ${cm * 10}%)` } : {}), f))),
     h('p', { class:'line' }, h('b', {}, naam), duur ? ` · ${duur}` : ''),
-    s.opGang && k === 1 ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
-    h('p', { class:'line muted' }, tekst), eigen ? h('p', { class:'line' }, eigen) : null);
+    s.opGang && k === 1 && cm == null ? h('p', { class:'line' }, 'Jullie weeën passen nu hierbij. Alleen wie je onderzoekt, kan zien hoever je bent.') : null,
+    h('p', { class:'line muted' }, tekst), eigen ? h('p', { class:'line' }, eigen) : null,
+    metingen.length ? h('div', { class:'cms' }, metingen.slice(0, 6).reverse().map(e => h('button', { type:'button', class:'link', onclick:() => openOntsluiting(e) }, '📏 ', h('b', {}, `${fmtNum(num(e.waarde))} cm`), ` ${fmtTime(e.tijdstip)}`))) : null,
+    S.canEdit ? h('button', { class:'link', style:'padding:6px 0', onclick:() => openOntsluiting() }, '+ Ontsluiting noteren') : null);
 }
 function weeCard() {
   const loopt = weeLoopt(), lijst = zwLog('wee').filter(e => e.status === 'actief');
@@ -4179,7 +4202,7 @@ const zwTrim = week => week >= 28 ? 2 : week >= 13 ? 1 : 0;
 const zwWeekNu = () => Math.floor(zwDagen() / 7);
 const BEVALLING = 99;   // laatste stukje van de balk: daar staan de weeëntimer en de vliezen
 // Is het begonnen, dan staan die er altijd. De voorbeeldweeën van de demo tellen niet mee.
-const zwBegonnen = () => zwLog('vliezen').length > 0 || zwLog('wee').some(e => !String(e.id).startsWith('demo-') && Date.now() - new Date(e.tijdstip) < 12 * 36e5);
+const zwBegonnen = () => zwLog('vliezen').length > 0 || [...zwLog('wee'), ...zwLog('ontsluiting')].some(e => !String(e.id).startsWith('demo-') && Date.now() - new Date(e.tijdstip) < 12 * 36e5);
 const naarBevalling = () => { S.zwWeek = BEVALLING; render(); window.scrollTo(0, 0); };
 const zwWeek = () => S.zwWeek ?? zwWeekNu();   // de week die op de balk is gekozen
 // Wat er met de baby gebeurt. Bron: The Pregnancy Book (Public Health Agency), hoofdstuk 3
