@@ -1664,6 +1664,8 @@ function viewStats() {
     tableBtn([['plas', 'Plas'], ['poep', 'Poep']]))));
   if (has('slaap')) out.push(metId('slaap', card('😴 Slaap (uren)', avgTxt('slaap', 'uur'), trendTxt(['slaap', 'uur', true, 1]), barChart('slaap', rows, [{ key:'slaap', cls:'b-accent', d:1 }], 'uur'), tableBtn([['slaap', 'Uren', 1]]),
     h('p', { class:'muted', style:'margin:6px 0 0;font-size:.82rem' }, 'Een slaap telt mee op de dag waarop hij begon. Alleen geregistreerde slaap telt mee.'))));
+  const temp = tempAlleCard();
+  if (temp) out.push(metId('temperatuur', temp));
   return out;
 }
 
@@ -1880,6 +1882,7 @@ function aflezenKnop(f, el) {
 // (thuisarts.nl/lichaams-temperatuur). Vanaf 38 °C is het bij allebei koorts, net als in signals() en moederSignals().
 const TEMP_KOORTS = 38;
 const TEMP_MOEDER = { min:35, max:37.5 };
+const tempWoord = (t, min, max) => t >= TEMP_KOORTS ? 'koorts' : t < min ? 'laag' : t > max ? 'iets hoog' : 'normaal';
 function tempBalk(el, moeder = false) {
   const { min, max } = moeder ? TEMP_MOEDER : { min:num(S.set.tempMin), max:num(S.set.tempMax) };
   const van = Math.min(35, Math.floor(min) - 1), tot = 40, plek = t => (Math.min(tot, Math.max(van, t)) - van) / (tot - van) * 100;
@@ -1891,7 +1894,7 @@ function tempBalk(el, moeder = false) {
     streep.hidden = !goed;
     if (goed) streep.style.left = plek(t) + '%';
     uit.replaceChildren(...(!goed ? [h('span', { class:'muted' }, `Normaal is ${fmtNum(min)} tot ${fmtNum(max)} °C`)]
-      : [h('strong', {}, `${fmtNum(t, 2)} °C: ${t >= TEMP_KOORTS ? 'koorts' : t < min ? 'laag' : t > max ? 'iets hoog' : 'normaal'}`),
+      : [h('strong', {}, `${fmtNum(t, 2)} °C: ${tempWoord(t, min, max)}`),
         t >= TEMP_KOORTS ? `. Neem ${moeder ? '' : 'direct '}contact op met je verloskundige of huisarts.` : '']));
   };
   el.addEventListener('input', toon);
@@ -1901,6 +1904,127 @@ function tempBalk(el, moeder = false) {
       h('div', { class:'baan' }, zones.map(([naam, l, r]) => h('i', { class:naam, style:`flex:${r - l} 1 0` })), streep),
       h('div', { class:'schaal' }, [...new Set(zones.slice(1).map(z => z[1]))].map(t => h('span', { style:`left:${plek(t)}%` }, fmtNum(t))))),
     uit);
+}
+
+// Temperatuurgrafiek: meestal is de temperatuur goed en wordt er weinig gemeten, dus de grafiek staat er alleen als er iets te volgen is:
+// - in de afgelopen 2 dagen was een meting te hoog of te laag (dezelfde grenzen als het balkje), of
+// - er wordt opeens vaker gemeten: minstens 3 keer in 24 uur en minstens 2 keer zo vaak als in de week ervoor. In de eerste 10 levensdagen
+//   telt dat niet, want dan is vaak meten gewoon.
+// Hij begint een dag vóór de eerste afwijkende meting (hooguit een week terug) en verdwijnt vanzelf weer.
+function tempVerloop(moeder = false) {
+  const nu = Date.now(), DAG = 864e5, b = baby();
+  const { min, max } = moeder ? TEMP_MOEDER : { min:num(S.set.tempMin), max:num(S.set.tempMax) };
+  const alle = (moeder ? forMoeder() : forBaby()).filter(e => e.status === 'actief' && e.type === (moeder ? 'herstel' : 'temp'))
+    .map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(moeder ? e.details?.temp : e.waarde) })).filter(p => p.y > 0 && p.t <= nu).sort((a, z) => a.t - z.t);
+  const mis = p => p.y < min || p.y > max || p.y >= TEMP_KOORTS, afwijkend = alle.filter(mis).reverse();
+  let van;
+  if (afwijkend.length && nu - afwijkend[0].t < 2 * DAG) {
+    let eerste = afwijkend[0].t;
+    for (const p of afwijkend) { if (eerste - p.t > 2 * DAG) break; eerste = p.t; }
+    van = Math.max(eerste - DAG, nu - 7 * DAG);
+  } else {
+    const etmaal = alle.filter(p => p.t > nu - DAG).length, ervoor = alle.filter(p => p.t <= nu - DAG && p.t > nu - 8 * DAG).length / 7;
+    if (etmaal < 3 || etmaal < 2 * ervoor || (!moeder && b.geboortemoment && lifeDay(b, nu) <= 10)) return null;
+    van = nu - 2 * DAG;
+  }
+  const pts = alle.filter(p => p.t >= van);
+  return pts.length > 1 ? { pts, min, max } : null;
+}
+// Grafiek met de tijd op de liggende as, tot nu. pts: [{ t, y }], oplopend in tijd, met k = welke lijn als er meer zijn; gat: na zoveel tijd zonder meting
+// loopt de lijn niet door; ticks: [[waarde, tekst]]; lijn: stippellijnen;
+// zeg(p) = wat er boven de grafiek komt als je op een meting tikt
+function tijdGrafiek({ pts, ya, yb, ticks, band, lijn = [], pl = 34, naam, zeg, gat = Infinity }) {
+  const nu = Date.now(), UUR = 36e5, W = 340, H = 180, pr = 14, pt = 14, pb = 22;
+  const xa = Math.min(pts[0].t - (nu - pts[0].t) * 0.04, nu - 3 * UUR);
+  const sx = t => +(pl + (t - xa) / (nu - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - (y - ya) / (yb - ya)) * (H - pt - pb)).toFixed(1);
+  let g = band ? `<rect class="g-band1" x="${pl}" width="${W - pl - pr}" y="${sy(band[1])}" height="${(sy(band[0]) - sy(band[1])).toFixed(1)}"/>` : '';
+  for (const [y, l] of ticks) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${l}</text>`;
+  // Uren op de klok, met om middernacht de naam van de dag; vanaf een week alleen datums
+  const uren = (nu - xa) / UUR, stap = [1, 2, 3, 6, 12].find(x => uren / x <= 7) || 24, dagen = Math.max(1, Math.ceil(uren / 24 / 7)), d = new Date(xa);
+  for (d.setHours(0, 0, 0, 0); d.getTime() <= nu; stap < 24 ? d.setHours(d.getHours() + stap) : d.setDate(d.getDate() + dagen)) {
+    if (d.getTime() < xa) continue;
+    const X = sx(d.getTime()), l = d.getHours() ? hhmm(d) : dagen > 1 ? d.toLocaleDateString('nl-NL', { day:'numeric', month:'numeric' }) : d.toLocaleDateString('nl-NL', { weekday:'short' }).replace('.', '');
+    g += `<line class="g-grid" x1="${X}" x2="${X}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${X}" y="${H - pb + 13}" text-anchor="middle">${l}</text>`;
+  }
+  for (const y of lijn) g += `<line class="g-een" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/>`;
+  const lijnen = [...new Set(pts.map(p => p.k))], kl = k => k == null ? '' : ` k${k % 4}`, straal = pts.length > 40 ? 3 : 4;
+  for (const k of lijnen) g += `<path class="g-baby${kl(k)}" d="${pts.filter(p => p.k === k).map((p, i, l) => `${i && p.t - l[i - 1].t <= gat ? 'L' : 'M'}${sx(p.t)},${sy(p.y)}`).join('')}"/>`;
+  g += pts.map(p => `<circle class="g-dot${kl(p.k)}" cx="${sx(p.t)}" cy="${sy(p.y)}" r="${straal}"/>`).join('');
+  const box = h('div', { class:'chart' }), read = h('div', { class:'readout g-read', style:'min-height:1.3em' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${naam}, ${pts.length} metingen">${g}</svg>`;
+  const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
+  const kies = ev => {
+    const m = svg.getBoundingClientRect(), f = W / m.width, x = (ev.clientX - m.left) * f, y = (ev.clientY - m.top) * f;
+    // bij meer lijnen telt ook de hoogte mee, anders kies je de verkeerde baby
+    const ver = pts.map(p => Math.hypot(sx(p.t) - x, lijnen.length > 1 ? sy(p.y) - y : 0)), i = ver.indexOf(Math.min(...ver)), p = pts[i];
+    dots.forEach((el, j) => { el.classList.toggle('g-sel', j === i); el.setAttribute('r', j === i ? 6 : straal); });
+    read.replaceChildren(...zeg(p), ` · ${new Date(p.t) >= todayStart() ? 'vandaag ' : ''}${dagTxt(p.t)}`);
+  };
+  svg.addEventListener('click', kies);
+  svg.addEventListener('mousemove', kies);
+  return [read, box];
+}
+const legenda = (...delen) => h('div', { class:'legend' }, delen.filter(Boolean).map(([cls, l]) => h('span', {}, h('i', { class:cls }), l)));
+// Kaart van zo'n grafiek die vanzelf verschijnt. waarde: de laatste meting, t: wanneer, rest: wat er nog achter komt
+const volgCard = (id, titel, knop, { waarde, t, rest = [] }, ...inhoud) => h('section', { class:'card', id },
+  cardHead(titel, S.canEdit && knop ? h('button', { class:'link', onclick:knop }, '+ Meting') : null),
+  h('p', { class:'line' }, h('strong', {}, waarde), ` · ${[ago(t), ...rest].join(' · ')}`), ...inhoud);
+const vanWie = () => multi() ? ' · ' + babyName(S.babyId) : '';
+
+// Grafiek met legenda; extra: namen van de lijnen. Na 2 dagen zonder meting stopt de lijn, want over de tijd ertussen weten we niets
+function tempLijn(pts, min, max, extra = []) {
+  const ys = pts.map(p => p.y), ya = Math.min(36, Math.floor(Math.min(...ys))), yb = Math.max(39, Math.ceil(Math.max(...ys) + 0.2)), a = Math.max(ya, min), z = Math.min(yb, max, TEMP_KOORTS);
+  const ticks = []; for (let y = ya; y <= yb; y++) ticks.push([y, y]);
+  return [tijdGrafiek({ pts, ya, yb, ticks, band:z > a ? [a, z] : null, lijn:[TEMP_KOORTS], gat:2 * 864e5, naam:'Verloop van de temperatuur',
+      zeg:p => [h('strong', {}, `${p.k == null ? '' : p.naam + ' '}${fmtNum(p.y, 2)} °C`), ` · ${tempWoord(p.y, min, max)}`] }),
+    legenda(...extra, z > a ? ['l-band', `Normaal (${fmtNum(min)} tot ${fmtNum(max)} °C)`] : null, ['l-een', `Koorts vanaf ${TEMP_KOORTS} °C`])];
+}
+function tempCard(moeder = false) {
+  const v = tempVerloop(moeder);
+  if (!v) return null;
+  const { pts, min, max } = v, ys = pts.map(p => p.y), top = Math.max(...ys), dal = Math.min(...ys), laatst = pts[pts.length - 1];
+  return volgCard('tempverloop', `Temperatuur${moeder ? '' : vanWie()}`, () => moeder ? onQuick('herstel', { voor:'moeder' }) : onQuick('temp'),
+    { waarde:`${fmtNum(laatst.y, 2)} °C`, t:laatst.t, rest:[top > max || top >= TEMP_KOORTS ? `hoogste ${fmtNum(top, 2)} °C` : null, dal < min ? `laagste ${fmtNum(dal, 2)} °C` : null].filter(Boolean) },
+    tempLijn(pts, min, max),
+    moeder ? null : h('button', { class:'link', style:'padding:4px 0', onclick:() => goGraf('temperatuur') }, multi() ? 'Alle baby’s en eerdere metingen' : 'Eerdere metingen'));
+}
+// Vaste plek bij Grafieken: alle baby's op dezelfde tijdlijn, zodat te zien is of ze na elkaar verhoging hadden
+const TEMP_PERIODES = [[7, '1 week'], [30, '1 maand'], [91, '3 maanden'], [Infinity, 'Alles']];
+function tempAlleCard() {
+  const nu = Date.now(), DAG = 864e5, min = num(S.set.tempMin), max = num(S.set.tempMax), meer = multi();
+  const alle = S.babies.flatMap((b, k) => forBaby(b.babyId).filter(e => e.type === 'temp' && e.status === 'actief' && num(e.waarde) > 0)
+    .map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(e.waarde), k:meer ? k : undefined, naam:b.naam || 'Baby' }))).filter(p => p.t <= nu).sort((a, z) => a.t - z.t);
+  if (!alle.length) return null;
+  // begint op 30 dagen, of langer als er daarin niets is gemeten
+  const dagen = S.tempDagen || TEMP_PERIODES.slice(1).find(([d]) => nu - alle[alle.length - 1].t < d * DAG)[0], pts = alle.filter(p => nu - p.t < dagen * DAG);
+  // Verhoging: metingen boven normaal van één baby, met hooguit 2 dagen ertussen
+  const keren = [];
+  for (const p of pts) if (p.y > max || p.y >= TEMP_KOORTS) {
+    const v = keren.findLast(x => x.k === p.k);
+    if (v && p.t - v.tot <= 2 * DAG) { v.tot = p.t; v.top = Math.max(v.top, p.y); } else keren.push({ k:p.k, naam:p.naam, van:p.t, tot:p.t, top:p.y });
+  }
+  const dag = t => new Date(t).toLocaleDateString('nl-NL', { day:'numeric', month:'short' });
+  return card('🌡️ Temperatuur' + (meer ? ' van alle baby’s' : ''),
+    h('div', { class:'seg' }, TEMP_PERIODES.map(([d, l]) => h('button', { class:d === dagen ? 'active' : '', onclick:() => { S.tempDagen = d; render(); } }, l))),
+    pts.length ? tempLijn(pts, min, max, meer ? S.babies.map((b, k) => pts.some(p => p.k === k) ? ['k' + k % 4, b.naam || 'Baby'] : null) : []) : h('p', { class:'muted' }, 'Geen metingen in deze periode.'),
+    keren.length ? [h('p', { class:'line', style:'margin-top:10px' }, h('strong', {}, 'Verhoging')), keren.slice(-8).map(v => h('p', { class:'line' },
+      `${meer ? v.naam + ': ' : ''}${dag(v.van)}${dag(v.tot) === dag(v.van) ? '' : ' tot ' + dag(v.tot)}, hoogste ${fmtNum(v.top, 2)} °C`))]
+      : pts.length ? h('p', { class:'note' }, 'Geen verhoging in deze periode.') : null);
+}
+
+// Gewicht zolang de laatste weging onder het geboortegewicht ligt; na de eerste 6 weken alleen met een weging van de afgelopen 2 weken
+function onderGeboorteCard(b) {
+  const g = num(b.geboortegewicht), DAG = 864e5, geb = new Date(b.geboortemoment || NaN).getTime();
+  if (!(g > 0 && geb > 0)) return null;
+  const w = forBaby(b.babyId).filter(e => e.type === 'gewicht' && e.status === 'actief' && num(e.waarde) > 0).map(e => ({ t:new Date(e.tijdstip).getTime(), y:num(e.waarde) })).filter(p => p.t > geb && p.t <= Date.now()).reverse();
+  const laatst = w[w.length - 1];
+  if (!laatst || laatst.y >= g || (!eersteWeken(b.babyId) && Date.now() - laatst.t > 14 * DAG)) return null;
+  const pts = [{ t:geb, y:g, geboorte:true }, ...w], grens = g * (1 - num(S.set.gewichtVerliesPct) / 100), ys = pts.map(p => p.y);
+  const laag = Math.min(grens, ...ys), hoog = Math.max(...ys), stap = [50, 100, 200, 500].find(x => (hoog - laag) / x <= 5) || 1000, ya = Math.floor((laag - 20) / stap) * stap, yb = Math.ceil((hoog + 20) / stap) * stap;
+  const ticks = []; for (let y = ya; y <= yb; y += stap) ticks.push([y, y]);
+  return volgCard('gewichtverloop', 'Gewicht' + vanWie(), () => onQuick('gewicht'), { waarde:`${fmtNum(laatst.y, 0)} g`, t:laatst.t, rest:[`${pct(laatst.y, g)} sinds de geboorte`] },
+    tijdGrafiek({ pts, ya, yb, ticks, pl:38, band:[grens, g], lijn:[g], naam:'Gewicht sinds de geboorte', zeg:p => [h('strong', {}, `${fmtNum(p.y, 0)} g`), p.geboorte ? ' · geboorte' : ` · ${pct(p.y, g)}`] }),
+    legenda(['l-een', `Geboortegewicht (${fmtNum(g, 0)} g)`], ['l-band', `Tot ${fmtNum(num(S.set.gewichtVerliesPct))}% eronder`]));
 }
 
 // Fleshulp: gewicht × ml per kilo ÷ voedingen. De app stelt zelf geen ml per kilo voor; dat vul je in zoals het is afgesproken.
@@ -2635,6 +2759,7 @@ function viewToday() {
   const sig = signals().filter(x => !x.dup);
   const sigDanger = sig.filter(x => x.lvl === 'danger');
   if (sigDanger.length) out.push(card(null, fullSig(sigDanger), h('small', { class:'muted' }, 'Signalen zijn een hulpmiddel en geen medisch advies.')));
+  out.push(tempCard());
 
   // Herinneringen die nu aan de beurt zijn staan bovenaan, de rest verderop
   const herNu = herDue().some(e => !herMoeder(e));
@@ -2700,6 +2825,7 @@ function viewToday() {
     luiers,
     sigLine(sig.filter(x => x.lvl !== 'danger')),
     vacRegel(bb)));
+  out.push(onderGeboorteCard(bb));
 
   // Vitamines: één regel per vitamine; bij een tweeling staan alle baby's in dezelfde kaart,
   // zodat je ze zonder wisselen per baby kunt afvinken
@@ -2751,7 +2877,7 @@ function viewMoeder() {
         [['kolven', '🥛', 'Kolven'], ['herstel', '❤️‍🩹', 'Herstel'], ['medicijn', '💉', 'Medicijn'], ['voorraad', '🧊', 'Voorraad']].map(([k, i, l]) =>
           h('button', { onclick:() => onQuick(k, { voor:'moeder' }) }, `${i} ${l}`))) : null,
       sigLine(msig.filter(x => x.lvl !== 'danger' && !x.med))),
-    voorraadCard(), herNu ? null : her, kolfCard(),
+    tempCard(true), voorraadCard(), herNu ? null : her, kolfCard(),
     lijst.length ? card(null, cardHead('Registraties', lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.moederAlles = !alles; render(); } }, alles ? 'Minder tonen' : 'Alles bekijken') : null),
       h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:() => openExport(true) }, '📄 Overzicht afdrukken of als PDF opslaan'),
       alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null, ...zwTerugCards()];
