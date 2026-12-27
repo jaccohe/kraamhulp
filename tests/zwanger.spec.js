@@ -614,7 +614,7 @@ test('per trimester bij een meerling: eigen teksten en planning, ook per placent
   // de balk loopt tot de gemiddelde week van de geboorte, plus het stukje Bevalling
   const balk = page.getByLabel('Week bekijken');
   await expect(balk).toHaveAttribute('max', '44');
-  await expect(page.locator('#zwgemiddeld')).toContainText('rond 37 weken geboren, dus rond ');
+  await expect(page.locator('#zwgemiddeld')).toContainText('rond 37 weken geboren');
   await expect(trim).not.toContainText('klossen');
   await expect(trim).toContainText('eigen placenta’s. Delen ze er een?');
   expect((await plan())['Bevalling']).toEqual([37, 38]);
@@ -703,5 +703,27 @@ test('na de geboorte: echo’s en wegingen in één grafiek, en of de baby bijtr
   await expect(g.locator('.readout')).toContainText('Geschat bij de echo');
   await page.getByRole('button', { name: 'Lengte', exact: true }).click();   // alleen bij gewicht
   await expect(page.getByRole('button', { name: 'Met echo’s' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('aftellen bij een meerling: naar de gemiddelde week, met de uitgerekende datum eronder', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 130, set: { zwAantal: '3' } }));   // 21 weken en 3 dagen
+  const tel = page.locator('#zwgemiddeld'), zet = (dagen, n) => page.evaluate(([d, n]) => { S.set.uitgerekend = d; S.set.zwAantal = n; render(); }, [datum(dagen), n]);
+  await expect(page.locator('#view')).toContainText('21 weken en 3 dagen');
+  await expect(tel).toContainText('Gemiddeld nog 88 dagen, rond');
+  await expect(tel).toContainText('Een drieling wordt gemiddeld rond 34 weken geboren');
+  await expect(tel).toContainText('Uitgerekend (40 weken): ');
+  await expect(page.locator('#view')).not.toContainText('130');
+  await zet(130, '2');
+  await expect(tel).toContainText('Gemiddeld nog 109 dagen');
+  await zet(43, '3');
+  await expect(tel).toContainText('Gemiddeld nog 1 dag,');
+  await zet(42, '3');
+  await expect(tel).toContainText('Gemiddeld is vandaag de dag');
+  await zet(39, '3');
+  await expect(tel).toContainText('Al 3 dagen langer dan gemiddeld');
+  await zet(130, '1');   // één baby: zoals het was
+  await expect(tel).toHaveCount(0);
+  await expect(page.locator('#view')).toContainText('nog 130 dagen');
   expect(errors).toEqual([]);
 });

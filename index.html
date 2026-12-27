@@ -4620,15 +4620,22 @@ function openGeboren() {
           S.view = 'vandaag'; selectBaby('zwanger'); } });
     } });
 }
+const zwDagTxt = n => `${n} ${n === 1 ? 'dag' : 'dagen'}`;
+const zwUitgerekend = () => new Date(S.set.uitgerekend + 'T12:00').toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' });
+// Een meerling komt meestal ruim voor de uitgerekende datum: tel af naar de gemiddelde week (keuze van Jacco), met 40 weken er klein onder
+function zwAftellen(n, d) {
+  const nog = ZW_GEBOREN[n] * 7 - d;
+  return h('div', { id:'zwgemiddeld' },
+    h('p', { style:'margin:0' }, nog > 0 ? ['Gemiddeld nog ', h('b', {}, zwDagTxt(nog)), `, rond ${zwDatum(ZW_GEBOREN[n] * 7, 'long')}`]
+      : nog === 0 ? 'Gemiddeld is vandaag de dag' : ['Al ', h('b', {}, zwDagTxt(-nog)), ' langer dan gemiddeld']),
+    h('p', { class:'muted', style:'margin:2px 0 0;font-size:.82rem' }, `Een ${MEERLING[n].toLowerCase()} wordt gemiddeld rond ${ZW_GEBOREN[n]} weken geboren, maar het kan ook eerder of later. Uitgerekend (40 weken): ${zwUitgerekend()}.`));
+}
 function viewZwanger() {
-  const d = zwDagen(), over = d - 280, sig = zwSignals();
+  const n = zwAantal(), d = zwDagen(), over = d - 280, sig = zwSignals();
   const stand = card(null, cardHead(zwAantal() > 1 ? `Zwanger · ${MEERLING[zwAantal()].toLowerCase()}` : 'Zwanger', S.canEdit ? h('button', { class:'link', onclick:openZwanger }, 'Wijzigen') : null),
     h('strong', { style:'display:block;font-size:1.6rem' }, zwDuur(d)),
-    h('p', { class:'muted', style:'margin:0' }, `Uitgerekend op ${new Date(S.set.uitgerekend + 'T12:00').toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' })} · `
-      + (over > 0 ? `${over} ${over === 1 ? 'dag' : 'dagen'} geleden` : !over ? 'dat is vandaag' : `nog ${-over} ${over === -1 ? 'dag' : 'dagen'}`)),
-    // een meerling komt meestal eerder dan de uitgerekende datum
-    zwAantal() > 1 ? h('p', { class:'muted', id:'zwgemiddeld', style:'margin:4px 0 0' }, `Een ${MEERLING[zwAantal()].toLowerCase()} wordt gemiddeld rond ${ZW_GEBOREN[zwAantal()]} weken geboren`
-      + (d < ZW_GEBOREN[zwAantal()] * 7 ? `, dus rond ${zwDatum(ZW_GEBOREN[zwAantal()] * 7, 'long')}.` : '.')) : null,
+    n > 1 ? zwAftellen(n, d) : h('p', { class:'muted', style:'margin:0' }, `Uitgerekend op ${zwUitgerekend()} · `
+      + (over > 0 ? `${zwDagTxt(over)} geleden` : !over ? 'dat is vandaag' : `nog ${zwDagTxt(-over)}`)),
     // niet voor meelezers: misschien is het nog een verrassing
     S.canEdit && (S.set.zwGeslacht || (zwAantal() > 1 && S.set.zwNamen)) ? h('p', { id:'zwgeslacht', style:'margin:4px 0 0' }, Array.from({ length:zwAantal() }, (_, i) => !zwGeslacht(i) ? (zwAantal() > 1 && zwEigenNaam(i) ? zwWie(i) : '')
       : `${zwAantal() > 1 || zwEigenNaam(i) ? zwWie(i) + ': ' : 'Het wordt een '}${zwGeslacht(i) === 'm' ? 'jongen' : 'meisje'}`).filter(Boolean).join(' · ')) : null,
