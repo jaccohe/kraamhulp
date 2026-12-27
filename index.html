@@ -2183,7 +2183,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
-    if (f.kop) return h('h3', { style:'text-transform:none;margin:8px 0 0' }, f.kop);
+    if (f.kop) return h('div', {}, h('h3', { style:'text-transform:none;margin:8px 0 0' }, f.kop), f.tekst ? h('p', { class:'muted', style:'margin:0' }, f.tekst) : null);
     let el;
     if (f.type === 'select') el = h('select', {}, f.options.map(([v, l]) => h('option', { value:v }, l)));
     else if (f.type === 'textarea') el = h('textarea', { rows:3 });
@@ -3116,6 +3116,11 @@ const kpiBox = (main, sub, z, none) => h('div', { class:'kpi' },
 
 // De groeiecho's van deze baby, bewaard bij het invullen van de geboorte: Instellingen echo_<babyId> = uitgerekend|aantal|welke baby|placenta.
 // voor: alleen in de demo, waar er naast de baby's ook een zwangerschap loopt.
+// Welke letter had deze baby van een meerling op de echo? Onthouden bij de geboorte (zie openGeboren)
+function echoLetter(b) {
+  const [, n, i] = String(S.set['echo_' + b.babyId] || '').split('|');
+  return Number(n) > 1 ? `baby ${'ABCD'[i]} op de echo` : '';
+}
 function echosVan(b) {
   const [datum, n, kind, placenta] = String(S.set['echo_' + b.babyId] || '').split('|');
   if (!datum || !b.geboortemoment) return null;
@@ -3950,6 +3955,8 @@ const zwAantal = () => Math.min(4, Math.max(1, Math.round(num(S.set.zwAantal)) |
 const MEERLING = ['', 'Eén baby', 'Tweeling', 'Drieling', 'Vierling'];
 const zwEigenNaam = i => String(S.set.zwNamen || '').split(',')[i]?.trim() || '';
 const zwNaam = i => zwEigenNaam(i) || (zwAantal() > 1 ? `Baby ${'ABCD'[i]}` : 'Baby');
+// De letter van de echo blijft bij de naam staan, anders weet je bij de geboorte niet meer wie A, B of C was
+const zwWie = i => zwAantal() > 1 && zwEigenNaam(i) ? `Baby ${'ABCD'[i]} (${zwEigenNaam(i)})` : zwNaam(i);
 const zwGeslacht = i => String(S.set.zwGeslacht || '').split(',')[i] || '';   // tijdens de zwangerschap ingevuld; alleen ouders zien het
 const belZiekenhuis = () => (S.set.belWie || (zwAantal() > 1 ? 'ziekenhuis' : '')) === 'ziekenhuis';   // bij een meerling loopt de zorg via het ziekenhuis
 const belWie = () => belZiekenhuis() ? 'het ziekenhuis' : 'je verloskundige';
@@ -4326,7 +4333,7 @@ function zwTrimCard() {
 function openEcho(e) {
   const n = zwAantal(), kind = e?.details?.kind || 0;
   openForm({ title:'⚖️ Geschat gewicht van groeiecho', noBaby:true, intro:'Vul dit alleen in als je bij de echo een geschat gewicht hebt gekregen.',
-    fields:[n > 1 ? { name:'kind', label:'Welke baby?', type:'select', value:String(kind), options:Array.from({ length:n }, (_, i) => [String(i), zwNaam(i)]) } : null,
+    fields:[n > 1 ? { name:'kind', label:'Welke baby?', type:'select', value:String(kind), options:Array.from({ length:n }, (_, i) => [String(i), zwWie(i)]) } : null,
       { name:'gram', label:'Geschat gewicht (gram)', type:'number', value:e ? String(e.waarde) : '', focus:!e },
       tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Datum van de echo')],
     onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
@@ -4367,7 +4374,7 @@ function echoGrafiek(echos) {
     eind.forEach((p, i) => { if (i) p.y = Math.max(p.y, eind[i - 1].y + 12); });
     const over = eind[eind.length - 1].y - (H - pb);
     if (over > 0) for (const p of eind) p.y -= over;
-    for (const p of eind) g += `<text class="g-naam" x="${p.x}" y="${p.y}">${esc(zwNaam(p.k).slice(0, 8))}</text>`;
+    for (const p of eind) g += `<text class="g-naam" x="${p.x}" y="${p.y}">${esc((n > 1 && zwEigenNaam(p.k) ? 'ABCD'[p.k] + ' ' + zwEigenNaam(p.k) : zwNaam(p.k)).slice(0, 8))}</text>`;
   }
   const box = h('div', { class:'chart' });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Geschat gewicht per zwangerschapsweek">${g}</svg>`;
@@ -4378,13 +4385,13 @@ function echoGrafiek(echos) {
     const ver = pts.map(p => Math.hypot(sx(p.x) - x, sy(p.y) - y)), i = ver.indexOf(Math.min(...ver)), p = pts[i], r = ref.find(q => q[0] === Math.floor(p.x));
     dots.forEach((d, j) => { d.classList.toggle('g-sel', j === i); d.setAttribute('r', j === i ? 6 : 4); });
     svg.append(dots[i]);
-    read.replaceChildren(h('strong', {}, `${n > 1 ? zwNaam(p.k) + ': ' : ''}${fmtNum(p.y, 0)} gram`), ` · ${fmtShort(p.t)} · ${zwDuur(zwDagen(p.t))}`,
+    read.replaceChildren(h('strong', {}, `${n > 1 ? zwWie(p.k) + ': ' : ''}${fmtNum(p.y, 0)} gram`), ` · ${fmtShort(p.t)} · ${zwDuur(zwDagen(p.t))}`,
       r ? h('br') : '', r ? h('span', { class:'muted' }, `Gemiddeld bij ${r[0]} weken: ${n > 1 ? '' : 'ongeveer '}${zwGewicht(r[2])}${n > 1 ? `, bij één baby ${zwGewicht(eenling(r[0]))}` : ''}`) : '');
   };
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
   return h('div', { class:'echograf', style:'margin-top:14px' }, read, box, h('div', { class:'legend' },
-    n > 1 ? reeksen.map((p, k) => p.length ? h('span', {}, h('i', { class:'k' + k }), zwNaam(k)) : null) : h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'),
+    n > 1 ? reeksen.map((p, k) => p.length ? h('span', {}, h('i', { class:'k' + k }), zwWie(k)) : null) : h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'),
     ref.length > 1 ? [h('span', {}, h('i', {}), `Gemiddeld (${zwRef().naam})`), een.length > 1 ? h('span', {}, h('i', { class:'l-een' }), 'Gemiddeld (één baby)') : null, h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')] : null));
 }
 function zwGroeiCard() {
@@ -4399,7 +4406,7 @@ function zwGroeiCard() {
       : h('p', { class:'muted', style:'margin:0' }, `Vanaf ${ref.rows[0][0]} weken zie je hier hoe zwaar een baby${n > 1 ? ` van een ${MEERLING[n].toLowerCase()}` : ''} gemiddeld is.`),
     echoGrafiek(echos),
     lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.map(e => h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
-      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(e.details?.kind || 0) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
+      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwWie(e.details?.kind || 0) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
         h('small', { class:'muted' }, `${fmtShort(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}`))))) : null,
     echos.length > max ? h('button', { class:'link', onclick:() => { S.echoAlles = !S.echoAlles; render(); } }, S.echoAlles ? 'Minder tonen' : `Alle ${echos.length} tonen`) : null,
     lijst.length ? h('p', { class:'note' }, 'Een echo weegt niet: het gewicht wordt berekend uit de maten van je baby en kan 15 tot 20% afwijken.'
@@ -4514,6 +4521,7 @@ function klachtCard() {
 function zwVelden(alle) {
   const n = Number(alle.zwAantal.value), namen = alle.zwNamen.value.split(',').map(x => x.trim());
   alle.zwPlacenta.closest('label').hidden = n !== 2;
+  alle.zwNamen.closest('label').firstChild.textContent = n > 1 ? `Namen (mag leeg; op volgorde van baby ${['A en B', 'A, B en C', 'A, B, C en D'][n - 2]}, met een komma ertussen)` : 'Naam (mag leeg)';
   for (let i = 0; i < 4; i++) {
     const lab = alle['geslacht' + i].closest('label');
     lab.hidden = i >= n;
@@ -4539,11 +4547,17 @@ function openZwanger() {
   zwVelden(velden);
 }
 const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'', zwPlacenta:'', zwGeslacht:'' };
+// Waaraan je bij de geboorte ziet welke baby het is: het geslacht en het laatste geschatte gewicht
+function zwHerken(i) {
+  const g = zwGeslacht(i), e = zwLog('echo').find(x => (x.details?.kind || 0) === i);
+  return [g && (g === 'm' ? 'Jongen' : 'Meisje'), e && `${g ? 'l' : 'L'}aatste echo ongeveer ${fmtNum(e.waarde, 0)} gram`].filter(Boolean).join(' · ');
+}
 function openGeboren() {
   const n = zwAantal(), nu = toLocalInput();
   openForm({ title:n > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren', noBaby:true,
-    intro:`Gefeliciteerd! ${S.babies.length ? 'Hierna staat je baby bovenin naast ' + S.babies.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1') : 'Hierna wordt dit de gewone app'}. Wat je nog niet weet, vul je later aan bij Instellingen.`,
-    fields:Array.from({ length:n }, (_, i) => [n > 1 ? { kop:zwNaam(i) } : null,
+    intro:`Gefeliciteerd! ${S.babies.length ? 'Hierna staat je baby bovenin naast ' + S.babies.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1') : 'Hierna wordt dit de gewone app'}. Wat je nog niet weet, vul je later aan bij Instellingen.`
+      + (n > 1 ? ' De letters zijn die van de echo, en de volgorde bij de geboorte kan anders zijn. Twijfel je wie wie is? Vraag het in het ziekenhuis.' : ''),
+    fields:Array.from({ length:n }, (_, i) => [n > 1 ? { kop:zwWie(i), tekst:zwHerken(i) } : null,
       { name:'naam' + i, label:'Naam', type:'text', value:zwEigenNaam(i) },
       { name:'moment' + i, label:'Geboren op', type:'datetime', value:nu },
       { name:'gewicht' + i, label:'Geboortegewicht (gram, mag later)', type:'number' },
@@ -4587,8 +4601,8 @@ function viewZwanger() {
     zwAantal() > 1 ? h('p', { class:'muted', id:'zwgemiddeld', style:'margin:4px 0 0' }, `Een ${MEERLING[zwAantal()].toLowerCase()} wordt gemiddeld rond ${ZW_GEBOREN[zwAantal()]} weken geboren`
       + (d < ZW_GEBOREN[zwAantal()] * 7 ? `, dus rond ${zwDatum(ZW_GEBOREN[zwAantal()] * 7, 'long')}.` : '.')) : null,
     // niet voor meelezers: misschien is het nog een verrassing
-    S.canEdit && S.set.zwGeslacht ? h('p', { id:'zwgeslacht', style:'margin:4px 0 0' }, Array.from({ length:zwAantal() }, (_, i) => zwGeslacht(i) &&
-      `${zwAantal() > 1 || zwEigenNaam(i) ? zwNaam(i) + ': ' : 'Het wordt een '}${zwGeslacht(i) === 'm' ? 'jongen' : 'meisje'}`).filter(Boolean).join(' · ')) : null,
+    S.canEdit && (S.set.zwGeslacht || (zwAantal() > 1 && S.set.zwNamen)) ? h('p', { id:'zwgeslacht', style:'margin:4px 0 0' }, Array.from({ length:zwAantal() }, (_, i) => !zwGeslacht(i) ? (zwAantal() > 1 && zwEigenNaam(i) ? zwWie(i) : '')
+      : `${zwAantal() > 1 || zwEigenNaam(i) ? zwWie(i) + ': ' : 'Het wordt een '}${zwGeslacht(i) === 'm' ? 'jongen' : 'meisje'}`).filter(Boolean).join(' · ')) : null,
     zwBalk(),
     DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null,
     DEMO && !S.oefenen ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => oefenBevalling() }, '▶️ Oefen de bevalling') : null);   // staat in demo.js
@@ -4615,7 +4629,7 @@ function bevalVerloop(g) {
     ...(wee.length ? [[tijd(wee[0]), '⏱️', 'Eerste wee die is bijgehouden']] : []),
     ...bij.filter(e => e.type === 'vliezen').map(e => [tijd(e), '💧', `Vliezen gebroken, vruchtwater ${vruchtwater(e)[1].toLowerCase()}`, e.notitie]),
     ...bij.filter(e => e.type === 'ontsluiting').map(e => [tijd(e), '🏥', ontsluitingTxt(e) || 'Notitie', e.notitie]),
-    ...kind.map(({ b, t }) => [t, '👶', `${b.naam} geboren`, b.geboortegewicht ? `${fmtNum(num(b.geboortegewicht), 0)} gram` : '']),
+    ...kind.map(({ b, t }) => [t, '👶', `${b.naam} geboren`, [echoLetter(b), b.geboortegewicht ? `${fmtNum(num(b.geboortegewicht), 0)} gram` : ''].filter(Boolean).join(' · ')]),
   ].sort((a, b) => a[0] - b[0]);
   return h('section', { class:'card', id:'bevalverloop' }, h('details', { class:'fold', open:S.verloopOpen || null }, h('summary', { onclick:ev => { S.verloopOpen = !ev.target.closest('details').open; } }, h('h2', {}, 'Zo ging de bevalling')),
     kind.length ? h('p', {}, 'Van het eerste moment tot ', kind.length > 1 ? 'de eerste baby ' : `de geboorte van ${kind[0].b.naam} `, h('b', {}, dur(kind[0].t - begin)),

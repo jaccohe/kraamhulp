@@ -249,13 +249,15 @@ test('drieling: echo per baby, eigen gemiddelde, en in één keer geboren', asyn
   await expect(kaart(page, 'Groei')).toContainText('ongeveer 1,9 kg');
   await expect(kaart(page, 'Groei')).toContainText('188 drielingen');
   await page.getByRole('button', { name: 'Geschat gewicht van groeiecho' }).click();
-  await expect(page.getByLabel('Welke baby?').locator('option')).toHaveText(['Fien', 'Mees', 'Baby C']);
+  await expect(page.getByLabel('Welke baby?').locator('option')).toHaveText(['Baby A (Fien)', 'Baby B (Mees)', 'Baby C']);
   await page.getByLabel('Welke baby?').selectOption('2');
   await page.getByLabel('Geschat gewicht (gram)').fill('1850');
   await page.getByRole('button', { name: 'Opslaan' }).click();
   await expect(kaart(page, 'Groei')).toContainText('Baby C: geschat op 1.850 gram');
   await expect(kaart(page, 'Groei')).toContainText('15 tot 20% afwijken');
   await page.getByRole('button', { name: 'De baby’s zijn geboren' }).click();
+  await expect(page.locator('#dlg h3')).toHaveText(['Baby A (Fien)', 'Baby B (Mees)', 'Baby C']);   // de letter van de echo blijft te herkennen
+  await expect(page.locator('#dlg h3').nth(2).locator('xpath=..')).toContainText('Laatste echo ongeveer 1.850 gram');
   await page.getByRole('button', { name: 'Opslaan' }).click();
   await expect(page.locator('#toast')).toContainText('naam van Baby C');
   await page.getByLabel('Naam').nth(2).fill('Saar');
@@ -369,14 +371,14 @@ test('geslacht per baby al tijdens de zwangerschap', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 28, set: { zwAantal: '2', zwNamen: 'Noor' } }));
   await zonderGoogle(page);
   const dlg = page.locator('#dlg'), set = () => page.evaluate(() => S.set.zwGeslacht);
-  await expect(page.locator('#zwgeslacht')).toHaveCount(0);
+  await expect(page.locator('#zwgeslacht')).toHaveText('Baby A (Noor)');
   await page.getByRole('button', { name: 'Wijzigen' }).first().click();
   await expect(dlg.getByLabel(/^Geslacht/)).toHaveCount(4);
   await expect(dlg.locator('label:visible', { hasText: /^Geslacht/ })).toHaveCount(2);
-  await dlg.getByLabel(/^Naam/).fill('Noor, Bram');
+  await dlg.getByLabel(/^Namen/).fill('Noor, Bram');
   await dlg.getByLabel('Geslacht van Bram').selectOption('m');
   await dlg.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(page.locator('#zwgeslacht')).toHaveText('Bram: jongen');
+  await expect(page.locator('#zwgeslacht')).toHaveText('Baby A (Noor) · Baby B (Bram): jongen');
   expect(await set()).toBe(',m');
   // staat klaar bij de geboorte, en komt terug bij ongedaan maken
   await page.getByRole('button', { name: 'De baby’s zijn geboren' }).click();
@@ -386,7 +388,7 @@ test('geslacht per baby al tijdens de zwangerschap', async ({ page }) => {
   await expect(page.locator('#babybar')).toContainText('Bram');
   expect(await page.evaluate(() => [S.babies.map(b => b.geslacht), S.set.zwGeslacht])).toEqual([['', 'm'], '']);
   await page.locator('#toast button').click();
-  await expect(page.locator('#zwgeslacht')).toHaveText('Bram: jongen');
+  await expect(page.locator('#zwgeslacht')).toHaveText('Baby A (Noor) · Baby B (Bram): jongen');
   // één baby zonder naam; een meelezer ziet het niet
   await page.evaluate(() => { Object.assign(S.set, { zwAantal: '1', zwNamen: '', zwGeslacht: 'v' }); render(); });
   await expect(page.locator('#zwgeslacht')).toHaveText('Het wordt een meisje');

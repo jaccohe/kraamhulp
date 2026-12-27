@@ -227,15 +227,16 @@ function oefenBevalling() {
   const weeen = lijst => { for (const [min, sec] of lijst) { const iso = new Date(Date.now() - min * MIN).toISOString();
     S.log.push({ id:uid(), tijdstip:iso, babyId:'zwanger', type:'wee', waarde:sec, eenheid:TYPES.wee.eenheid, details:{}, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); } S.log.sort(byTimeDesc); };
   let gemeten = 0, n = 1;
-  const echos = S.log.filter(e => e.babyId === 'zwanger' && e.type === 'echo'), afspraak = S.set.belAfspraak;
-  // Waar is de moeder zwanger van? Standaard één baby (keuze van Jacco). De weken passen erbij: een meerling komt eerder. De voorbeeldecho's zijn van een tweeling
+  const echos = S.log.filter(e => e.babyId === 'zwanger' && e.type === 'echo'), echos3 = [[24, 1450, 1330, 1510], [3, 1990, 1810, 2080]].flatMap(([d, ...g]) => g.map((w, kind) => {
+    const iso = new Date(Date.now() - d * 864e5).toISOString(); return { ...echos[0], id:uid(), tijdstip:iso, aangemaakt:iso, waarde:w, details:{ kind } }; })), afspraak = S.set.belAfspraak;
+  // Waar is de moeder zwanger van? Standaard één baby (keuze van Jacco). De weken passen erbij: een meerling komt eerder. Bij één baby zonder echo's
   const zwangerVan = aantalBabys => {
     n = aantalBabys;
     const nogDagen = [0, 5, 19, 46][n];   // 39 weken en 2 dagen, 37 weken en 2 dagen, 33 weken en 3 dagen
     S.set = { ...S.set, uitgerekend:toLocalInput(new Date(Date.now() + nogDagen * 864e5)).slice(0, 10), zwAantal:String(n), zwPlacenta:n === 2 ? 'eigen' : '',
       zwNamen:['Noor', 'Sem', 'Liv'].slice(0, n).join(','), zwGeslacht:['v', 'm', 'v'].slice(0, n).join(','), belWie:n > 1 ? 'ziekenhuis' : 'verloskundige',
       belAfspraak:['', 'Als de weeën een uur lang om de 5 minuten komen, ook ’s nachts.', afspraak, 'Bij elke wee of als je twijfelt, ook ’s nachts.'][n] };
-    S.log = [...S.log.filter(e => !echos.includes(e)), ...(n === 2 ? echos : [])].sort(byTimeDesc);
+    S.log = [...S.log.filter(e => !echos.includes(e)), ...(n === 2 ? echos : n === 3 ? echos3 : [])].sort(byTimeDesc);
   };
   const stappen = [
     { kop:'Waar is de moeder zwanger van?', tekst:'Daarna loop je in een paar minuten door de bevalling. Je tikt zelf op de knoppen, precies zoals straks. Alles is verzonnen en er wordt niets bewaard.', keuzes:['Eén baby', 'Tweeling', 'Drieling'] },
@@ -252,7 +253,7 @@ function oefenBevalling() {
     { kop:'3 uur later', tekst:() => 'Je hoort: 10 centimeter, je mag gaan persen. Vul het weer in en kijk wat het balkje doet.' + (n === 3 ? ' Een drieling komt vaak met een keizersnede. Dan sla je dit over.' : ''), hint:'Oefenen: kies 10 centimeter, en tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].pop(), voor:() => { later(180); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
     { kop:() => n > 1 ? 'Ze zijn er!' : 'De baby is er!', tekst:() => n > 1 ? 'Drie kwartier later zijn de baby’s geboren. Tik onderaan op ‘De baby’s zijn geboren’.' : 'Drie kwartier later is de baby geboren. Tik onderaan op ‘Baby is geboren’.',
-      hint:() => n > 1 ? 'Oefenen: de namen staan er al. In het echt vul je per baby de eigen tijd in. Tik op Opslaan.' : 'Oefenen: de naam staat er al. Tik op Opslaan.',
+      hint:() => n > 1 ? 'Oefenen: aan de letter, het geslacht en de laatste echo zie je wie wie is. Namen vooraf invullen hoeft niet. Tik op Opslaan.' : 'Oefenen: de naam staat er al. Tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#view .card button')].find(b => /(zijn|is) geboren/.test(b.textContent)), voor:() => later(45), klaar:() => !S.set.uitgerekend },
     { kop:'Terugkijken', tekst:'Vanaf nu is het de gewone app, met de naam bovenin. Tik onderin op ‘Moeder’ om terug te zien hoe het ging.', doel:'nav [data-view="moeder"]', klaar:() => S.view === 'moeder', na:() => { S.verloopOpen = true; } },
     { kop:'Zo ging de bevalling', tekst:'Alles wat je hebt ingevuld staat op volgorde, met één grafiek. In het echt blijft dit bewaard in je logboek.', doel:'#bevalverloop', knop:'Klaar' },
