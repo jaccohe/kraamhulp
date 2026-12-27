@@ -2102,6 +2102,7 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
   dlg.showModal();
   const focus = fields.find(f => f.focus);
   if (focus) setTimeout(() => inputs[focus.name].focus(), 50);
+  return inputs;
 }
 
 function onQuick(type, opts = {}) {
@@ -3956,7 +3957,7 @@ function zwPlanning() {
     [0, w(9, 6), 'Foliumzuur', 'Elke dag, tot week 10. Vitamine D de hele zwangerschap.'],
     [w(4), w(9, 6), 'Eerste afspraak', meer ? 'Bij een meerling loopt de zorg via de gynaecoloog in het ziekenhuis.' : 'Bel een verloskundige zodra je weet dat je zwanger bent.', 'zo vroeg mogelijk'],
     [w(8), w(15, 6), 'Kraamzorg kiezen', 'Liefst vóór week 16. ' + (meer ? 'Zeg erbij dat het een meerling is.' : 'In sommige regio’s is het druk.')],
-    meer ? [w(8), w(12), 'Delen ze een placenta?', 'Vraag ernaar bij de echo. Het bepaalt hoe vaak je controles krijgt.' + (n === 2 ? ' Je kiest het hier bij Groei.' : '')] : null,
+    meer ? [w(8), w(12), 'Delen ze een placenta?', 'Vraag ernaar bij de echo. Het bepaalt hoe vaak je controles krijgt.' + (n === 2 ? ' Vul het daarna in bij Wijzigen, onder het aantal baby’s.' : '')] : null,
     [w(10), w(12), 'Termijnecho', 'Daarna weet je de uitgerekende datum precies. Pas die dan hier aan.'],
     [w(10), w(17, 6), 'NIPT', 'Alleen als je dat wilt. Kan vanaf 10 weken, liefst vóór 18 weken.'],
     [w(12, 3), w(14, 3), '13 wekenecho', 'Alleen als je dat wilt.'],
@@ -4025,7 +4026,7 @@ function zwTrimCard() {
       h('ul', { class:'zwlijst' }, plan.map(p => h('li', { class:!open(p) && p[0] < nu ? 'voorbij' : '' },
         h('small', { class:'muted' }, p[4] || (p[1] ? `${zwDatum(p[0])} t/m ${zwDatum(p[1])}` : `vanaf ${zwDatum(p[0])}`)),
         h('div', {}, h('strong', {}, p[2]), open(p) ? h('span', { class:'zwnu' }, 'nu') : null, p[3] ? h('small', { class:'muted', style:'display:block' }, p[3]) : null)))),
-      zwAantal() > 1 ? h('p', { class:'note' }, (zwAantal() === 2 ? (S.set.zwPlacenta === 'gedeeld' ? 'Dit is de planning voor een tweeling met een gedeelde placenta. ' : 'Dit is de planning voor een tweeling met eigen placenta’s. Delen ze er een? Kies dat dan bij Groei. ') : '') + 'De planning van je gynaecoloog gaat altijd voor.') : null] : null);
+      zwAantal() > 1 ? h('p', { class:'note' }, (zwAantal() === 2 ? (S.set.zwPlacenta === 'gedeeld' ? 'Dit is de planning voor een tweeling met een gedeelde placenta. ' : 'Dit is de planning voor een tweeling met eigen placenta’s. ' + (S.set.zwPlacenta || !S.canEdit ? '' : 'Delen ze er een? Vul dat dan in bij Wijzigen. ')) : '') + 'De planning van je gynaecoloog gaat altijd voor.') : null] : null);
 }
 
 // --- Groei ---
@@ -4103,9 +4104,6 @@ function zwGroeiCard() {
           h('p', { class:'note', style:'margin-top:2px' }, `${n > 1 ? `De meeste baby’s van een ${MEERLING[n].toLowerCase()}` : 'De meeste baby’s'} wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}.${n > 1 ? ` Bij een zwangerschap van één baby is het gemiddelde ${zwGewicht(eenling(r[0]))}.` : ''} ${n > 1 ? 'De cijfers voor een ' + MEERLING[n].toLowerCase() + ' komen' : 'Dit is een gemiddelde'} uit ${ref.bron}${n > 1 ? ' en zijn' : ','} geen meting van jullie ${n > 1 ? 'baby’s' : 'baby'}.`
             + (week > r[0] ? ` Na ${r[0]} weken zijn er geen cijfers.` : ''))]
       : h('p', { class:'muted', style:'margin:0' }, `Vanaf ${ref.rows[0][0]} weken zie je hier hoe zwaar een baby${n > 1 ? ` van een ${MEERLING[n].toLowerCase()}` : ''} gemiddeld is.`),
-    // de lijn verschilt een beetje; het staat in het verslag van de eerste echo
-    n === 2 && S.canEdit ? h('div', { class:'seg', style:'margin:10px 0 0' }, [['', 'Eigen placenta’s'], ['gedeeld', 'Gedeelde placenta']].map(([k, l]) =>
-      h('button', { class:(S.set.zwPlacenta || '') === k ? 'active' : '', onclick:() => run(() => zwInstellen({ zwPlacenta:k })) }, l))) : null,
     echoGrafiek(echos),
     lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.map(e => h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
       h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(e.details?.kind || 0) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
@@ -4118,18 +4116,22 @@ function zwGroeiCard() {
 }
 
 // --- Instellen, geboorte en het scherm zelf ---
+const toonPlacenta = (el, aantal) => { el.closest('label').hidden = String(aantal) !== '2'; };
 function openZwanger() {
   const s = S.set;
-  openForm({ title:'🤰 Zwangerschap', noBaby:true,
+  const velden = openForm({ title:'🤰 Zwangerschap', noBaby:true,
     fields:[{ name:'uitgerekend', label:'Uitgerekende datum', type:'date', value:s.uitgerekend || '' },
-      { name:'zwAantal', label:'Aantal baby’s', type:'select', value:String(zwAantal()), options:MEERLING.map((l, i) => [String(i), l]).slice(1) },
+      { name:'zwAantal', label:'Aantal baby’s', type:'select', value:String(zwAantal()), options:MEERLING.map((l, i) => [String(i), l]).slice(1), onChange:(v, alle) => toonPlacenta(alle.zwPlacenta, v) },
+      // alleen bij een tweeling: de groeilijn en de planning hangen ervan af. Nog niet bekend rekent met eigen placenta's.
+      { name:'zwPlacenta', label:'Placenta (staat in het verslag van de eerste echo)', type:'select', value:s.zwPlacenta || '', options:[['', 'Nog niet bekend'], ['eigen', 'Ieder een eigen placenta'], ['gedeeld', 'Samen één placenta']] },
       { name:'zwNamen', label:'Naam (mag leeg; bij meer baby’s een komma ertussen)', type:'text', value:s.zwNamen || '' }],
     onSubmit:async v => {
       const d = /^\d{4}-\d\d-\d\d$/.test(v.uitgerekend) ? zwDagen(Date.now(), v.uitgerekend) : NaN;
       if (!(d >= 0 && d <= 44 * 7)) return invalid('Controleer de uitgerekende datum.');
-      await zwInstellen(v);
+      await zwInstellen({ ...v, zwPlacenta:v.zwAantal === '2' ? v.zwPlacenta : '' });
       S.view = 'vandaag'; selectBaby('zwanger'); window.scrollTo(0, 0);
     } });
+  toonPlacenta(velden.zwPlacenta, zwAantal());
 }
 const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'', zwPlacenta:'' };
 function openGeboren() {

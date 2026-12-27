@@ -185,9 +185,25 @@ test('verwachte lijn past bij het aantal baby’s', async ({ page }) => {
   const groei = kaart(page, 'Groei');
   await expect(groei).toContainText('De meeste baby’s van een tweeling wegen dan tussen 1,6 kg en 2,1 kg. Bij een zwangerschap van één baby is het gemiddelde 2 kg.');
   expect(await page.evaluate(() => zwRef().rows.find(r => r[0] === 32)[2])).toBe(1815);
-  await groei.getByRole('button', { name: 'Gedeelde placenta' }).click();
-  await expect(groei.locator('.seg .active')).toHaveText('Gedeelde placenta');
-  expect(await page.evaluate(() => zwRef().rows.find(r => r[0] === 32)[2])).toBe(1738);
+  // de placenta vul je in bij het aantal baby's, alleen bij een tweeling
+  await expect(groei.locator('.seg')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Wijzigen' }).first().click();
+  const dlg = page.locator('#dlg'), placenta = dlg.getByLabel(/^Placenta/), aantal = dlg.getByLabel('Aantal baby’s');
+  await expect(placenta).toHaveValue('');
+  await aantal.selectOption('3');
+  await expect(placenta).toBeHidden();
+  await aantal.selectOption('2');
+  await placenta.selectOption({ label: 'Samen één placenta' });
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(dlg).toBeHidden();
+  expect(await page.evaluate(() => [S.set.zwPlacenta, zwRef().rows.find(r => r[0] === 32)[2]])).toEqual(['gedeeld', 1738]);
+  await page.getByRole('button', { name: 'Wijzigen' }).first().click();
+  await expect(placenta).toHaveValue('gedeeld');
+  await aantal.selectOption('1');   // geen tweeling meer: de keuze vervalt
+  await expect(placenta).toBeHidden();
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(dlg).toBeHidden();
+  expect(await page.evaluate(() => S.set.zwPlacenta)).toBe('');
   // na de laatste week met cijfers blijft die week staan, met uitleg
   await page.evaluate(([d]) => { S.set.zwAantal = '3'; S.set.uitgerekend = d; render(); }, [datum(28)]);
   await expect(groei).toContainText('Gemiddeld bij 34 weken');
@@ -346,6 +362,8 @@ test('per trimester bij een meerling: eigen teksten en planning, ook per placent
   await expect(trim).toContainText('eigen placenta’s. Delen ze er een?');
   expect((await plan())['Bevalling']).toEqual([37, 38]);
   await expect(page.locator('#view')).toContainText('wordt je buik opeens veel dikker of strak gespannen');
+  await zet({ zwPlacenta: 'eigen' });
+  await expect(trim).not.toContainText('Delen ze er een?');
   await zet({ zwPlacenta: 'gedeeld' });
   await expect(trim).toContainText('Meestal elke 2 weken, omdat ze een placenta delen');
   expect((await plan())['Bevalling']).toEqual([36, 37]);
