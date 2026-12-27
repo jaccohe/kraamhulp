@@ -1696,7 +1696,7 @@ function describe(e) {
     case 'wee':     return `Wee · ${weeTijd(num(w) || 0)}`;
     case 'vliezen': return `Vliezen gebroken · vruchtwater ${vruchtwater(e)[0]}`;
     case 'echo':    return `Groeiecho${d.naam ? ' ' + d.naam : ''} · geschat op ${fmtNum(w, 0)} g`;
-    case 'bloeddruk':return `Bloeddruk ${w}/${d.onder}`;
+    case 'bloeddruk':return `Bloeddruk ${w}/${d.onder}${d.pols ? ` · hartslag ${d.pols}` : ''}`;
     case 'klacht':  return d.soort || 'Klacht';
     default:        return e.type;
   }
@@ -4136,22 +4136,26 @@ function zwGroeiCard() {
 // Gemiddelde bloeddruk: [week, bovendruk, onderdruk], Green LJ e.a., Obstet Gynecol 2020;135(3):653-664. Alleen deze weken staan met getallen
 // in het artikel (de laagste onderdruk is bij 19,2 weken); ertussen trekken we een rechte lijn.
 const DRUK_GEM = [[12, 114, 70], [19, 113, 69], [40, 121, 78]];
-function drukGem(week) {
+const POLS_GEM = [[12, 82], [34, 91], [40, 89]];   // hartslag, uit hetzelfde artikel
+function drukGem(week, rijen = DRUK_GEM) {
   if (week < 12 || week > 40) return null;
-  const i = week < 19 ? 0 : 1, [a, b] = [DRUK_GEM[i], DRUK_GEM[i + 1]], f = (week - a[0]) / (b[0] - a[0]);
-  return [1, 2].map(k => a[k] + f * (b[k] - a[k]));
+  const i = week < rijen[1][0] ? 0 : 1, a = rijen[i], b = rijen[i + 1], f = (week - a[0]) / (b[0] - a[0]);
+  return a.slice(1).map((v, k) => v + f * (b[k + 1] - v));
 }
 function openBloeddruk(e) {
-  openForm({ title:'🩺 Bloeddruk', noBaby:true, intro:'Neem de twee getallen over van de meter.',
+  openForm({ title:'🩺 Bloeddruk', noBaby:true, intro:'Neem de getallen over van de meter.',
     fields:[{ name:'boven', label:'Bovendruk (het hoogste getal)', type:'number', placeholder:'bijv. 115', value:e ? String(e.waarde) : '', focus:!e },
       { name:'onder', label:'Onderdruk (het laagste getal)', type:'number', placeholder:'bijv. 70', value:e ? String(e.details?.onder ?? '') : '' },
+      { name:'pols', label:'Hartslag (mag leeg)', type:'number', placeholder:'bijv. 80', value:e ? String(e.details?.pols ?? '') : '' },
       { name:'notitie', label:'Notitie (optioneel)', type:'textarea', value:e?.notitie || '' }, tijdField(e ? toLocalInput(e.tijdstip) : undefined)],
     onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
     onSubmit:async v => {
       const b = Math.round(num(v.boven)), o = Math.round(num(v.onder));
       if (!(b >= 60 && b <= 260 && o >= 30 && o <= 160 && o < b)) return invalid('Controleer de bloeddruk, bijvoorbeeld 115 en 70.');
       if (!v.tijdstip || new Date(fromLocalInput(v.tijdstip)) > Date.now() + 6e4) return invalid('Controleer het tijdstip.');
-      const nieuw = { waarde:b, details:{ onder:o }, notitie:v.notitie, tijdstip:fromLocalInput(v.tijdstip) };
+      const pols = v.pols ? Math.round(num(v.pols)) : null;
+      if (v.pols && !(pols >= 30 && pols <= 220)) return invalid('Controleer de hartslag, bijvoorbeeld 80.');
+      const nieuw = { waarde:b, details:{ onder:o, ...(pols ? { pols } : {}) }, notitie:v.notitie, tijdstip:fromLocalInput(v.tijdstip) };
       await (e ? editEntry(e, nieuw) : zwBewaar('bloeddruk', nieuw));
     } });
 }
@@ -4159,7 +4163,7 @@ function openBloeddruk(e) {
 function drukGrafiek(metingen) {
   if (metingen.length < 2) return null;
   const nu = Date.now(), nuX = zwDagen() / 7;
-  const pts = metingen.map(e => ({ x:nuX - (nu - new Date(e.tijdstip)) / 6048e5, y:num(e.waarde), o:num(e.details?.onder), t:e.tijdstip })).sort((a, b) => a.x - b.x);
+  const pts = metingen.map(e => ({ x:nuX - (nu - new Date(e.tijdstip)) / 6048e5, y:num(e.waarde), o:num(e.details?.onder), pols:e.details?.pols, t:e.tijdstip })).sort((a, b) => a.x - b.x);
   const W = 340, H = 180, pl = 34, pr = 10, pt = 14, pb = 26, ys = pts.flatMap(p => [p.y, p.o]);
   const xa = Math.max(0, Math.floor((pts[0].x - 0.5) / 2) * 2), xb = Math.max(xa + 4, Math.ceil(pts[pts.length - 1].x)), stap = xb - xa > 16 ? 4 : 2;
   const ya = Math.min(50, Math.floor(Math.min(...ys) / 10) * 10), yb = Math.max(150, Math.ceil(Math.max(...ys) / 10) * 10);
@@ -4180,7 +4184,7 @@ function drukGrafiek(metingen) {
     const m = svg.getBoundingClientRect(), x = (ev.clientX - m.left) * W / m.width, ver = pts.map(p => Math.abs(sx(p.x) - x)), i = ver.indexOf(Math.min(...ver)), p = pts[i];
     dots.forEach((d, j) => { const dit = j % pts.length === i; d.classList.toggle('g-sel', dit); d.setAttribute('r', dit ? 6 : 4); });
     const gemid = drukGem(Math.floor(zwDagen(p.t) / 7));
-    read.replaceChildren(h('strong', {}, `${p.y}/${p.o}`), ` · ${shortDT(p.t)} · ${zwDuur(zwDagen(p.t))}`, gemid ? h('br') : '', gemid ? h('span', { class:'muted' }, `Gemiddeld rond ${gemid.map(Math.round).join('/')}`) : '');
+    read.replaceChildren(h('strong', {}, `${p.y}/${p.o}`), p.pols ? ` · hartslag ${p.pols}` : '', ` · ${shortDT(p.t)} · ${zwDuur(zwDagen(p.t))}`, gemid ? h('br') : '', gemid ? h('span', { class:'muted' }, `Gemiddeld rond ${gemid.map(Math.round).join('/')}`) : '');
   };
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
@@ -4194,8 +4198,8 @@ function drukCard() {
     lijst.length ? null : h('p', { class:'muted', style:'margin:0' }, 'Meet je thuis, of wil je de meting van de controle bewaren? Vanaf twee metingen zie je het verloop.'),
     drukGrafiek(lijst),
     lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.slice(0, S.drukAlles ? 400 : max).map(e => h('li', { onclick:() => openBloeddruk(e) }, h('span', { class:'ico' }, '🩺'),
-      h('div', { class:'txt' }, h('div', {}, `${e.waarde}/${e.details?.onder}`), h('small', { class:'muted' }, `${shortDT(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}${e.notitie ? ' · ' + e.notitie : ''}`))))) : null,
-    h('p', { class:'note' }, `${gemid ? `Gemiddeld is nu ongeveer ${gemid.map(Math.round).join('/')}. ` : ''}Vaak is de bloeddruk rond 19 weken iets lager en stijgt hij daarna langzaam. Jouw waarden mogen hiervan afwijken.`),
+      h('div', { class:'txt' }, h('div', {}, `${e.waarde}/${e.details?.onder}${e.details?.pols ? ` · hartslag ${e.details.pols}` : ''}`), h('small', { class:'muted' }, `${shortDT(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}${e.notitie ? ' · ' + e.notitie : ''}`))))) : null,
+    h('p', { class:'note' }, `${gemid ? `Gemiddeld is nu ongeveer ${gemid.map(Math.round).join('/')}, met een hartslag rond ${Math.round(drukGem(zwWeekNu(), POLS_GEM)[0])}. ` : ''}Vaak is de bloeddruk rond 19 weken iets lager en stijgt hij daarna langzaam. Jouw waarden mogen hiervan afwijken.`),
     h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openBloeddruk() }, 'Bloeddruk invullen'));
 }
 // Bij deze klachten geldt het beladvies uit belNoot, vanaf deze week

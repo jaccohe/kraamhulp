@@ -270,19 +270,24 @@ test('bloeddruk: invullen, verloop en advies om te bellen', async ({ page }) => 
   const k = page.locator('#zwdruk'), dlg = page.locator('#dlg'), sig = page.locator('.signal.danger');
   await expect(sig).toHaveCount(0);   // een hoge meting van langer dan een etmaal geleden
   await expect(k.locator('.g-dot')).toHaveCount(4);
-  const vul = async (b, o) => {
+  const vul = async (b, o, pols = '') => {
     await k.getByRole('button', { name: 'Bloeddruk invullen' }).click();
     await page.evaluate(() => new Promise(r => setTimeout(r, 60)));   // tot het formulier de cursor heeft gezet
     await dlg.getByLabel(/^Bovendruk/).fill(b);
     await dlg.getByLabel(/^Onderdruk/).fill(o);
+    await dlg.getByLabel(/^Hartslag/).fill(pols);
     await dlg.getByRole('button', { name: 'Opslaan' }).click();
   };
   await vul('70', '115');   // omgedraaid
   await expect(page.locator('#toast')).toContainText('Controleer de bloeddruk');
   await dlg.getByRole('button', { name: 'Annuleren' }).click();
-  await vul('139', '89');
+  await vul('139', '89', '800');
+  await expect(page.locator('#toast')).toContainText('Controleer de hartslag');
+  await dlg.getByRole('button', { name: 'Annuleren' }).click();
+  await vul('139', '89', '84');
   await expect(k.locator('li')).toHaveCount(3);
-  await expect(k.locator('li').first()).toContainText('139/89');
+  await expect(k.locator('li').first()).toContainText('139/89 · hartslag 84');
+  await expect(k).toContainText('Gemiddeld is nu ongeveer 118/75, met een hartslag rond 90.');
   await expect(sig).toHaveCount(0);
   const zet = (b, o) => page.evaluate(([b, o]) => { const e = zwLog('bloeddruk')[0]; e.waarde = b; e.details = { onder: o }; render(); }, [b, o]);
   await zet(140, 80);
