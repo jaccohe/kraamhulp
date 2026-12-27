@@ -286,3 +286,62 @@ test('demo van de zwangerschap', async ({ page }) => {
   await expect(page.locator('.weeknop')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('per trimester: balk met weken, planning met datums en gereedschap dat past bij de week', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 280 - 60 }));   // 8 weken en 4 dagen
+  await zonderGoogle(page);
+  const trim = page.locator('#zwtrim'), balk = page.getByLabel('Week bekijken');
+  await expect(trim.locator('.seg .active')).toHaveText('1e trimester');
+  await expect(page.locator('.zwfruit')).toHaveText('Nu: je baby is ongeveer zo groot als een blauwe bes, 1 cm.');
+  await expect(trim.locator('li', { hasText: 'Foliumzuur' }).locator('.zwnu')).toHaveText('nu');
+  await expect(trim.locator('li', { hasText: 'Termijnecho' }).locator('.zwnu')).toHaveCount(0);
+  await expect(kaart(page, 'Weeën')).toHaveCount(0);
+  await expect(kaart(page, 'Vliezen gebroken')).toHaveCount(0);
+  await expect(page.locator('#view')).toContainText('verlies je vruchtwater');
+  await expect(page.locator('#view')).not.toContainText('minder beweging');
+  // schuiven: ander fruit en het trimester schuift mee
+  await balk.fill('30');
+  await expect(page.locator('.zwfruit')).toHaveText('Bij 30 weken: je baby is ongeveer zo groot als een kool, 40 cm.');
+  await expect(trim.locator('.seg .active')).toHaveText('3e trimester');
+  await expect(trim).toContainText('Begin zwangerschapsverlof');
+  await page.getByRole('button', { name: 'Terug naar nu' }).click();
+  await expect(trim.locator('.seg .active')).toHaveText('1e trimester');
+  await trim.getByRole('button', { name: '2e trimester' }).click();
+  await expect(page.locator('.zwfruit')).toContainText('Bij 13 weken');
+  await expect(trim).toContainText('20 wekenecho');
+  // vaste datums: uitgerekend op 1 juli 2027, dus 22 weken op 25 februari
+  const plan = n => page.evaluate(n => { S.set.uitgerekend = '2027-07-01'; S.set.zwAantal = n; return Object.fromEntries(zwPlanning().map(p => [p[2], [p[0], p[1]]])); }, n);
+  const een = await plan('1'), twee = await plan('2');
+  expect(een['13 wekenecho']).toEqual([87, 101]);
+  expect(een['20 wekenecho']).toEqual([126, 147]);
+  expect(een['Griepprik']).toEqual([154, 158]);   // tot en met 1 maart
+  expect(een['Begin zwangerschapsverlof']).toEqual([238, 252]);
+  expect(twee['Begin zwangerschapsverlof']).toEqual([210, 224]);
+  await page.evaluate(() => { S.set.uitgerekend = '2027-10-10'; });   // 22 weken valt na het griepseizoen
+  expect(await page.evaluate(() => zwPlanning().some(p => p[2] === 'Griepprik'))).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('per trimester bij een meerling: eigen teksten en planning, ook per placenta', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 70, set: { zwAantal: '2' } }));   // 30 weken
+  await zonderGoogle(page);
+  const trim = page.locator('#zwtrim'), zet = set => page.evaluate(set => { Object.assign(S.set, set); render(); }, set);
+  const plan = () => page.evaluate(() => Object.fromEntries(zwPlanning().map(p => [p[2], [p[0] / 7, p[1] / 7]])));
+  await expect(trim).toContainText('Een tweeling wordt gemiddeld rond deze week geboren');
+  await expect(trim).not.toContainText('klossen');
+  await expect(trim).toContainText('eigen placenta’s. Delen ze er een?');
+  expect((await plan())['Bevalling']).toEqual([37, 38]);
+  await expect(page.locator('#view')).toContainText('wordt je buik opeens veel dikker of strak gespannen');
+  await zet({ zwPlacenta: 'gedeeld' });
+  await expect(trim).toContainText('Meestal elke 2 weken, omdat ze een placenta delen');
+  expect((await plan())['Bevalling']).toEqual([36, 37]);
+  await zet({ zwAantal: '3', zwPlacenta: '' });
+  await expect(trim).toContainText('Rond week 34');
+  await expect(trim).toContainText('Een drieling wordt vaak met een keizersnede geboren');
+  expect((await plan())['Bevalling']).toBeUndefined();
+  await zet({ zwAantal: '1' });   // één baby: niets van meerlingen
+  await expect(trim).toContainText('Vanaf week 37');
+  expect(Object.keys(await plan()).some(k => /placenta|echo’s|Bevalling|Ziekenhuistas/.test(k))).toBe(false);
+  await expect(page.locator('#view')).not.toContainText('buik opeens veel dikker');
+  expect(errors).toEqual([]);
+});
