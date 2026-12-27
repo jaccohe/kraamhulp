@@ -204,5 +204,5 @@ function demoZwanger() {
   const d = new Date(nu + 19 * 864e5);
   return { log, uitleg:{ zwanger:'Is er nog geen baby, dan zie je alleen dit scherm.' },
     set:{ uitgerekend:toLocalInput(d).slice(0, 10), zwAantal:'2', zwPlacenta:'eigen', zwNamen:'', zwGeslacht:'v,m', belWie:'ziekenhuis', belNummer:'0000 000 000',
-      belAfspraak:'Een uur lang elke 5 minuten een wee van ongeveer een minuut.' } };
+      belAfspraak:'Zodra de weeën regelmatig komen, ook ’s nachts.' } };
 }

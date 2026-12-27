@@ -86,11 +86,58 @@ test('gemiddelden van het afgelopen uur en of ze sneller komen', async ({ page }
   await expect(kaart(page, 'Weeën').locator('li').first()).toContainText('Begon 5 minuten na de vorige');
   await expect(page.locator('#weeuitleg')).not.toHaveAttribute('open');
   await page.locator('#weeuitleg summary').click();
-  await expect(page.locator('#weeuitleg')).toContainText('Ontsluitingsweeën');
+  await expect(page.locator('#weeuitleg')).toContainText('Hoe worden de tijden gemeten?');
   await page.evaluate(() => { S.set.belAfspraak = 'Bel bij een uur lang om de 4 minuten'; render(); });
   await expect(page.locator('#weeuitleg')).toHaveAttribute('open');
   await expect(kaart(page, 'Weeën')).toContainText('Bel bij een uur lang om de 4 minuten');
   await expect(page.locator('.signal.danger')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 5 }));
+  const oordeel = page.locator('.weeoordeel');
+  const zet = (t, set = {}) => page.evaluate(([log, set]) => { Object.assign(S.set, set); S.log = log; render(); }, [t.map(([m, s]) => zw('wee', m, s)).reverse(), set]);
+  const om = (stap, n, sec, klaar = 2) => Array.from({ length: n }, (_, i) => [klaar + stap * (n - 1 - i), sec]);
+  await zet(om(5, 13, 60));
+  await expect(oordeel).toContainText('op gang is. Bel nu');
+  await zet(om(5, 6, 58));
+  await expect(oordeel).toContainText('past bij ontsluitingsweeën');
+  await expect(oordeel).toContainText('als dit een uur zo doorgaat');
+  await zet([[50, 35], [38, 30], [33, 40], [14, 35], [6, 30]]);
+  await expect(oordeel).toContainText('nog geen duidelijk patroon');
+  await expect(oordeel).toContainText('als je twijfelt');   // nooit alleen geruststellen
+  await zet([[12, 40], [4, 40]]);
+  await expect(oordeel).toContainText('te weinig weeën');
+  await expect(oordeel).toContainText('als je twijfelt');
+  await zet(om(5, 6, 58, 45));
+  await expect(oordeel).toContainText('meer dan een half uur geleden');
+  await expect(oordeel).toContainText('als je twijfelt');
+  await zet(om(5, 6, 58, 180));
+  await expect(oordeel).toHaveCount(0);
+  // meerling en vóór 37 weken: het advies om te bellen staat bovenaan, en nergens dat je kunt wachten
+  await zet(om(5, 6, 58), { zwAantal: '3' });
+  await expect(oordeel.locator('p').first()).toContainText('meteen bij pijnlijke of regelmatige weeën');
+  await expect(oordeel).not.toContainText('een uur zo doorgaat');
+  await zet([[50, 35], [38, 30], [33, 40], [14, 35], [6, 30]], { uitgerekend: datum(40), zwAantal: '1' });
+  await expect(oordeel.locator('p').first()).toContainText('Vóór 37 weken: bel');
+  expect(errors).toEqual([]);
+});
+
+test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 5, log: [zw('wee', 40, 35), zw('wee', 25, 30), zw('wee', 12, 40)] }));
+  const lijn = page.locator('#bevaltijdlijn');
+  await expect(lijn.locator('li')).toHaveCount(6);
+  await expect(lijn).toContainText('Eerste wee om');
+  await expect(lijn).toContainText('40 min geleden');
+  await expect(lijn.locator('li.nu')).toHaveCount(0);   // bij het begin geen 'past nu bij', dat zou onterecht geruststellen
+  await page.evaluate(log => { S.log = log; render(); }, [zw('vliezen', 20, '', { kleur: 'helder' }), ...[2, 7, 12, 17, 22].map(m => zw('wee', m, 60))]);
+  await expect(lijn.locator('li.nu')).toContainText('Ontsluiting');
+  await expect(lijn).toContainText('Vliezen gebroken om');
+  await expect(lijn).not.toContainText('keizersnede');
+  await page.evaluate(() => { S.set.zwAantal = '3'; render(); });
+  await expect(lijn).toContainText('verschilt per ziekenhuis');
+  await expect(lijn).toContainText('bel je al bij het begin');
   expect(errors).toEqual([]);
 });
 
