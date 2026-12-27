@@ -211,5 +211,12 @@ test('demo van de zwangerschap', async ({ page }) => {
   await page.goto('/index.html?demo=zwanger');
   await expect(page.locator('#babyline')).toHaveText('38 weken en 3 dagen zwanger');
   await expect(kaart(page, 'Weeën')).toContainText('sneller op elkaar');
+  // wisselen tussen de baby's en de zwangerschap; bij de baby's staat er niets van de zwangerschap
+  await page.locator('#babybar button', { hasText: 'Fien' }).click();
+  await expect(page.locator('#babyline')).toContainText('Fien');
+  await page.locator('[data-view="moeder"]').click();
+  await expect(page.locator('#view')).not.toContainText('Zwangerschap en bevalling');
+  await page.locator('#babybar button', { hasText: 'Zwanger' }).click();
+  await expect(page.locator('.weeknop')).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -3628,7 +3628,6 @@ function viewSettings() {
       h('label', {}, 'Weergave', themeSel))),
     DEMO ? fold('Logboek', false,
       h('p', { class:'muted' }, 'In het echt staat je logboek in een Google Sheet in je eigen Google Drive en deel je het hier met je partner of de kraamzorg. In de demo is er geen logboek en wordt niets bewaard.'),
-      h('button', { class:'secondary', style:'width:100%;margin-bottom:8px', onclick:() => location.assign(zw ? '?demo' : '?demo=zwanger') }, zw ? 'Bekijk de demo met baby’s' : 'Bekijk de demo voor de zwangerschap'),
       h('button', { style:'width:100%', onclick:stopDemo }, 'Stoppen en inloggen')) :
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
@@ -3844,7 +3843,7 @@ const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'' };
 function openGeboren() {
   const n = zwAantal(), nu = toLocalInput();
   openForm({ title:n > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren', noBaby:true,
-    intro:`Gefeliciteerd! ${S.babies.length ? 'Hierna staat je baby bovenin naast ' + S.babies.map(b => b.naam).join(' en ') : 'Hierna wordt dit de gewone app'}. Wat je nog niet weet, vul je later aan bij Instellingen.`,
+    intro:`Gefeliciteerd! ${S.babies.length ? 'Hierna staat je baby bovenin naast ' + S.babies.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1') : 'Hierna wordt dit de gewone app'}. Wat je nog niet weet, vul je later aan bij Instellingen.`,
     fields:Array.from({ length:n }, (_, i) => [n > 1 ? { kop:zwNaam(i) } : null,
       { name:'naam' + i, label:'Naam', type:'text', value:zwEigenNaam(i) },
       { name:'moment' + i, label:'Geboren op', type:'datetime', value:nu },
@@ -3883,7 +3882,8 @@ function viewZwanger() {
     h('strong', { style:'display:block;font-size:1.6rem' }, zwDuur(d)),
     h('div', { class:'prog ok', style:'margin:10px 0 8px' }, h('i', { style:`width:${Math.min(100, d / 2.8)}%` })),
     h('p', { class:'muted', style:'margin:0' }, `Uitgerekend op ${new Date(S.set.uitgerekend + 'T12:00').toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' })} · `
-      + (over > 0 ? `${over} ${over === 1 ? 'dag' : 'dagen'} geleden` : !over ? 'dat is vandaag' : `nog ${-over} ${over === -1 ? 'dag' : 'dagen'}`)));
+      + (over > 0 ? `${over} ${over === 1 ? 'dag' : 'dagen'} geleden` : !over ? 'dat is vandaag' : `nog ${-over} ${over === -1 ? 'dag' : 'dagen'}`)),
+    DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null);
   if (!S.canEdit) return [stand, zwGroeiCard()];
   // Vanaf 37 weken, of zodra de bevalling lijkt te beginnen, staat de weeëntimer boven de groei
   const straks = d >= VOLDRAGEN || zwLog('vliezen').length || zwLog('wee').some(e => Date.now() - new Date(e.tijdstip) < 12 * 36e5);
@@ -4227,9 +4227,10 @@ function startDemo() {
   el.onerror = () => $('view').replaceChildren(card(null, h('p', {}, 'De demo kon niet worden geladen. Controleer je internetverbinding.'),
     h('button', { onclick:() => location.reload() }, 'Opnieuw proberen')));
   el.onload = () => {
-    const d = new URLSearchParams(location.search).get('demo') === 'zwanger' ? demoZwanger() : demoGegevens();
+    const d = demoGegevens(), zw = demoZwanger();
     localStorage.setItem('kh.naam', d.naam);
-    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0]?.babyId || null, set:d.set, uitleg:d.uitleg, loaded:true });
+    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:[...d.log, ...zw.log].sort(byTimeDesc), babies:d.babies, babyRows:d.babies.length,
+      babyId:new URLSearchParams(location.search).get('demo') === 'zwanger' ? 'zwanger' : d.babies[0].babyId, set:{ ...d.set, ...zw.set }, uitleg:{ ...d.uitleg, ...zw.uitleg }, loaded:true });
     render();
   };
   document.head.append(el);
