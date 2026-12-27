@@ -209,14 +209,18 @@ test.describe('tikken op de groeigrafieken', () => {
   });
 });
 
-test('oefenbevalling: zelf tikken van de eerste wee tot de terugblik', async ({ page }) => {
+for (const [keuze, namen, bellen, weken] of [['Eén baby', ['Noor'], 'moment dat jullie hebben afgesproken', '39 weken en 2 dagen'],
+  ['Tweeling', ['Noor', 'Sem'], 'Bij een meerling bel je meteen', '37 weken en 2 dagen'], ['Drieling', ['Noor', 'Sem', 'Liv'], 'Vóór 37 weken bel je bij weeën altijd direct', '33 weken en 3 dagen']])
+test(`oefenbevalling: zelf tikken van de eerste wee tot de terugblik (${keuze})`, async ({ page }) => {
   const errors = await openApp(page, {});
   const voor = await opslag(page), urls = buiten(page);
   await page.goto('/index.html?demo=zwanger');
   await page.getByRole('button', { name: 'Oefen de bevalling' }).click();
   const p = page.locator('#oefen'), dlg = page.locator('#dlg'), view = page.locator('#view'), opslaan = () => dlg.getByRole('button', { name: 'Opslaan' }).click();
-  await p.getByRole('button', { name: 'Begin' }).click();
+  await expect(view).toContainText('39 weken en 2 dagen');   // standaard één baby
+  await p.getByRole('button', { name: keuze }).click();
   await expect(p).toContainText('De eerste wee');
+  await expect(view).toContainText(weken);
   await page.locator('.weeknop').click();
   await expect(p).toContainText('zakt weg');
   await page.waitForTimeout(1600);   // een dubbele tik telt niet
@@ -224,7 +228,7 @@ test('oefenbevalling: zelf tikken van de eerste wee tot de terugblik', async ({ 
   await expect(p).toContainText('2 uur later');
   await expect(page.locator('.weestaafjes .wee-blok')).toHaveCount(15);   // de eerste wee is langer dan 2 uur geleden
   await p.getByRole('button', { name: 'Verder' }).click();
-  await expect(p).toContainText('Bij een meerling bel je meteen');
+  await expect(p).toContainText(bellen);
   await page.locator('.oefendoel a.knop').click();
   await expect(page.locator('#toast')).toHaveText('Oefenen: er wordt niet gebeld');
   await p.getByRole('button', { name: 'Verder' }).click();
@@ -240,15 +244,15 @@ test('oefenbevalling: zelf tikken van de eerste wee tot de terugblik', async ({ 
     await page.getByLabel('Kleur van het vruchtwater').selectOption('helder');
     await opslaan();
   }
-  await expect(p).toContainText('Ze zijn er!');
-  await view.getByRole('button', { name: 'De baby’s zijn geboren' }).click();
+  await expect(p).toContainText(/(Ze zijn|De baby is) er!/);
+  await view.getByRole('button', { name: /(De baby’s zijn|Baby is) geboren/ }).click();
   await opslaan();
   await expect(p).toContainText('Terugkijken');
   await page.locator('nav [data-view="moeder"]').click();
   await expect(p).toContainText('Zo ging de bevalling');
   const terug = page.locator('#bevalverloop');
-  await expect(terug).toContainText('Noor geboren');
-  await expect(terug).toContainText('Sem geboren');
+  if (namen.length > 1) for (const n of namen) await expect(terug).toContainText(`${n} geboren`);
+  for (const n of namen) await expect(page.locator('header').getByRole('button', { name: n })).toBeVisible();
   await expect(terug).not.toContainText('Fien');
   await expect(terug.locator('.wee-blok')).toHaveCount(16);
   await expect(terug.locator('.g-dot')).toHaveCount(2);

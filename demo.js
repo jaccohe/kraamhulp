@@ -226,24 +226,35 @@ function oefenBevalling() {
   const later = min => { for (const e of S.log.filter(bezig)) for (const k of ['tijdstip', 'aangemaakt']) e[k] = new Date(new Date(e[k]) - min * MIN).toISOString(); S.log.sort(byTimeDesc); };
   const weeen = lijst => { for (const [min, sec] of lijst) { const iso = new Date(Date.now() - min * MIN).toISOString();
     S.log.push({ id:uid(), tijdstip:iso, babyId:'zwanger', type:'wee', waarde:sec, eenheid:TYPES.wee.eenheid, details:{}, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); } S.log.sort(byTimeDesc); };
-  let gemeten = 0;
+  let gemeten = 0, n = 1;
+  const echos = S.log.filter(e => e.babyId === 'zwanger' && e.type === 'echo'), afspraak = S.set.belAfspraak;
+  // Waar is de moeder zwanger van? Standaard één baby (keuze van Jacco). De weken passen erbij: een meerling komt eerder. De voorbeeldecho's zijn van een tweeling
+  const zwangerVan = aantalBabys => {
+    n = aantalBabys;
+    const nogDagen = [0, 5, 19, 46][n];   // 39 weken en 2 dagen, 37 weken en 2 dagen, 33 weken en 3 dagen
+    S.set = { ...S.set, uitgerekend:toLocalInput(new Date(Date.now() + nogDagen * 864e5)).slice(0, 10), zwAantal:String(n), zwPlacenta:n === 2 ? 'eigen' : '',
+      zwNamen:['Noor', 'Sem', 'Liv'].slice(0, n).join(','), zwGeslacht:['v', 'm', 'v'].slice(0, n).join(','), belWie:n > 1 ? 'ziekenhuis' : 'verloskundige',
+      belAfspraak:['', 'Als de weeën een uur lang om de 5 minuten komen, ook ’s nachts.', afspraak, 'Bij elke wee of als je twijfelt, ook ’s nachts.'][n] };
+    S.log = [...S.log.filter(e => !echos.includes(e)), ...(n === 2 ? echos : [])].sort(byTimeDesc);
+  };
   const stappen = [
-    { tekst:'Je loopt in een paar minuten door een bevalling van een tweeling. Je tikt zelf op de knoppen, precies zoals straks. Alles is verzonnen en er wordt niets bewaard.', knop:'Begin' },
+    { kop:'Waar is de moeder zwanger van?', tekst:'Daarna loop je in een paar minuten door de bevalling. Je tikt zelf op de knoppen, precies zoals straks. Alles is verzonnen en er wordt niets bewaard.', keuzes:['Eén baby', 'Tweeling', 'Drieling'] },
     { kop:'De eerste wee', tekst:'Tik op ‘Wee begint’ zodra je een wee voelt.', doel:'.weeknop', klaar:() => aantal('wee', 'lopend') > 0 },
     { kop:'De wee zakt weg', tekst:'Tik op ‘Wee is voorbij’. In het echt duurt een wee ongeveer een minuut, hier hoef je maar even te wachten.', doel:'.weeknop', klaar:() => !aantal('wee', 'lopend') && aantal('wee') > 0,
       na:() => { S.log.find(e => e.type === 'wee' && e.babyId === 'zwanger').waarde = 38; } },
     { kop:'2 uur later', tekst:'Je hebt elke wee bijgehouden. Kijk naar de staafjes: ze worden hoger en komen dichter bij elkaar.', doel:'.weeoordeel',
       voor:() => { later(130); weeen([[119, 40], [107, 38], [96, 44], [84, 42], [74, 47], [64, 45], [55, 50], [46, 52], [38, 49], [31, 55], [24, 57], [18, 54], [12, 60], [7, 58], [2, 62]]); } },
-    { kop:'Bellen', tekst:'Bij een meerling bel je meteen bij pijnlijke of regelmatige weeën. Het nummer en jullie afspraak staan hier. Vul ze in het echt vooraf in met ‘Wijzigen’. Tijdens het oefenen belt de knop niet.', doel:() => [...document.querySelectorAll('#view .card')].find(c => c.querySelector('a.knop')) },
+    { kop:'Bellen', tekst:() => ['', 'Bel op het moment dat jullie hebben afgesproken, en altijd als je twijfelt.', 'Bij een meerling bel je meteen bij pijnlijke of regelmatige weeën.', 'Vóór 37 weken bel je bij weeën altijd direct, dus in het echt al bij de eerste.'][n] + (n === 3 ? ' De belknop staat daarom nu bovenaan. Vul het nummer in het echt vooraf in.' : ' Het nummer en jullie afspraak staan hier. Vul ze in het echt vooraf in met ‘Wijzigen’.') + ' Tijdens het oefenen belt de knop niet.', doel:() => [...document.querySelectorAll('#view .card')].find(c => c.querySelector('a.knop')) },
     { kop:'In het ziekenhuis', tekst:'De weeën zelf timen hoeft nu niet meer. Je hoort: 4 centimeter, en 3 weeën per 10 minuten. Tik op ‘Meting of notitie ziekenhuis’ en vul het in.', hint:'Oefenen: kies 4 centimeter en 3 weeën, en tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].pop(), voor:() => { later(60); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
     { kop:'Anderhalf uur later', tekst:'De vliezen breken en het vruchtwater is helder. Tik op ‘Vliezen zijn gebroken’.', hint:'Oefenen: kies ‘Helder, wit of lichtroze’, en tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#view .card button')].find(b => b.textContent.includes('Vliezen zijn gebroken')), voor:() => later(90), klaar:() => aantal('vliezen') > 0 },
-    { kop:'3 uur later', tekst:'Je hoort: 10 centimeter, je mag gaan persen. Vul het weer in en kijk wat het balkje doet.', hint:'Oefenen: kies 10 centimeter, en tik op Opslaan.',
+    { kop:'3 uur later', tekst:() => 'Je hoort: 10 centimeter, je mag gaan persen. Vul het weer in en kijk wat het balkje doet.' + (n === 3 ? ' Een drieling komt vaak met een keizersnede. Dan sla je dit over.' : ''), hint:'Oefenen: kies 10 centimeter, en tik op Opslaan.',
       doel:() => [...document.querySelectorAll('#bevaltijdlijn button.secondary')].pop(), voor:() => { later(180); gemeten = aantal('ontsluiting'); }, klaar:() => aantal('ontsluiting') > gemeten },
-    { kop:'Ze zijn er!', tekst:'Drie kwartier later zijn de baby’s geboren. Tik onderaan op ‘De baby’s zijn geboren’.', hint:'Oefenen: de namen staan er al. Zet de tweede baby gerust een paar minuten later, en tik op Opslaan.',
-      doel:() => [...document.querySelectorAll('#view .card button')].find(b => b.textContent.includes('zijn geboren')), voor:() => later(45), klaar:() => !S.set.uitgerekend },
-    { kop:'Terugkijken', tekst:'Vanaf nu is het de gewone app, met de baby’s bovenin. Tik onderin op ‘Moeder’ om terug te zien hoe het ging.', doel:'nav [data-view="moeder"]', klaar:() => S.view === 'moeder', na:() => { S.verloopOpen = true; } },
+    { kop:() => n > 1 ? 'Ze zijn er!' : 'De baby is er!', tekst:() => n > 1 ? 'Drie kwartier later zijn de baby’s geboren. Tik onderaan op ‘De baby’s zijn geboren’.' : 'Drie kwartier later is de baby geboren. Tik onderaan op ‘Baby is geboren’.',
+      hint:() => n > 1 ? 'Oefenen: de namen staan er al. In het echt vul je per baby de eigen tijd in. Tik op Opslaan.' : 'Oefenen: de naam staat er al. Tik op Opslaan.',
+      doel:() => [...document.querySelectorAll('#view .card button')].find(b => /(zijn|is) geboren/.test(b.textContent)), voor:() => later(45), klaar:() => !S.set.uitgerekend },
+    { kop:'Terugkijken', tekst:'Vanaf nu is het de gewone app, met de naam bovenin. Tik onderin op ‘Moeder’ om terug te zien hoe het ging.', doel:'nav [data-view="moeder"]', klaar:() => S.view === 'moeder', na:() => { S.verloopOpen = true; } },
     { kop:'Zo ging de bevalling', tekst:'Alles wat je hebt ingevuld staat op volgorde, met één grafiek. In het echt blijft dit bewaard in je logboek.', doel:'#bevalverloop', knop:'Klaar' },
   ];
   const stijl = h('style', {}, `#oefen { position:fixed; left:0; right:0; z-index:30; background:var(--card); border-top:2px solid var(--accent); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); box-shadow:0 -4px 16px rgba(0,0,0,.15); }
@@ -260,24 +271,26 @@ function oefenBevalling() {
     if (scroll && doel && !doel.closest('nav')) { const r = doel.getBoundingClientRect(), kop = document.querySelector('header').offsetHeight, vrij = innerHeight - paneel.offsetHeight - kop;
       window.scrollTo(0, Math.max(0, scrollY + r.top - kop - Math.max(16, (vrij - r.height) / 2))); }
   };
+  const lees = x => typeof x === 'function' ? x() : x;
   const toon = () => {
     const s = stappen[i];
     if (s.voor) { s.voor(); render(); }
-    paneel.replaceChildren(h('div', {}, h('small', {}, `Oefenen · ${i + 1} van ${stappen.length}`), s.kop ? h('div', {}, h('strong', {}, s.kop)) : null, h('p', {}, s.tekst),
-      h('div', { class:'row' }, h('button', { type:'button', class:'secondary', onclick:stop }, 'Stoppen'), s.klaar ? null : h('button', { type:'button', onclick:i === stappen.length - 1 ? stop : volgende }, s.knop || 'Verder'))));
+    paneel.replaceChildren(h('div', {}, h('small', {}, `Oefenen · ${i + 1} van ${stappen.length}`), h('div', {}, h('strong', {}, lees(s.kop))), h('p', {}, lees(s.tekst)),
+      s.keuzes ? h('div', { class:'row', style:'margin-bottom:8px' }, s.keuzes.map((k, j) => h('button', { type:'button', class:j ? 'secondary' : '', onclick:() => { zwangerVan(j + 1); volgende(); } }, k))) : null,
+      h('div', { class:'row' }, h('button', { type:'button', class:'secondary', onclick:stop }, 'Stoppen'), s.klaar || s.keuzes ? null : h('button', { type:'button', onclick:i === stappen.length - 1 ? stop : volgende }, s.knop || 'Verder'))));
     wijs(true);
   };
   const volgende = () => { stappen[i].na?.(); i++; render(); toon(); };
   const tik = () => {
     const s = stappen[i], dlg = $('dlg'), nav = $('nav');
     paneel.style.bottom = nav.hidden ? '0' : nav.offsetHeight + 'px';
-    if (dlg.open) { if (s.hint && !dlg.querySelector('.oefenhint')) dlg.querySelector('h2')?.after(h('p', { class:'oefenhint', style:'margin:0 0 8px;font-weight:600' }, s.hint)); return; }
+    if (dlg.open) { if (s.hint && !dlg.querySelector('.oefenhint')) dlg.querySelector('h2')?.after(h('p', { class:'oefenhint', style:'margin:0 0 8px;font-weight:600' }, lees(s.hint))); return; }
     if (s.klaar?.()) volgende(); else wijs();
   };
   // Schoon beginnen: zonder de voorbeeldweeën, en zonder de bevalling van Fien in de terugblik
   S.log = S.log.filter(e => !bezig(e));
   Object.assign(S, { oefenen:true, babyId:'zwanger', zwWeek:BEVALLING, verloopOpen:false, weeAlles:false });
-  S.set = { ...S.set, zwNamen:'Noor,Sem' };
+  zwangerVan(1);
   delete S.bevalFase;
   document.addEventListener('click', nietBellen, true);
   document.head.append(stijl);
