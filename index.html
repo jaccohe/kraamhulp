@@ -887,6 +887,30 @@ function setSheet(id) {
   S.sheetId = id; S.loaded = false; S.error = ''; S.lostSheet = false;
   localStorage.setItem('kh.sheetId', id);
 }
+// De logboeken waar Kraamhulp met dit account al bij mag: zelf gemaakt, of eerder gekozen toen ze waren gedeeld. Daar is geen link meer voor nodig.
+const vorigLogboek = () => { try { return localStorage.getItem('kh.vorige'); } catch { return null; } };
+async function haalLogboeken() {
+  const velden = 'id,name,ownedByMe,owners(displayName)', vorige = vorigLogboek();
+  const lijst = await api(`${DRIVE}?q=${enc("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false")}&orderBy=${enc('modifiedTime desc')}&pageSize=10&fields=${enc(`files(${velden})`)}`).then(x => x.files || [], () => []);
+  if (vorige && !lijst.some(f => f.id === vorige)) await api(`${DRIVE}/${vorige}?fields=${enc(velden + ',trashed')}`).then(f => { if (f.id && !f.trashed) lijst.unshift(f); }, () => {});
+  return lijst;
+}
+// Ingelogd zonder logboek: het logboek van voor het uitloggen gaat meteen open, anders komen de bekende logboeken als knop in beeld
+async function zoekLogboeken() {
+  if (DEMO || S.sheetId || S.bekend || S.zoekt || !canSync() || !navigator.onLine) return;
+  S.zoekt = true;
+  const lijst = await haalLogboeken(), vorige = vorigLogboek();
+  S.zoekt = false; S.bekend = lijst;
+  if (S.sheetId) return;   // intussen zelf gekozen
+  if (vorige && !uitnodiging() && lijst.some(f => f.id === vorige)) return kiesLogboek(vorige);
+  render();
+}
+function kiesLogboek(id) {
+  setSheet(id); S.view = 'vandaag'; render();
+  return run(loadOrFail);
+}
+const logboekKnop = f => h('button', { type:'button', onclick:() => { if ($('dlg').open) $('dlg').close(); kiesLogboek(f.id); } }, f.name,
+  h('small', { style:'display:block;font-weight:normal' }, f.ownedByMe ? 'Van jou' : f.owners?.[0]?.displayName ? `Gedeeld door ${f.owners[0].displayName}` : 'Met je gedeeld'));
 
 // ================== REGISTRATIES ==================
 async function addEntry(type, { waarde = '', details = {}, notitie = '', tijdstip = new Date().toISOString(), status = 'actief', babyId = MOEDER_TYPES.includes(type) ? 'moeder' : S.babyId } = {}) {
@@ -2654,13 +2678,19 @@ function viewWelcome() {
 
 function viewSetup() {
   if (S.sheetId && !S.error) return [card(null, h('p', { class:'muted' }, 'Logboek laden…'))];
+  if (!S.sheetId) zoekLogboeken();
+  const vorige = vorigLogboek(), bekend = S.sheetId ? [] : S.bekend || [];
+  if (S.zoekt && vorige) return [card(null, h('p', { class:'muted' }, 'Je logboek zoeken…'))];
   return [card('Logboek koppelen',
     S.error ? h('div', { class:'signal warn' }, S.error) : null,
-    S.error ? null : h('p', {}, 'Er is nog geen logboek gekoppeld op dit apparaat.'),
+    S.error ? null : h('p', {}, bekend.length ? 'Kies je logboek.' : 'Er is nog geen logboek gekoppeld op dit apparaat.'),
     h('div', { class:'fields' },
       S.lostSheet ? h('button', { onclick:() => openPicker(S.sheetId) }, 'Dit logboek openen') : null,
-      h('button', { class:S.lostSheet ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:openGedeeld }, S.lostSheet ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
+      bekend.map(logboekKnop),
+      // andere Google-toegang dan voorheen: de kiezer laat dan alleen dat ene logboek zien
+      !S.sheetId && vorige && !bekend.length ? h('button', { onclick:() => openPicker(vorige) }, 'Vorige logboek openen') : null,
+      h('button', { class:S.lostSheet || bekend.length || (vorige && !S.sheetId) ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
+      h('button', { class:'secondary', onclick:openGedeeld }, S.lostSheet || bekend.length ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
       S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
     h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner tikt op de link die je stuurt, of logt in en kiest "Gedeeld logboek openen".'))];
 }
@@ -3911,7 +3941,7 @@ function viewSettings() {
         ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
         h('button', { class:'secondary', onclick:openGedeeld }, 'Ander logboek kiezen'),
-        h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
+        h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); localStorage.removeItem('kh.vorige'); S.bekend = null; S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
       h('p', { class:'muted' }, 'Kraamhulp bewaart je gegevens niet op een eigen server. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
@@ -4749,8 +4779,9 @@ function login() {
 function logout() {
   if (!confirmLoseQueue('Toch uitloggen?')) return;
   if (S.sheetId) clearLocal(S.sheetId);
-  // ook de koppeling vergeten: een ander Google-account kan dit logboek meestal niet openen
-  try { localStorage.removeItem('kh.sheetId'); } catch {}
+  // de koppeling los, want een ander Google-account kan dit logboek meestal niet openen. Wel onthouden welk logboek het was:
+  // log je weer in met een account dat erbij mag, dan gaat het vanzelf open (zoekLogboeken)
+  try { if (S.sheetId && S.loaded) localStorage.setItem('kh.vorige', S.sheetId); localStorage.removeItem('kh.sheetId'); } catch {}
   // Bij Google intrekken geldt voor al je apparaten; met de inlogserver log je alleen dit apparaat uit
   if (S.token && !hasSession()) window.google?.accounts?.oauth2.revoke(S.token, () => {});
   forgetToken();
@@ -4787,6 +4818,9 @@ function openGedeeld() {
       $('dlg').close();   // de kiezer zou anders achter dit venster staan
       return openPicker(id);
     } });
+  // logboeken die je al eens hebt geopend: geen link nodig
+  if (canSync()) haalLogboeken().then(l => { const ander = l.filter(f => f.id !== S.sheetId), kop = $('dlg').querySelector('h2');
+    if (ander.length && $('dlg').open && kop?.textContent === 'Logboek openen') kop.after(h('div', { class:'fields', id:'bekend', style:'margin-bottom:14px' }, ander.map(logboekKnop))); });
 }
 async function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');

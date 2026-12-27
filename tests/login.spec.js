@@ -111,3 +111,57 @@ test('uitloggen wist de sessie op dit apparaat', async ({ page }) => {
   await expect(page.locator('.hero h1')).toBeVisible();
   expect(await sessie(page)).toBeNull();
 });
+
+// Google Drive nadoen: welke logboeken mag de app met dit account openen?
+async function drive(page, files, open = files.map(f => f.id)) {
+  await page.route(/www\.googleapis\.com\/drive\/v3\/files/, route => {
+    const u = new URL(route.request().url()), id = u.pathname.split('/files/')[1];
+    if (!id) return route.fulfill({ json: { files } });
+    return open.includes(id) ? route.fulfill({ json: { id, name: 'Kraamhulp – Logboek', capabilities: { canEdit: true } } })
+      : route.fulfill({ status: 404, json: { error: { message: 'File not found' } } });
+  });
+}
+const gedeeld = { id: 'test-logboek', name: 'Kraamhulp – Logboek', ownedByMe: false, owners: [{ displayName: 'Daan' }] };
+
+test('opnieuw inloggen: het gedeelde logboek gaat vanzelf weer open, zonder link', async ({ page }) => {
+  await mock(page);
+  await drive(page, [], ['test-logboek']);   // ook als de lijst van Google hem niet noemt
+  const errors = await openApp(page, { ...seedLog(), 'kh.sessie': 'S1' });
+  await expect(page.locator('#nav')).toBeVisible();
+  await page.evaluate(() => logout());
+  await expect(page.locator('.hero h1')).toBeVisible();
+  expect(await page.evaluate(() => [localStorage.getItem('kh.sheetId'), localStorage.getItem('kh.vorige')])).toEqual([null, 'test-logboek']);
+  await page.locator('.cta').click();
+  await expect(page.locator('#nav')).toBeVisible();
+  expect(await page.evaluate(() => S.sheetId)).toBe('test-logboek');
+  expect(errors).toEqual([]);
+});
+
+test('ander account of nieuw apparaat: bekende logboeken als knop, anders de gewone keuzes', async ({ page }) => {
+  await mock(page);
+  await drive(page, [gedeeld, { ...gedeeld, id: 'eigen-logboek', ownedByMe: true }]);
+  const errors = await openApp(page, { 'kh.sessie': 'S1' });
+  await expect(page.getByRole('button', { name: 'Gedeeld door Daan' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Van jou' })).toBeVisible();
+  expect(await page.evaluate(() => S.sheetId)).toBeNull();   // zelf kiezen
+  await page.getByRole('button', { name: 'Gedeeld door Daan' }).click();
+  await expect(page.locator('#nav')).toBeVisible();
+  // wisselen vanuit het venster met de link: alleen het andere logboek staat erbij
+  await page.evaluate(() => openGedeeld());
+  await expect(page.locator('#bekend button')).toHaveCount(1);
+  await page.locator('#bekend button').click();
+  await expect.poll(() => page.evaluate(() => S.sheetId)).toBe('eigen-logboek');
+  await expect(page.locator('#dlg')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('vorige logboek niet meer te openen met dit account: geen foutmelding, wel een knop', async ({ page }) => {
+  await mock(page);
+  await drive(page, []);
+  const errors = await openApp(page, { 'kh.sessie': 'S1', 'kh.vorige': 'weg-logboek' });
+  await expect(page.getByRole('button', { name: 'Vorige logboek openen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nieuw logboek maken' })).toBeVisible();
+  await expect(page.locator('.signal')).toHaveCount(0);
+  expect(await page.evaluate(() => S.sheetId)).toBeNull();
+  expect(errors).toEqual([]);
+});
