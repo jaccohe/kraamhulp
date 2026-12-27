@@ -4590,7 +4590,8 @@ function viewZwanger() {
     S.canEdit && S.set.zwGeslacht ? h('p', { id:'zwgeslacht', style:'margin:4px 0 0' }, Array.from({ length:zwAantal() }, (_, i) => zwGeslacht(i) &&
       `${zwAantal() > 1 || zwEigenNaam(i) ? zwNaam(i) + ': ' : 'Het wordt een '}${zwGeslacht(i) === 'm' ? 'jongen' : 'meisje'}`).filter(Boolean).join(' · ')) : null,
     zwBalk(),
-    DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null);
+    DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null,
+    DEMO && !S.oefenen ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => oefenBevalling() }, '▶️ Oefen de bevalling') : null);   // staat in demo.js
   if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];
   // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
   const midden = h('div', { id:'zwmidden' }, zwMidden());
@@ -4998,11 +4999,12 @@ function startDemo() {
   el.onerror = () => $('view').replaceChildren(card(null, h('p', {}, 'De demo kon niet worden geladen. Controleer je internetverbinding.'),
     h('button', { onclick:() => location.reload() }, 'Opnieuw proberen')));
   el.onload = () => {
-    const d = demoGegevens(), zw = demoZwanger();
+    const d = demoGegevens(), zw = demoZwanger(), open = new URLSearchParams(location.search).get('demo');
     localStorage.setItem('kh.naam', d.naam);
     Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:[...d.log, ...zw.log].sort(byTimeDesc), babies:d.babies, babyRows:d.babies.length,
-      babyId:new URLSearchParams(location.search).get('demo') === 'zwanger' ? 'zwanger' : d.babies[0].babyId, set:{ ...d.set, ...zw.set }, uitleg:{ ...d.uitleg, ...zw.uitleg }, loaded:true });
+      babyId:['zwanger', 'oefenen'].includes(open) ? 'zwanger' : d.babies[0].babyId, set:{ ...d.set, ...zw.set }, uitleg:{ ...d.uitleg, ...zw.uitleg }, loaded:true });
     render();
+    if (open === 'oefenen') oefenBevalling();
   };
   document.head.append(el);
 }
