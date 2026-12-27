@@ -388,3 +388,41 @@ test('weeën en vliezen: pas bij Bevalling op de balk, en altijd zodra het begon
   await expect(page.locator('#naarbev')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('na de geboorte: echo’s en wegingen in één grafiek, en of de baby bijtrekt', async ({ page }) => {
+  const echo = (dagen, g, kind) => zw('echo', dagen * 1440, g, { kind });
+  const errors = await openApp(page, opslag({ over: 28, set: { zwAantal: '2', zwNamen: 'Fien, Mees' }, log: [echo(28, 1900, 0), echo(28, 1500, 1), echo(7, 2400, 0), echo(7, 2000, 1)] }));   // 36 weken
+  await zonderGoogle(page);
+  await page.getByRole('button', { name: 'De baby’s zijn geboren' }).click();
+  for (const [i, g] of [2500, 2100].entries()) {
+    await page.getByLabel('Geboortegewicht').nth(i).fill(String(g));
+    await page.getByLabel('Geslacht').nth(i).selectOption('v');
+  }
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#babybar button')).toHaveText(['Fien', 'Mees']);
+  // elke baby krijgt de eigen echo's
+  expect(await page.evaluate(() => S.babies.map(b => echosVan(b).pts.map(p => p.y)))).toEqual([[1.9, 2.4], [1.5, 2]]);
+  expect(await page.evaluate(() => echosVan(S.babies[0]).geboren)).toBe(252);
+  // Mees 6 weken later: eerst 20% onder het gemiddelde, daarna 5%
+  await page.evaluate(() => {
+    const b = S.babies[1], t0 = Date.now() - 42 * 864e5, ref = refFor(b, 'wgt');
+    const schuif = t0 - new Date(b.geboortemoment);
+    for (const e of S.log) if (e.type === 'echo') e.tijdstip = new Date(new Date(e.tijdstip).getTime() + schuif).toISOString();
+    const d = S.set['echo_' + b.babyId].split('|'); d[0] = toLocalInput(new Date(new Date(d[0] + 'T12:00').getTime() + schuif)).slice(0, 10); S.set['echo_' + b.babyId] = d.join('|');
+    b.geboortemoment = new Date(t0).toISOString();
+    for (const [dag, f] of [[14, 0.8], [40, 0.95]]) S.log.push({ id:'w' + dag, babyId:b.babyId, type:'gewicht', status:'actief', details:{}, tijdstip:new Date(t0 + dag * 864e5).toISOString(), waarde:Math.round(refVal(ref, lmsAt(ref.tab, dag / 365.25), 0) * 1000 * f) });
+    S.log.sort(byTimeDesc); S.babyId = b.babyId; S.view = 'groei'; render();
+  });
+  await expect(page.locator('.echogroei')).toHaveCount(0);   // apart, dus pas na een tik
+  await page.getByRole('button', { name: 'Met echo’s' }).click();
+  const g = page.locator('.echogroei');
+  await expect(g.locator('.g-open')).toHaveCount(2);
+  await expect(g.locator('.g-dot:not(.g-open)')).toHaveCount(3);
+  await expect(g).toContainText('20% onder het gemiddelde');
+  await expect(g).toContainText('Mees trekt dus bij');
+  await g.locator('.g-open').first().click();
+  await expect(g.locator('.readout')).toContainText('Geschat bij de echo');
+  await page.getByRole('button', { name: 'Lengte', exact: true }).click();   // alleen bij gewicht
+  await expect(page.getByRole('button', { name: 'Met echo’s' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

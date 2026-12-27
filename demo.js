@@ -156,6 +156,10 @@ function demoGegevens() {
     }
     if (d && d <= 7) for (const u of [8, 14, 20]) zet(op(DAGEN - d, u), 'moeder', 'medicijn', '', { naam:'Paracetamol', dosis:'1000 mg', interval:6 });
   }
+  // Groeiecho's van Fien, voor de grafiek Met echo's bij Groei. voor: er loopt in de demo ook een zwangerschap
+  const fien = profielen[0].start;
+  for (const [d, g] of [[51, 1090], [23, 1760], [9, 2080]]) { const iso = new Date(fien - d * DAG).toISOString();
+    log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type:'echo', waarde:g, eenheid:TYPES.echo.eenheid, details:{ kind:0, voor:'demo-a' }, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); }
   zet(nu - 2 * UUR, 'moeder', 'medicijn', '', { naam:'Paracetamol', dosis:'500 mg', interval:6 });
   const herinner = (tekst, om, herhaal) => zet(nu - 3 * UUR, 'moeder', 'herinnering', '', { tekst, om:new Date(om).toISOString(), ...(herhaal ? { herhaal } : {}) });
   herinner('Kolven', nu + 80 * MIN, 3);
@@ -171,7 +175,7 @@ function demoGegevens() {
     },
     // vitamines, slaapvoorspelling en herinneringen staan uit, net als in een nieuw logboek; de gegevens zijn er wel als je ze aanzet.
     // Vaccinaties staan aan: die staan bij Groei en geven op Vandaag hooguit één kleine regel.
-    set:{ ...DEFAULT_SET, toonVac:'ja' }, naam:'Lotte',
+    set:{ ...DEFAULT_SET, toonVac:'ja', 'echo_demo-a':`${toLocalInput(new Date(profielen[0].start + 33 * DAG)).slice(0, 10)}|1|0|` }, naam:'Lotte',
   };
 }
 

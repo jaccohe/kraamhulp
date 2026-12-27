@@ -9,6 +9,8 @@ const reg = (id, type, waarde, dagen, extra = {}) => {
 };
 const openHulp = async page => {
   await page.locator('.quick button[data-q="fles"]').click();
+  // het formulier zet na 50 ms de cursor in het eerste veld; een timer die later is gezet en langer duurt, gaat pas daarna af
+  await page.evaluate(() => new Promise(r => setTimeout(r, 60)));
   await dlg(page).getByRole('button', { name: /Hoeveel per fles/ }).click();
 };
 const mlkg = page => dlg(page).getByLabel('Ml per kilo per dag', { exact: true });
