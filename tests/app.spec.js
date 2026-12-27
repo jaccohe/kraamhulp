@@ -395,7 +395,7 @@ test('logboek delen met alleen een e-mailadres', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('gedeeld logboek openen: met een link meteen het juiste bestand, anders zoeken op Kraamhulp', async ({ page }) => {
+test('gedeeld logboek openen: meteen de bestandskiezer, met een uitnodiging alleen het juiste bestand', async ({ page }) => {
   await page.route(/googleapis\.com/, route => route.abort());
   const storage = { 'kh.tok': JSON.stringify({ t: 'nep-token', exp: Date.now() + 36e5 }) };
   const errors = await openApp(page, storage);
@@ -408,20 +408,12 @@ test('gedeeld logboek openen: met een link meteen het juiste bestand, anders zoe
     window.google = { picker: { DocsView, PickerBuilder, ViewId: {}, DocsViewMode: {}, Action: {} } };
     S.pickerReady = true;
   });
-  const id = '1Rk_abcdefghijKLMNOPqrstuv-wx', open = () => page.getByRole('button', { name: 'Gedeeld logboek openen' }).click();
-  for (const link of [`https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, `https://kraamhulp.online/?logboek=${id}`, `Kijk: https://drive.google.com/open?id=${id}&x=1`, id]) {
-    await open();
-    await dlg(page).getByLabel('Link naar het logboek').fill(link);
-    await dlg(page).getByRole('button', { name: 'Openen', exact: true }).click();
-    await expect(dlg(page)).toBeHidden();
-    await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ ids: id }]);
-  }
-  await open();
-  await dlg(page).getByLabel('Link naar het logboek').fill('https://voorbeeld.nl/iets');
-  await dlg(page).getByRole('button', { name: 'Openen', exact: true }).click();
-  await expect(page.locator('#toast')).toContainText('geen link naar een logboek');
-  await dlg(page).getByRole('button', { name: /Zoek in Google Drive/ }).click();
+  await page.getByRole('button', { name: 'Gedeeld logboek openen' }).click();
+  await expect(dlg(page)).toBeHidden();   // geen vraag om een link
   await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ zoek: 'Kraamhulp' }, {}]);
+  await page.evaluate(() => { localStorage.setItem('kh.uitnodiging', '1Rk_abcdefghijKLMNOP'); render(); });
+  await page.getByRole('button', { name: 'Logboek openen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => kiezers.pop())).toEqual([{ ids: '1Rk_abcdefghijKLMNOP' }]);
   expect(errors).toEqual([]);
 });
 

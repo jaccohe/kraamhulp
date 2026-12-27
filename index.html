@@ -909,7 +909,7 @@ function kiesLogboek(id) {
   setSheet(id); S.view = 'vandaag'; render();
   return run(loadOrFail);
 }
-const logboekKnop = f => h('button', { type:'button', onclick:() => { if ($('dlg').open) $('dlg').close(); kiesLogboek(f.id); } }, f.name,
+const logboekKnop = f => h('button', { type:'button', onclick:() => kiesLogboek(f.id) }, f.name,
   h('small', { style:'display:block;font-weight:normal' }, f.ownedByMe ? 'Van jou' : f.owners?.[0]?.displayName ? `Gedeeld door ${f.owners[0].displayName}` : 'Met je gedeeld'));
 
 // ================== REGISTRATIES ==================
@@ -2690,7 +2690,7 @@ function viewSetup() {
       // andere Google-toegang dan voorheen: de kiezer laat dan alleen dat ene logboek zien
       !S.sheetId && vorige && !bekend.length ? h('button', { onclick:() => openPicker(vorige) }, 'Vorige logboek openen') : null,
       h('button', { class:S.lostSheet || bekend.length || (vorige && !S.sheetId) ? 'secondary' : '', onclick:newSheet }, 'Nieuw logboek maken'),
-      h('button', { class:'secondary', onclick:openGedeeld }, S.lostSheet || bekend.length ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
+      h('button', { class:'secondary', onclick:() => run(() => openPicker()) }, S.lostSheet || bekend.length ? 'Ander gedeeld logboek kiezen' : 'Gedeeld logboek openen'),
       S.lostSheet ? h('button', { class:'link', onclick:logout }, 'Uitloggen en ander account kiezen') : null),
     h('p', { class:'muted' }, 'Maak het logboek één keer aan en deel de Google Sheet daarna met je partner. Je partner tikt op de link die je stuurt, of logt in en kiest "Gedeeld logboek openen".'))];
 }
@@ -3590,7 +3590,7 @@ const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bek
 const deelLink = () => `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
 async function shareSheet(email, role) {
   const link = deelLink();
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar kraamhulp.online, log in met dit Google-account, kies "Gedeeld logboek openen" en zoek in Google Drive.`)}`,
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar kraamhulp.online, log in met dit Google-account en kies "Gedeeld logboek openen".`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
@@ -3936,11 +3936,11 @@ function viewSettings() {
       h('button', { style:'width:100%', onclick:stopDemo }, 'Stoppen en inloggen')) :
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
-      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Stuur ze daarna de link. Die openen ze, of ze plakken hem in deze app bij "Gedeeld logboek openen".'),
+      h('p', { class:'muted' }, 'Deel het logboek met je partner of familie: je typt alleen hun e-mailadres. Stuur ze daarna de link. Die openen ze, of ze kiezen het logboek in deze app bij "Gedeeld logboek openen".'),
       h('div', { class:'fields' },
         ro ? null : h('button', { onclick:openShare }, '👥 Logboek delen'),
         h('a', { href:`https://docs.google.com/spreadsheets/d/${S.sheetId}`, target:'_blank', rel:'noopener' }, 'Openen in Google Sheets ↗'),
-        h('button', { class:'secondary', onclick:openGedeeld }, 'Ander logboek kiezen'),
+        h('button', { class:'secondary', onclick:() => run(() => openPicker()) }, 'Ander logboek kiezen'),
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); localStorage.removeItem('kh.vorige'); S.bekend = null; S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
@@ -4800,28 +4800,6 @@ function newSheet() {
 // fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
 // Met de rechten van Kraamhulp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
 // één keer zelf kiezen; delen alleen is niet genoeg.
-// Het logboek uit een geplakte link: van Google Sheets of Drive, uit de deelmail (?logboek=), of alleen de id
-function logboekId(tekst) {
-  const t = String(tekst || '').trim(), m = t.match(/\/d\/([\w-]{20,})/) || t.match(/[?&](?:logboek|id)=([\w-]{20,})/) || t.match(/^([\w-]{20,})$/);
-  return m ? m[1] : null;
-}
-// Een net gedeeld logboek staat in de bestandskiezer tussen alle andere Sheets. Met de link laat de kiezer alleen dat ene bestand zien.
-function openGedeeld() {
-  openForm({ title:'Logboek openen', noBaby:true, submit:'Openen',
-    intro:'Net een logboek gedeeld gekregen? Plak hier de link die je hebt gekregen, of die van de Google Sheet. Dan hoef je niet te zoeken.',
-    fields:[{ name:'link', label:'Link naar het logboek', type:'text', placeholder:'https://…' }],
-    onder:() => h('button', { type:'button', class:'link', style:'padding:10px 0 0', onclick:() => { $('dlg').close(); run(() => openPicker()); } }, 'Geen link? Zoek in Google Drive'),
-    onSubmit:v => {
-      if (!v.link) return invalid('Plak eerst de link, of zoek in Google Drive.');
-      const id = logboekId(v.link);
-      if (!id) return invalid('Dit is geen link naar een logboek. Kopieer de link die je hebt gekregen, of die van de Google Sheet.');
-      $('dlg').close();   // de kiezer zou anders achter dit venster staan
-      return openPicker(id);
-    } });
-  // logboeken die je al eens hebt geopend: geen link nodig
-  if (canSync()) haalLogboeken().then(l => { const ander = l.filter(f => f.id !== S.sheetId), kop = $('dlg').querySelector('h2');
-    if (ander.length && $('dlg').open && kop?.textContent === 'Logboek openen') kop.after(h('div', { class:'fields', id:'bekend', style:'margin-bottom:14px' }, ander.map(logboekKnop))); });
-}
 async function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
   if (!(await ensureToken().catch(() => false))) return showExpired();

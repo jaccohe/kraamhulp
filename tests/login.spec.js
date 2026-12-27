@@ -146,12 +146,7 @@ test('ander account of nieuw apparaat: bekende logboeken als knop, anders de gew
   expect(await page.evaluate(() => S.sheetId)).toBeNull();   // zelf kiezen
   await page.getByRole('button', { name: 'Gedeeld door Daan' }).click();
   await expect(page.locator('#nav')).toBeVisible();
-  // wisselen vanuit het venster met de link: alleen het andere logboek staat erbij
-  await page.evaluate(() => openGedeeld());
-  await expect(page.locator('#bekend button')).toHaveCount(1);
-  await page.locator('#bekend button').click();
-  await expect.poll(() => page.evaluate(() => S.sheetId)).toBe('eigen-logboek');
-  await expect(page.locator('#dlg')).toBeHidden();
+  expect(await page.evaluate(() => S.sheetId)).toBe('test-logboek');
   expect(errors).toEqual([]);
 });
 
