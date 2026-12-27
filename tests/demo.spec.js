@@ -117,6 +117,21 @@ for (const [naam, tijd] of [['ochtend', '2026-12-26T08:30:00Z'], ['nacht', '2027
     expect(errors).toEqual([]);
   });
 
+test('demo: alle drie de baby’s hadden na elkaar koorts, en Vandaag blijft rustig', async ({ page }) => {
+  const errors = await openApp(page, {});
+  await page.goto('/index.html?demo');
+  for (const naam of ['Fien', 'Mees', 'Saar']) {
+    await page.locator('#babybar button', { hasText: naam }).click();
+    await expect(page.locator('main')).toContainText('Registreren voor ' + naam);
+    await expect(page.locator('#tempverloop')).toHaveCount(0);
+  }
+  await naarTab(page, 'tijdlijn');
+  await page.getByRole('button', { name: 'Grafieken', exact: true }).click();
+  const kaart = page.locator('.card', { hasText: 'Temperatuur van alle baby’s' });
+  await expect(kaart.locator('p', { hasText: 'hoogste' })).toHaveText([/^Saar: .*38,9 °C$/, /^Mees: .*38,5 °C$/, /^Fien: .*38,3 °C$/]);
+  expect(errors).toEqual([]);
+});
+
 test.describe('met service worker', () => {
   test.use({ serviceWorkers: 'allow' });
   test('de demo wordt niet op het apparaat bewaard', async ({ page }) => {

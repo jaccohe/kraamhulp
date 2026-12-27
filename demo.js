@@ -165,6 +165,18 @@ function demoGegevens() {
   herinner('Kolven', nu + 80 * MIN, 3);
   herinner('Consultatiebureau bellen', op(-1, 10));
 
+  // Koorts die twee tot drie weken geleden rondging: eerst Saar, toen Mees, toen Fien. Bij Grafieken is te zien dat het na elkaar was.
+  // Langer dan een week geleden, zodat Vandaag rustig blijft. [baby, [dagen geleden, uur, °C]...]
+  for (const [b, ...metingen] of [
+    [2, [21, 18, 38.2], [20, 7, 38.6], [20, 14, 38.9], [20, 21, 38.4], [19, 9, 37.8], [19, 19, 37.2], [18, 9, 36.9]],
+    [1, [17, 20, 38.1], [16, 8, 38.3], [16, 15, 38.5], [16, 21, 37.9], [15, 9, 37.4], [14, 9, 36.9]],
+    [0, [14, 13, 38.1], [14, 16, 38.3], [14, 21, 38.2], [13, 8, 37.9], [13, 14, 37.6], [13, 20, 37.3], [12, 9, 36.9]],
+  ]) for (const [n, u, temp] of metingen) zet(op(n, u, 25), babies[b].babyId, 'temp', temp);
+  for (const [b, n, u, tekst] of [
+    [2, 20, 8, 'Verkouden en koorts. Drinkt wel goed.'], [1, 17, 20, 'Nu ook Mees. Meteen de huisarts gebeld, we mochten langskomen.'],
+    [0, 14, 13, 'Koorts, meteen de huisarts gebeld. In het ziekenhuis nagekeken.'], [0, 12, 10, 'Koorts is weg, drinkt weer goed.'],
+  ]) zet(op(n, u, 40), babies[b].babyId, 'notitie', '', {}, { notitie:tekst });
+
   return {
     babies, log:log.sort(byTimeDesc),
     // Staat op Vandaag onder de knoppen, zodat een ontbrekende knop geen fout lijkt
