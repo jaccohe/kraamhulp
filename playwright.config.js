@@ -1,4 +1,4 @@
-// Playwright-tests voor Kraamhulp: draaien de echte index.html via een simpele webserver,
+// Playwright-tests voor Kraamapp: draaien de echte index.html via een simpele webserver,
 // zonder Google (die scripts worden geblokkeerd) en met een logboek dat al op het apparaat staat.
 const { defineConfig } = require('@playwright/test');
 

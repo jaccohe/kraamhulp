@@ -1,7 +1,7 @@
 {
   "name": "kraamhulp",
   "private": true,
-  "description": "Ontwikkelhulpmiddelen voor Kraamhulp (alleen voor tests, de app zelf heeft geen build nodig)",
+  "description": "Ontwikkelhulpmiddelen voor Kraamapp (alleen voor tests, de app zelf heeft geen build nodig)",
   "scripts": {
     "test": "playwright test"
   },

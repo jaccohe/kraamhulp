@@ -1,4 +1,4 @@
-# Kraamhulp
+# Kraamapp
 
 A simple, free web app for logging a newborn's care: feedings, diapers, temperature, weight, length and notes, plus pumping for the mother. It is made for the first weeks at home, works great on a phone and can be installed on your home screen like a normal app.
 
@@ -39,7 +39,7 @@ The app itself is in Dutch.
 - **Growth charts** for weight and length, compared with the Dutch average (TNO), with SD scores and percentiles, including separate curves for premature babies (25–36 weeks)
 - **Alerts** for temperature, time since last feeding and weight loss after birth (thresholds adjustable in settings)
 - **Multiple babies** (e.g. twins) in one log; tap a name at the top or swipe left/right on Vandaag, Tijdlijn and Groei to switch
-- **Share one log** with a partner or maternity nurse; every entry shows who logged it. **Gedeeld logboek openen** opens Google's file picker, searching for "Kraamhulp"; the link you were sent shows only that file. You only need this once per account: after logging in again the last log opens by itself, and other logs you opened before are listed as buttons. After sharing, **Link sturen** sends the link with WhatsApp or similar, because Google's sharing email is plain text and the link in it can't be tapped
+- **Share one log** with a partner or maternity nurse; every entry shows who logged it. **Gedeeld logboek openen** opens Google's file picker, searching for "Kraamapp" and for "Kraamhulp", the previous name of the app; the link you were sent shows only that file. You only need this once per account: after logging in again the last log opens by itself, and other logs you opened before are listed as buttons. After sharing, **Link sturen** sends the link with WhatsApp or similar, because Google's sharing email is plain text and the link in it can't be tapped
 - **Works offline**: entries are saved on the device and sent to Google Sheets automatically when there is a connection again
 - **Installable web app** with its own home screen icon; it opens offline and updates itself
 - **Night mode**: only red light on black, with big buttons; on demand (🌙 at the top) or automatically between 22:00 and 7:00
@@ -75,7 +75,7 @@ The installed app opens fullscreen. After installing on iPhone you need to sign 
 
 ### Signing in
 
-Google gives web apps without a server a login that lasts one hour. To keep you signed in, Kraamhulp uses a small sign-in server (`inlogserver/`, a single PHP file). It holds the client secret. Google's refresh token is kept on your device, encrypted so that only the sign-in server can use it; the server itself stores nothing. You stay signed in until you sign out, revoke access, or don't use the app for about six months.
+Google gives web apps without a server a login that lasts one hour. To keep you signed in, Kraamapp uses a small sign-in server (`inlogserver/`, a single PHP file). It holds the client secret. Google's refresh token is kept on your device, encrypted so that only the sign-in server can use it; the server itself stores nothing. You stay signed in until you sign out, revoke access, or don't use the app for about six months.
 
 If the sign-in server is missing or down, the app falls back to Google's one-hour login: it reconnects automatically when possible, and otherwise one tap on **Opnieuw verbinden** is enough.
 
@@ -212,7 +212,7 @@ Open apps check for a new version when they start and reload themselves automati
 | File picker does not open | Enable the Picker API, check the API key restrictions and that `APP_ID` is the project number |
 | Asked to log in again after an hour | The sign-in server is not reachable or not set up; open its address to check |
 | Asked to log in again after a week | The app is still in *Testing*; publish it to production |
-| "Google hasn't verified this app" | Normal for your own app: click **Advanced → Go to Kraamhulp** |
+| "Google hasn't verified this app" | Normal for your own app: click **Advanced → Go to Kraamapp** |
 | No install option or no icon | Check that the `icons` folder, `manifest.webmanifest` and `sw.js` are uploaded |
 | Old version still showing | Close the app completely and reopen it. Still old? Remove it from the home screen, open the site in the browser and add it again |
 | Growth tab asks for the profile | Fill in the date of birth and sex in **Instellingen** |

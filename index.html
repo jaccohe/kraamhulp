@@ -9,9 +9,9 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Kraamhulp">
+<meta name="apple-mobile-web-app-title" content="Kraamapp">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Kraamhulp</title>
+<title>Kraamapp</title>
 <style>
   :root {
     --bg:#fdf8f5; --card:#ffffff; --text:#33302e; --muted:#8a817c; --line:#f0e6e2;
@@ -376,7 +376,7 @@
 </head>
 <body>
 <header>
-  <div><h1>👶 Kraamhulp</h1><div id="babyline" class="muted"></div></div>
+  <div><h1>👶 Kraamapp</h1><div id="babyline" class="muted"></div></div>
   <button id="sync" hidden></button>
   <button id="moon" title="Nachtmodus aan/uit" aria-label="Nachtmodus aan of uit">🌙</button>
   <button id="gear" data-view="instellingen" title="Instellingen" aria-label="Instellingen" hidden>⚙️</button>
@@ -800,7 +800,7 @@ const enc = r => encodeURIComponent(r);
 
 async function createSheet() {
   const s = await api(SHEETS, { method:'POST', body:JSON.stringify({
-    properties:{ title:'Kraamhulp – Logboek', locale:'nl_NL' },
+    properties:{ title:'Kraamapp – Logboek', locale:'nl_NL' },
     sheets:['Log','Bewerkingen','Baby','Instellingen'].map(title => ({ properties:{ title, gridProperties:{ frozenRowCount:1 } } })),
   }) });
   await api(`${SHEETS}/${s.spreadsheetId}/values:batchUpdate`, { method:'POST', body:JSON.stringify({
@@ -903,9 +903,9 @@ async function loadOrFail() {
     if (S.loaded && (offline || err.message === 'sessie verlopen')) { S.sync.offline = offline; renderSync(); return; }
     S.loaded = false;
     S.error = /Unable to parse range/i.test(err.message)
-      ? 'Dit bestand is geen Kraamhulp-logboek. Maak een nieuw logboek of kies een ander bestand.'
+      ? 'Dit bestand is geen Kraamapp-logboek. Maak een nieuw logboek of kies een ander bestand.'
       : /not found|permission|^40[34]$/i.test(err.message)
-      ? 'Kraamhulp heeft met dit Google-account nog geen toegang tot het logboek. Is het logboek met dit account gedeeld? Tik dan op "Dit logboek openen" en kies het: dat hoeft maar één keer per account. Is het niet gedeeld, deel het dan eerst vanuit het account dat het logboek heeft gemaakt (Instellingen › Logboek › Logboek delen).'
+      ? 'Kraamapp heeft met dit Google-account nog geen toegang tot het logboek. Is het logboek met dit account gedeeld? Tik dan op "Dit logboek openen" en kies het: dat hoeft maar één keer per account. Is het niet gedeeld, deel het dan eerst vanuit het account dat het logboek heeft gemaakt (Instellingen › Logboek › Logboek delen).'
       : 'Het logboek kon niet worden geladen: ' + err.message;
     S.lostSheet = /not found|permission|^40[34]$/i.test(err.message);
     render();
@@ -916,7 +916,7 @@ function setSheet(id) {
   S.sheetId = id; S.loaded = false; S.error = ''; S.lostSheet = false;
   localStorage.setItem('kh.sheetId', id);
 }
-// De logboeken waar Kraamhulp met dit account al bij mag: zelf gemaakt, of eerder gekozen toen ze waren gedeeld. Daar is geen link meer voor nodig.
+// De logboeken waar Kraamapp met dit account al bij mag: zelf gemaakt, of eerder gekozen toen ze waren gedeeld. Daar is geen link meer voor nodig.
 const vorigLogboek = () => { try { return localStorage.getItem('kh.vorige'); } catch { return null; } };
 async function haalLogboeken() {
   const velden = 'id,name,ownedByMe,owners(displayName)', vorige = vorigLogboek();
@@ -1192,7 +1192,7 @@ function openHerinnering(e, preset = {}) {
   const inUren = [['0.5', 'Over een half uur'], ['1', 'Over 1 uur'], ['2', 'Over 2 uur'], ['3', 'Over 3 uur'], ['4', 'Over 4 uur'], ['tijd', 'Op een tijdstip…']];
   openForm({
     title:e ? '⏰ Herinnering wijzigen' : moeder ? '⏰ Herinnering voor moeder' : '⏰ Herinnering', noBaby:true,
-    intro:'Je krijgt een melding op je telefoon als Kraamhulp open is of op de achtergrond draait. Het werkt dus niet als een wekker.',
+    intro:'Je krijgt een melding op je telefoon als Kraamapp open is of op de achtergrond draait. Het werkt dus niet als een wekker.',
     fields:[
       { name:'tekst', label:'Waaraan?', type:'text', list:moeder ? HER_SUGGESTIES_MOEDER : HER_SUGGESTIES, value:d.tekst || preset.tekst || '', focus:!e && !preset.tekst, placeholder:moeder ? 'bijv. kolven' : 'bijv. voeden' },
       { name:'wanneer', label:'Wanneer?', type:'select', value:e ? 'tijd' : preset.wanneer || '3', options:inUren },
@@ -1392,7 +1392,7 @@ function slaapCard(naam) {
   if (p.slaapt) return card(null, head, h('div', { class:'next' },
     h('div', {}, h('strong', {}, 'Slaapt nu'), h('span', { class:'muted' }, `sinds ${hhmm(p.sinds)} (`, h('span', { 'data-since':p.sinds }, durTxt(Date.now() - p.sinds)), ')')),
     p.dutje ? h('div', { class:'side' }, 'Dutjes meestal', h('b', {}, durTxt(p.dutje * 6e4)), `wakker rond ${hhmm(p.sinds + p.dutje * 6e4)}`) : null), note);
-  if (p.geen) return card(null, head, h('p', { class:'line muted' }, 'Registreer slaap (😴 Slaap) en Kraamhulp voorspelt wanneer je baby weer moe wordt.'), note);
+  if (p.geen) return card(null, head, h('p', { class:'line muted' }, 'Registreer slaap (😴 Slaap) en Kraamapp voorspelt wanneer je baby weer moe wordt.'), note);
   const nu = Date.now(), moe = nu >= p.van, laat = nu > p.tot;
   return card(null, head, h('div', { class:'next' + (laat ? ' due' : '') },
     h('div', {},
@@ -2642,7 +2642,7 @@ async function installApp() {
   installEvt = null;   // de browser laat elke installatievraag maar één keer gebruiken
   ev.prompt();
   const r = await ev.userChoice.catch(() => null);
-  if (r?.outcome === 'accepted') { lsFlag('kh.installed', true); toast('Kraamhulp wordt geïnstalleerd'); }
+  if (r?.outcome === 'accepted') { lsFlag('kh.installed', true); toast('Kraamapp wordt geïnstalleerd'); }
   render();
 }
 
@@ -2655,7 +2655,7 @@ function renderInstallBar() {
   bar.hidden = !show;
   if (!show) return bar.replaceChildren();
   bar.replaceChildren(h('section', { class:'card', 'aria-label':'App installeren' },
-    h('div', { class:'safe' }, h('span', {}, '📲'), h('div', {}, h('strong', {}, 'Installeer Kraamhulp als app'),
+    h('div', { class:'safe' }, h('span', {}, '📲'), h('div', {}, h('strong', {}, 'Installeer Kraamapp als app'),
       h('p', { class:'muted' }, installEvt ? 'Dan staat hij op je beginscherm en opent hij als een gewone app, ook ’s nachts met één tik.'
         : ['Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ', h('b', {}, 'Zet op beginscherm'), '. Log daarna in vanuit de app.']))),
     installEvt ? h('button', { class:'doe', onclick:installApp }, 'Installeren') : null,
@@ -2663,18 +2663,18 @@ function renderInstallBar() {
       lsFlag('kh.installWeg', true); renderInstallBar(); toast('Installeren kan later nog via Instellingen'); } }, '✕')));
 }
 
-// Kaart bij Instellingen om Kraamhulp als app te installeren; null als hij al als app draait.
+// Kaart bij Instellingen om Kraamapp als app te installeren; null als hij al als app draait.
 function installCard() {
   if (isStandalone()) return null;
   if (lsFlag('kh.installed') && !installEvt) return card('📲 App installeren', h('p', { class:'muted' },
-    '✓ Kraamhulp is op dit apparaat geïnstalleerd. Open hem vanaf je beginscherm of uit je lijst met apps.'));
+    '✓ Kraamapp is op dit apparaat geïnstalleerd. Open hem vanaf je beginscherm of uit je lijst met apps.'));
   const why = 'Dan opent hij als een gewone app, zonder adresbalk, en werken meldingen beter.';
   if (installEvt) return card('📲 App installeren', h('p', { class:'muted' }, why),
     h('button', { style:'width:100%;margin-top:10px', onclick:installApp }, 'Installeren'));
   if (isIOS()) return card('📲 App installeren', h('p', { class:'muted' }, why + ' Tik in Safari op de deelknop (het vierkantje met het pijltje omhoog) en kies ',
-    h('b', {}, 'Zet op beginscherm'), '. Open Kraamhulp daarna vanaf je beginscherm; je logt daar één keer opnieuw in.'));
+    h('b', {}, 'Zet op beginscherm'), '. Open Kraamapp daarna vanaf je beginscherm; je logt daar één keer opnieuw in.'));
   return card('📲 App installeren', h('p', { class:'muted' }, why + ' Open het menu van je browser (meestal ⋮ rechtsboven) en kies ',
-    h('b', {}, 'App installeren'), ' of ', h('b', {}, 'Toevoegen aan startscherm'), '. Zie je dat niet, open Kraamhulp dan in Chrome (Android) of Safari (iPhone).'));
+    h('b', {}, 'App installeren'), ' of ', h('b', {}, 'Toevoegen aan startscherm'), '. Zie je dat niet, open Kraamapp dan in Chrome (Android) of Safari (iPhone).'));
 }
 
 function viewWelcome() {
@@ -2684,7 +2684,7 @@ function viewWelcome() {
   return [
     h('section', { class:'hero fade' },
       h('img', { src:'icons/icon-192.png', alt:'', width:96, height:96 }),
-      h('h1', {}, 'Kraamhulp'),
+      h('h1', {}, 'Kraamapp'),
       h('p', {}, 'Samen de eerste weken bijhouden: voedingen, luiers en groei, overzichtelijk op je telefoon.'),
       h('button', { class:'cta', onclick:login, disabled:!(S.tokenClient || S.server) || offline },
         offline ? 'Geen internetverbinding' : !(S.tokenClient || S.server) ? 'Even geduld…' : back ? 'Doorgaan met Google' : 'Inloggen met Google'),
@@ -2699,7 +2699,7 @@ function viewWelcome() {
       feat('📴', 'Ook offline', 'Wordt later vanzelf verstuurd')),
     h('section', { class:'card fade d2' }, h('div', { class:'safe' }, h('span', {}, '🔒'),
       h('div', {}, h('strong', {}, 'Jouw gegevens blijven van jou'),
-        h('p', { class:'muted' }, 'Alles wordt bewaard in een Google Sheet in je eigen Google Drive. Kraamhulp heeft geen eigen server en kan alleen bij het logboek dat je zelf aanmaakt of kiest.')))),
+        h('p', { class:'muted' }, 'Alles wordt bewaard in een Google Sheet in je eigen Google Drive. Kraamapp heeft geen eigen server en kan alleen bij het logboek dat je zelf aanmaakt of kiest.')))),
     h('p', { class:'links fade d3' }, h('a', { href:'privacy.html' }, 'Privacybeleid'), ' · ', h('a', { href:'terms.html' }, 'Voorwaarden'),
       ' · geen medisch advies'),
   ];
@@ -3619,7 +3619,7 @@ const ROLLEN = { writer:'Kan registreren (bijv. je partner)', reader:'Alleen bek
 const deelLink = () => `${location.origin}${location.pathname}?logboek=${enc(S.sheetId)}`;
 async function shareSheet(email, role) {
   const link = deelLink();
-  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamhulp met deze link: ${link} . Kun je de link niet aantikken? Ga naar ${location.host}, log in met dit Google-account en kies "Gedeeld logboek openen".`)}`,
+  await api(`${DRIVE}/${S.sheetId}/permissions?sendNotificationEmail=true&emailMessage=${enc(`Open het logboek in Kraamapp met deze link: ${link} . Kun je de link niet aantikken? Ga naar ${location.host}, log in met dit Google-account en kies "Gedeeld logboek openen".`)}`,
     { method:'POST', body:JSON.stringify({ type:'user', role, emailAddress:email }) });
   const eerder = lsGet('kh.deelAdressen', []).filter(x => x !== email);
   lsSet('kh.deelAdressen', [email, ...eerder].slice(0, 10));
@@ -3637,7 +3637,7 @@ function openShare() {
   const wie = h('div', { class:'muted', style:'font-size:.85rem' }, 'Gedeeld met: laden…');
   // De e-mail van Google is platte tekst (emailMessage), dus de link daarin is niet aan te tikken. Daarom stuur je hem hier zelf. Geeft zelf geen toegang: dat doet alleen het delen hierboven
   const stuur = async () => {
-    const text = `Open ons logboek in Kraamhulp: ${deelLink()} . Log in met het Google-account waarmee ik het heb gedeeld.`;
+    const text = `Open ons logboek in Kraamapp: ${deelLink()} . Log in met het Google-account waarmee ik het heb gedeeld.`;
     if (navigator.share) { try { await navigator.share({ text }); } catch {} return; }
     try { await navigator.clipboard.writeText(text); toast('Link gekopieerd'); } catch { toast('Kopiëren lukt niet op dit apparaat'); }
   };
@@ -3660,7 +3660,7 @@ function openShare() {
       }
     } },
     h('h2', {}, 'Logboek delen'),
-    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Stuur daarna zelf de link die het logboek in Kraamhulp opent.'),
+    h('p', { class:'muted' }, 'Diegene krijgt een e-mail van Google. Stuur daarna zelf de link die het logboek in Kraamapp opent.'),
     h('div', { class:'fields' },
       h('label', {}, 'E-mailadres (Google-account)', mail,
         h('datalist', { id:'dl-deel' }, lsGet('kh.deelAdressen', []).map(x => h('option', { value:x })))),
@@ -3735,7 +3735,7 @@ function openHandover(vanMoeder = false) {
     const who = Object.entries(d.who).map(([n, c]) => `${n} (${c})`).join(', ');
     box.replaceChildren(...secs.map(sec => [h('h3', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l)))]).flat(),
       h('p', { class:'muted', style:'font-size:.82rem;margin-top:12px' }, who ? `Geregistreerd door: ${who}` : 'Niets geregistreerd in deze periode.'));
-    text = `Kraamhulp – overdracht sinds ${fmtTime(since().toISOString())}\n` +
+    text = `Kraamapp – overdracht sinds ${fmtTime(since().toISOString())}\n` +
       secs.map(sec => `\n${sec.title}\n` + sec.lines.map(l => '• ' + l).join('\n')).join('\n');
   };
   sel.onchange = draw; draw();
@@ -3805,7 +3805,7 @@ function printReport(days, wie) {
   const from = days ? Date.now() - days * 864e5 : 0, inP = e => new Date(e.tijdstip).getTime() >= from;
   const table = (head, rows) => rows.length ? `<table><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>` : '<p class="sub">Geen gegevens in deze periode.</p>';
   const dt = t => new Date(t).toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-  let html = `<h1>Kraamhulp – overzicht${wie === 'moeder' ? ' moeder' : ''}${DEMO ? ' (demo, voorbeeldgegevens)' : ''}</h1><div class="sub">${days ? `Afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'Alle registraties'} · gemaakt op ${esc(new Date().toLocaleString('nl-NL'))} door ${esc(myName())}</div>`;
+  let html = `<h1>Kraamapp – overzicht${wie === 'moeder' ? ' moeder' : ''}${DEMO ? ' (demo, voorbeeldgegevens)' : ''}</h1><div class="sub">${days ? `Afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'Alle registraties'} · gemaakt op ${esc(new Date().toLocaleString('nl-NL'))} door ${esc(myName())}</div>`;
   for (const b of S.babies.filter(x => wie === 'alle' || x.babyId === wie)) {
     const list = forBaby(b.babyId).filter(e => e.status === 'actief'), inPer = list.filter(inP);
     const ga = parseInt(b.zwangerschap, 10);
@@ -3855,7 +3855,7 @@ function printReport(days, wie) {
     [esc(dt(e.tijdstip)), esc(describe(e).replace(/^Moeder: /, '💉 ').replace(/^Herstel moeder · ?/, '')), esc(e.notitie || '')]));
     html += '<h2>Kolven</h2>' + table(['Moment', 'Hoeveelheid'], kolf.map(e => [esc(dt(e.tijdstip)), esc(describe(e).replace('Kolven moeder ', ''))]));
   }
-  html += `<p class="sub" style="margin-top:18px">Gemaakt met Kraamhulp. Dit overzicht is een hulpmiddel en geen medisch dossier.${wie === 'moeder' ? '' : ' Bij een ⚠ zijn er minder luiers geregistreerd dan de voorzichtige ondergrens voor die levensdag.'}</p>`;
+  html += `<p class="sub" style="margin-top:18px">Gemaakt met Kraamapp. Dit overzicht is een hulpmiddel en geen medisch dossier.${wie === 'moeder' ? '' : ' Bij een ⚠ zijn er minder luiers geregistreerd dan de voorzichtige ondergrens voor die levensdag.'}</p>`;
   const el = $('print');
   el.innerHTML = html;
   const done = () => { el.innerHTML = ''; window.removeEventListener('afterprint', done); };
@@ -3973,7 +3973,7 @@ function viewSettings() {
         h('button', { class:'secondary', onclick:() => { if (!confirmLoseQueue('Toch ontkoppelen?')) return; clearLocal(S.sheetId); localStorage.removeItem('kh.sheetId'); localStorage.removeItem('kh.vorige'); S.bekend = null; S.sheetId = null; S.loaded = false; S.log = []; render(); } }, 'Logboek ontkoppelen van dit apparaat'),
         h('button', { class:'danger', onclick:logout }, 'Uitloggen'))),
     fold('Over', false,
-      h('p', { class:'muted' }, 'Kraamhulp bewaart je gegevens niet op een eigen server. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
+      h('p', { class:'muted' }, 'Kraamapp bewaart je gegevens niet op een eigen server. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
   ];
 }
 
@@ -4834,19 +4834,19 @@ function newSheet() {
   });
 }
 // fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
-// Met de rechten van Kraamhulp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
+// Met de rechten van Kraamapp (alleen eigen of zelf gekozen bestanden) moet elk account een gedeeld logboek
 // één keer zelf kiezen; delen alleen is niet genoeg.
 async function openPicker(fileId) {
   if (!S.pickerReady) return toast('De bestandskiezer wordt nog geladen, probeer het zo opnieuw.');
   if (!(await ensureToken().catch(() => false))) return showExpired();
   const lijst = () => new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
-  // Zonder link: eerst zoeken op de naam die elk logboek van de app krijgt (createSheet), daarnaast alle Sheets, voor wie de naam heeft veranderd
-  const views = typeof fileId === 'string' ? [lijst().setFileIds(fileId)] : [lijst().setQuery('Kraamhulp'), lijst()];
+  // Zonder link: eerst zoeken op de naam die elk logboek van de app krijgt (createSheet), dan op de vorige naam van de app, daarnaast alle Sheets, voor wie de naam heeft veranderd
+  const views = typeof fileId === 'string' ? [lijst().setFileIds(fileId)] : [lijst().setQuery('Kraamapp'), lijst().setQuery('Kraamhulp'), lijst()];
   views.reduce((b, v) => b.addView(v), new google.picker.PickerBuilder())
     .setOAuthToken(S.token)
     .setDeveloperKey(API_KEY)
     .setAppId(APP_ID)
-    .setTitle('Kies het Kraamhulp-logboek')
+    .setTitle('Kies het Kraamapp-logboek')
     .setCallback(data => {
       if (data.action === google.picker.Action.PICKED) {
         setSheet(data.docs[0].id);
@@ -4880,7 +4880,7 @@ function setTheme(t) {
 }
 
 // ================== MELDINGEN (zonder server) ==================
-// Meldingen van het apparaat zelf. Ze komen zolang Kraamhulp open is of nog op de achtergrond draait.
+// Meldingen van het apparaat zelf. Ze komen zolang Kraamapp open is of nog op de achtergrond draait.
 // Op iPhone alleen als de app op het beginscherm staat (iOS 16.4+).
 const lsFlag = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) === '1'; v ? localStorage.setItem(k, '1') : localStorage.removeItem(k); } catch { return false; } };
 const notifySupported = () => 'Notification' in window && 'serviceWorker' in navigator;
@@ -4954,15 +4954,15 @@ function checkNotes() {
 function notifyCard() {
   const ios = isIOS(), standalone = isStandalone();
   const intro = h('p', { class:'muted' }, 'Een melding van je telefoon als de volgende voeding gepland staat, bij je eigen herinneringen, en ’s avonds als vitamines nog niet zijn afgevinkt. Dit stel je per telefoon in.');
-  const limit = h('p', { class:'muted', style:'font-size:.82rem' }, 'Let op: de melding komt alleen als Kraamhulp open is of nog op de achtergrond draait. Is de app afgesloten of staat je telefoon lang op slot, dan komt hij niet. Zet voor ’s nachts dus liever ook een wekker op je telefoon.');
+  const limit = h('p', { class:'muted', style:'font-size:.82rem' }, 'Let op: de melding komt alleen als Kraamapp open is of nog op de achtergrond draait. Is de app afgesloten of staat je telefoon lang op slot, dan komt hij niet. Zet voor ’s nachts dus liever ook een wekker op je telefoon.');
   if (!standalone) return card('🔔 Meldingen', intro, h('div', { class:'signal info' },
     'Meldingen kun je alleen aanzetten in de geïnstalleerde app. ',
-    lsFlag('kh.installed') ? 'Open Kraamhulp vanaf je beginscherm en zet ze daar aan.'
-      : ios ? 'Zet Kraamhulp eerst op je beginscherm (zie App installeren hierboven) en open hem daarna vanaf je beginscherm.'
-      : 'Installeer Kraamhulp eerst (zie App installeren hierboven) en open hem daarna als app.'));
+    lsFlag('kh.installed') ? 'Open Kraamapp vanaf je beginscherm en zet ze daar aan.'
+      : ios ? 'Zet Kraamapp eerst op je beginscherm (zie App installeren hierboven) en open hem daarna vanaf je beginscherm.'
+      : 'Installeer Kraamapp eerst (zie App installeren hierboven) en open hem daarna als app.'));
   if (!notifySupported()) return card('🔔 Meldingen', intro, h('div', { class:'signal info' }, 'Deze browser ondersteunt geen meldingen.'));
   if (Notification.permission === 'denied') return card('🔔 Meldingen', intro, h('div', { class:'signal warn' },
-    'Meldingen zijn geblokkeerd voor Kraamhulp. Zet ze aan in de instellingen van je telefoon (bij de app of bij de website) en open Kraamhulp opnieuw.'));
+    'Meldingen zijn geblokkeerd voor Kraamapp. Zet ze aan in de instellingen van je telefoon (bij de app of bij de website) en open Kraamapp opnieuw.'));
   if (!notifyAllowed() || !(lsFlag('kh.notify') || lsFlag('kh.notifyVit')))
     return card('🔔 Meldingen', intro, h('button', { style:'width:100%', onclick:() => run(enableNotify) }, 'Meldingen aanzetten'), limit);
   // omgekeerd: de vlag betekent "uit" (staat standaard aan)
@@ -4976,7 +4976,7 @@ function notifyCard() {
       toggle('kh.notify', 'Volgende voeding'),
       toggle('kh.notifyVit', 'Vitamines nog niet gegeven (na 19:00)'),
       aan('toonHer') ? toggle('kh.notifyHerUit', 'Eigen herinneringen', true) : null,
-      h('button', { class:'secondary', onclick:() => showNote('🍼 Testmelding', 'Zo ziet een melding van Kraamhulp eruit.', 'kraamhulp-test') }, 'Testmelding sturen')),
+      h('button', { class:'secondary', onclick:() => showNote('🍼 Testmelding', 'Zo ziet een melding van Kraamapp eruit.', 'kraamhulp-test') }, 'Testmelding sturen')),
     limit);
 }
 
@@ -5046,7 +5046,7 @@ try {
     if (uitkomst === 'ok' && !(kenmerk && terug.get('k') === kenmerk && terug.get('s'))) uitkomst = 'mislukt';
     history.replaceState(null, '', location.pathname);
     if (uitkomst === 'ok') { forgetToken(); localStorage.setItem('kh.sessie', terug.get('s')); localStorage.setItem('kh.auth', '1'); }
-    else loginMelding = { geannuleerd:'Inloggen geannuleerd.', toestemming:'Kraamhulp heeft toestemming voor Google Drive nodig. Log opnieuw in en zet het vinkje aan.' }[uitkomst]
+    else loginMelding = { geannuleerd:'Inloggen geannuleerd.', toestemming:'Kraamapp heeft toestemming voor Google Drive nodig. Log opnieuw in en zet het vinkje aan.' }[uitkomst]
       || 'Inloggen is niet gelukt. Probeer het opnieuw.';
   }
 } catch {}
