@@ -46,6 +46,7 @@ The app itself is in Dutch.
 - **Weigh before and after breastfeeding** (off by default, **Instellingen → Onderdelen**): start from the breastfeeding form, weigh again within three hours, and the difference in grams is shown as roughly the ml your baby drank, with a 24-hour total. These weights include clothes and nappy, so they are stored as type `weging` and never reach the growth charts.
 - **Read a thermometer or scale with the camera**: the 📷 button in the temperature and weight forms reads the display and fills in the value; you compare it with the picture and save it yourself. It runs entirely on the device (`aflezen.js` and a small network, `aflezen.bin`, about 200 KB together), which is downloaded when the app is installed (or the first time you use it in the browser) and kept on the device, so it also works offline. Pictures are never sent or saved
 - Light, dark or automatic theme
+- **Pregnant mode (Zwanger)**: use the app before the birth, see [Before the birth](#before-the-birth)
 - **Demo without signing in**: a tile below the sign-in button (or `?demo` in the address) opens the app with made-up data of three babies of different ages (5 weeks, 10 weeks and almost 6 months), which shows how unused buttons move to **Meer**. Each has at least 30 days of entries. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
 
 ## How your data is stored
@@ -89,6 +90,18 @@ Each one can be hidden under **Instellingen → Onderdelen**, for example vitami
 Turn this on under **Instellingen → Onderdelen**. The **Groei** tab then gets a **Vaccinaties** list with the Dutch national immunisation programme (Rijksvaccinatieprogramma) up to 3 years, with dates calculated from the date of birth. What was actually given can be adjusted when ticking off, and other vaccinations can be added. **Vandaag** shows at most one small line, from two weeks before a vaccination is usually offered; it can be dismissed. There are no notifications or warnings when nothing is ticked off.
 
 The schedule is `vacMomenten()` in `index.html`, checked on 26 December 2026 against the [RIVM schedule per year of birth](https://rijksvaccinatieprogramma.nl/vaccinatieschema-per-geboortejaar) for children born from 1 January 2024. For older children the app links to RIVM instead. The RSV injection applies to babies born from 1 April 2025 and depends on the month of birth ([RIVM](https://rijksvaccinatieprogramma.nl/professionals/richtlijnen/uitvoering/addendum-rsv-immunisatie-babys)). The extra DKTP-Hib-HepB at 6–9 weeks is included for babies born before 37 weeks and mentioned as a possibility for others ([RIVM](https://rijksvaccinatieprogramma.nl/professionals/richtlijnen/uitvoering/7-tijdstip-van-vaccinaties)). When the schedule changes, update the function, `VAC_CHECK` and this section.
+
+### Before the birth
+
+In a log without a baby, tap **Nog zwanger** and enter the due date. The app then shows one screen instead of the tabs, until the birth. In a log that already has a child, use **Instellingen → Babyprofiel → 🤰 Zwanger**: a **🤰 Zwanger** button then appears next to the child's name at the top, and the normal app keeps working for that child. The screen shows:
+
+- **Weeks pregnant** and days to go. For a single baby, also the average weight for that week with the P10–P90 range (WHO, not Dutch figures). An estimated weight from a growth scan can be entered per baby if you were given one; it is marked as an estimate and never reaches the growth charts.
+- **Contraction timer**: one button for start and end, with the average length and interval over the past hour and whether they come closer together. The app does not say when it is time to go; it shows what you agreed with your midwife.
+- **Waters broken** (time and colour) and a **call button** with your own number.
+- The app says to call right away for green, brown, dark yellow or red fluid, and for contractions or broken waters before 37 weeks ([deverloskundige.nl](https://deverloskundige.nl/themas/bevallen/spontaan-gebroken-vliezen), [Ouders van Nu](https://www.oudersvannu.nl/zwanger/bevalling/wanneer-de-verloskundige-bellen)).
+- **Baby is geboren** adds the baby, or all babies of a multiple birth at once, and ends the pregnancy screen. The notes can be read back on the **Moeder** tab. People with read-only access only see the weeks and the average.
+
+Try it with `?demo=zwanger`. The code is under `ZWANGER` in `index.html`.
 
 ### Handover and printable overview
 
@@ -225,6 +238,10 @@ Babies born at term use the reference values of the Fifth Dutch Growth Study (TN
 Premature babies (25–36 weeks) use the TNO references for preterm children:
 
 > Bocca-Tjeertes IFA, van Buuren S, Bos AF, Kerstens JM, ten Vergert EM, Reijneveld SA (2012). *Growth of Preterm and Full-term Children Aged 0-4 years: Integrating Median Growth and Variability in Growth Charts.* Journal of Pediatrics 161(3): 460–465.e1. [PubMed 22513269](https://pubmed.ncbi.nlm.nih.gov/22513269/)
+
+Average weight before birth (`EFW`, both sexes, single pregnancies):
+
+> Kiserud T, Piaggio G, Carroli G, et al. (2017). *The World Health Organization Fetal Growth Charts.* PLoS Medicine 14(1): e1002220, table 11. [doi:10.1371/journal.pmed.1002220](https://doi.org/10.1371/journal.pmed.1002220)
 
 The values for ages 0–2 years were taken from [growthcharts/nlreferences](https://github.com/growthcharts/nlreferences).
 

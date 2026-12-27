@@ -93,6 +93,10 @@
   .line { font-size:.9rem; margin:0; }
   .line + .line { margin-top:4px; }
   button { font:inherit; border:0; border-radius:12px; padding:11px 14px; background:var(--accent); color:#fff; cursor:pointer; }
+  a.knop { display:block; text-align:center; text-decoration:none; border-radius:12px; padding:13px 14px; background:var(--accent); color:#fff; font-weight:600; }
+  [data-theme="nacht"] a.knop { background:#4a0b06; color:var(--text); border:1px solid #6e140c; }
+  .weeknop { width:100%; padding:26px 14px; font-size:1.35rem; font-weight:600; border-radius:18px; touch-action:manipulation; }
+  .weeknop.loopt { background:var(--text); color:var(--card); }
   button.secondary { background:var(--accent-soft); color:var(--text); }
   button.danger { background:var(--danger-bg); color:var(--danger); }
   button.link { background:none; color:var(--accent); padding:4px 8px; font-weight:600; }
@@ -389,7 +393,7 @@ const LOG_COLS  = ['id','tijdstip','babyId','type','waarde','eenheid','details',
 const EDIT_COLS = ['id','logId','veld','waarde','door','tijdstip'];
 const BABY_COLS = ['babyId','naam','geboortemoment','geboortegewicht','lengte','geslacht','zwangerschap','hoofdomtrek'];
 const EDITABLE  = ['tijdstip','waarde','details','notitie','status'];
-const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee', toonVac:'nee', toonWegen:'nee' };
+const DEFAULT_SET = { tempMin:36.5, tempMax:37.5, voedingUren:3, gewichtVerliesPct:10, vitD:'nee', vitK:'nee', toonSlaap:'nee', toonHer:'nee', toonVac:'nee', toonWegen:'nee', uitgerekend:'' };
 // Extra onderdelen staan standaard uit, zodat de app rustig blijft; aan te zetten bij Instellingen → Onderdelen
 const aan = k => String(S.set[k] ?? 'nee') === 'ja';   // vitamines staan standaard uit; aan te zetten bij Instellingen
 const TYPES = {
@@ -413,6 +417,9 @@ const TYPES = {
   mijlpaal:{ label:'Mijlpaal', icon:'⭐', eenheid:'' },
   vaccinatie:{ label:'Vaccinatie', icon:'💉', eenheid:'' },
   herinnering:{ label:'Herinnering', icon:'⏰', eenheid:'' },
+  wee:     { label:'Wee',     icon:'⏱️', eenheid:'sec' },
+  vliezen: { label:'Vliezen gebroken', icon:'💧', eenheid:'' },
+  echo:    { label:'Geschat gewicht groeiecho', icon:'⚖️', eenheid:'g' },
 };
 // Knoppen in het blok "Registreren" (de rest heeft een eigen plek)
 const QUICK = ['borst','fles','plas','poep','slaap','spugen','temp','medicijn','gewicht','lengte','hoofdomtrek','notitie'];
@@ -463,11 +470,21 @@ const baby = () => S.babies.find(b => b.babyId === S.babyId) || {};
 // Kolven, herstel en melkvoorraad horen bij de moeder, niet bij een baby (ook oude kolven-registraties
 // tellen als moeder), net als medicijnen die voor de moeder zijn geregistreerd
 const MOEDER_TYPES = ['kolven','herstel','voorraad','herinnering'];
-const isMoeder = e => MOEDER_TYPES.includes(e.type) || e.babyId === 'moeder';
+// Van vóór de geboorte (stand Zwanger): afgeschermd zoals alles van de moeder, maar niet tussen haar gewone registraties
+const isZwanger = e => e.babyId === 'zwanger';
+const ZWANGER_TYPES = ['wee','vliezen','echo'];
+const isMoeder = e => MOEDER_TYPES.includes(e.type) || e.babyId === 'moeder' || isZwanger(e);
 const forBaby = (id = S.babyId) => S.log.filter(e => !isMoeder(e) && e.babyId === id);
-const forMoeder = () => S.log.filter(isMoeder);
+const forMoeder = () => S.log.filter(e => isMoeder(e) && !isZwanger(e));
 const babyName = id => S.babies.find(b => b.babyId === id)?.naam || 'Baby';
 const multi = () => S.babies.length > 1;
+// Bestaat de gekozen baby (of zwangerschap) nog? Zo niet, dan de eerste
+function kiesBaby() {
+  if (S.babyId === 'zwanger' && S.set.uitgerekend) return;
+  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
+}
+// Waar je bovenin tussen wisselt: de baby's en, bij een volgende zwangerschap, het scherm Zwanger
+const wissels = () => [...S.babies, ...(S.babies.length && S.set.uitgerekend ? [{ babyId:'zwanger', naam:'🤰 Zwanger' }] : [])];
 function selectBaby(id) {
   S.babyId = id;
   localStorage.setItem('kh.babyId', id);
@@ -667,7 +684,7 @@ function restoreCache() {
   if (!c || !Array.isArray(c.log)) return;
   Object.assign(S, { log:c.log, babies:c.babies || [], babyRows:c.babyRows || 0, set:{ ...DEFAULT_SET, ...(c.set || {}) },
                      sheetName:c.sheetName || '', canEdit:c.canEdit !== false });
-  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
+  kiesBaby();
   applyPending();
   S.loaded = true;
 }
@@ -773,8 +790,8 @@ async function load({ silent = false } = {}) {
   S.log = [...byId.values()].filter(e => e.status !== 'verwijderd').sort(byTimeDesc);
   S.babies = parseBabies(babyR);
   S.babyRows = Math.max(babyR.length - 1, 0);
-  if (!S.babies.some(b => b.babyId === S.babyId)) S.babyId = S.babies[0]?.babyId || null;
   S.set = { ...DEFAULT_SET, ...Object.fromEntries(setR.filter(r => r[0])) };
+  kiesBaby();
   applyPending();
   S.loaded = true; S.error = ''; S.lostSheet = false; S.sync.offline = false;
   saveCache();
@@ -794,9 +811,20 @@ function parseBabies(rows) {
 }
 
 // Schrijft alle baby's; lege rijen overschrijven eventuele oude rijen eronder
-async function saveBabies(list) {
+function babyRijen(list) {
   const rows = [BABY_COLS, ...list.map(b => BABY_COLS.map(c => b[c] ?? ''))];
   while (rows.length < S.babyRows + 1) rows.push(BABY_COLS.map(() => ''));
+  return rows;
+}
+// Geboorte: baby's en instellingen in één keer, zodat het nooit half opgeslagen is
+async function saveBabiesEnSet(list, set) {
+  const rows = babyRijen(list), kv = [['sleutel','waarde'], ...Object.entries(set)];
+  await api(`${SHEETS}/${S.sheetId}/values:batchUpdate`, { method:'POST', body:JSON.stringify({ valueInputOption:'RAW',
+    data:[{ range:`Baby!A1:H${rows.length}`, values:rows }, { range:`Instellingen!A1:B${kv.length}`, values:kv }] }) });
+  Object.assign(S, { babies:list, babyRows:list.length, set });
+}
+async function saveBabies(list) {
+  const rows = babyRijen(list);
   await api(`${SHEETS}/${S.sheetId}/values/${enc(`Baby!A1:H${rows.length}`)}?valueInputOption=RAW`,
     { method:'PUT', body:JSON.stringify({ values:rows }) });
   S.babies = list;
@@ -1638,6 +1666,9 @@ function describe(e) {
                       d.bloed && `bloedverlies ${d.bloed}`, d.stemming && `voelt zich ${d.stemming}`].filter(Boolean).map(x => ' · ' + x).join('');
     case 'voorraad':return `Melkvoorraad ${voorraadCode(e)} · ${w} ml · ${voorraadStatus(e)}`;
     case 'notitie': return e.notitie;
+    case 'wee':     return `Wee · ${weeTijd(num(w) || 0)}`;
+    case 'vliezen': return `Vliezen gebroken · vruchtwater ${vruchtwater(e)[0]}`;
+    case 'echo':    return `Groeiecho${d.naam ? ' ' + d.naam : ''} · geschat op ${fmtNum(w, 0)} g`;
     default:        return e.type;
   }
 }
@@ -1688,6 +1719,7 @@ function signals(id = S.babyId) {
 
 function babyLine() {
   const b = baby();
+  if (S.loaded && zwanger()) return `${zwDuur(zwDagen())} zwanger`;
   if (!S.loaded || !b.naam) return '';
   if (!b.geboortemoment) return b.naam;
   const ms = Date.now() - new Date(b.geboortemoment);
@@ -1698,11 +1730,12 @@ function babyLine() {
 function renderBabyBar() {
   const bar = $('babybar');
   // ook zonder (verlopen) inlog wisselen: de app werkt offline verder
-  bar.hidden = !(S.loaded && S.sheetId && multi());
+  bar.hidden = !(S.loaded && S.sheetId && wissels().length > 1);
   if (bar.hidden) return;
-  bar.replaceChildren(...S.babies.map(b => h('button',
+  bar.replaceChildren(...wissels().map(b => h('button',
     { class:b.babyId === S.babyId ? 'active' : '', onclick:() => selectBaby(b.babyId) },
-    b.naam || 'Naamloos', signals(b.babyId).some(s => s.lvl !== 'info') ? ' ⚠️' : '')));
+    b.naam || 'Naamloos', b.babyId === 'zwanger' ? (zwSignals().length ? ' ⚠️' : weeLoopt() ? ' ⏱️' : '')
+      : signals(b.babyId).some(s => s.lvl !== 'info') ? ' ⚠️' : '')));
 }
 
 // ================== VEGEN ==================
@@ -1710,7 +1743,7 @@ function renderBabyBar() {
 // bij de laatste baby veert het scherm terug. Vanaf de schermrand niets doen, want dat is op Android het teruggebaar.
 const VEEG_VIEWS = ['vandaag', 'tijdlijn', 'groei'], VEEG_RAND = 30, VEEG_MIN = 60;
 let veeg = null;
-const buurBaby = stap => S.babies[S.babies.findIndex(b => b.babyId === S.babyId) + stap];
+const buurBaby = stap => wissels()[wissels().findIndex(b => b.babyId === S.babyId) + stap];
 const schuiftZelf = el => { for (; el && el !== document.body; el = el.parentElement)
   if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
 const minderBeweging = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1985,10 +2018,11 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
+    if (f.kop) return h('h3', { style:'text-transform:none;margin:8px 0 0' }, f.kop);
     let el;
     if (f.type === 'select') el = h('select', {}, f.options.map(([v, l]) => h('option', { value:v }, l)));
     else if (f.type === 'textarea') el = h('textarea', { rows:3 });
-    else el = h('input', { type:f.type === 'datetime' ? 'datetime-local' : 'text',
+    else el = h('input', { type:{ datetime:'datetime-local', date:'date', tel:'tel' }[f.type] || 'text',
                            inputmode:f.type === 'number' ? 'decimal' : null, placeholder:f.placeholder || null, autocomplete:'off',
                            list:f.list?.length ? 'dl-' + f.name : null });
     el.value = f.value ?? '';
@@ -2319,6 +2353,7 @@ function onQuick(type, opts = {}) {
 
 function openEdit(e) {
   if (e.type === 'weging') return wegenNa(e);
+  if (ZWANGER_TYPES.includes(e.type)) return { wee:openWee, vliezen:openVliezen, echo:openEcho }[e.type](e);
   const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
   if (hasValue) fields.push({ name:'waarde', label:`Waarde${e.eenheid ? ` (${e.eenheid})` : ''}`, type:'number', value:String(e.waarde).replace('.', ','), boven:e.type === 'temp' ? tempBalk : null });
@@ -2544,9 +2579,10 @@ function timerCard(e) {
 }
 
 function viewToday() {
-  if (!S.babies.length) return [card('Nog geen baby',
-    h('p', {}, 'Voeg eerst een baby toe om te kunnen registreren.'),
-    S.canEdit ? h('button', { onclick:addBaby }, '+ Baby toevoegen') : null)];
+  if (zwanger()) return viewZwanger();
+  if (!S.babies.length) return [card('Beginnen',
+    h('p', {}, S.canEdit ? 'Voeg een baby toe, of gebruik de app alvast tijdens de zwangerschap.' : 'In dit logboek staat nog niets.'),
+    S.canEdit ? h('div', { class:'fields' }, h('button', { onclick:addBaby }, '+ Baby toevoegen'), h('button', { class:'secondary', onclick:openZwanger }, '🤰 Nog zwanger')) : null)];
 
   const mine = forBaby();
   const dayStart = new Date().setHours(0, 0, 0, 0);
@@ -2686,7 +2722,7 @@ function viewMoeder() {
     voorraadCard(), herNu ? null : her, kolfCard(),
     lijst.length ? card(null, cardHead('Registraties', lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.moederAlles = !alles; render(); } }, alles ? 'Minder tonen' : 'Alles bekijken') : null),
       h('button', { class:'link', style:'padding:4px 0;font-weight:normal', onclick:() => openExport(true) }, '📄 Overzicht afdrukken of als PDF opslaan'),
-      alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null];
+      alles ? perDag(lijst.slice(0, 400)) : h('ul', { class:'list' }, lijst.slice(0, 4).map(entryRow))) : null, ...zwTerugCards()];
 }
 
 function perDag(list) {
@@ -2708,7 +2744,7 @@ function viewTimeline() {
   if (S.tlMode === 'ritme' && aan('toonSlaap')) return [card(null, seg), ...viewRitme()];
   const filter = h('select', { onchange:ev => { S.filter = ev.target.value; render(); } },
     h('option', { value:'' }, 'Alle registraties'),
-    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && (k !== 'weging' || aan('toonWegen')) && !MOEDER_TYPES.includes(k)).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
+    Object.entries(TYPES).filter(([k]) => k !== 'herinnering' && (k !== 'vaccinatie' || aan('toonVac')) && (k !== 'weging' || aan('toonWegen')) && ![...MOEDER_TYPES, ...ZWANGER_TYPES].includes(k)).map(([k, t]) => h('option', { value:k }, `${t.icon} ${t.label}`)));
   filter.value = S.filter;
   const list = forBaby().filter(e => !S.filter || e.type === S.filter).slice(0, 400);
   return [card(null, seg, exp, h('div', { style:'height:10px' }), filter,
@@ -3319,7 +3355,7 @@ function handoverData(since, vanMoeder) {
   const kolf = S.log.filter(e => e.type === 'kolven' && e.status === 'actief' && new Date(e.tijdstip) >= since);
   const moeder = forMoeder().filter(e => e.status === 'actief' && new Date(e.tijdstip) >= since && (e.type === 'herstel' || e.type === 'medicijn'));
   const who = {};
-  for (const e of S.log) if (e.status !== 'verwijderd' && e.type !== 'herinnering' && isMoeder(e) === vanMoeder && new Date(e.tijdstip) >= since) who[e.door || 'onbekend'] = (who[e.door || 'onbekend'] || 0) + 1;
+  for (const e of S.log) if (e.status !== 'verwijderd' && e.type !== 'herinnering' && isMoeder(e) === vanMoeder && !isZwanger(e) && new Date(e.tijdstip) >= since) who[e.door || 'onbekend'] = (who[e.door || 'onbekend'] || 0) + 1;
   return { babies, vanMoeder, kolf, moeder, voorraad:inVoorraad(), who };
 }
 function handoverLines(d) {
@@ -3351,7 +3387,7 @@ function handoverLines(d) {
   return out;
 }
 function openHandover(vanMoeder = false) {
-  const mine = S.log.find(e => isMoeder(e) === vanMoeder && e.type !== 'herinnering' && e.door === myName() && e.status !== 'verwijderd');
+  const mine = S.log.find(e => isMoeder(e) === vanMoeder && !isZwanger(e) && e.type !== 'herinnering' && e.door === myName() && e.status !== 'verwijderd');
   const opts = [];
   if (mine && Date.now() - new Date(mine.tijdstip) < 864e5) opts.push(['mij', `Sinds mijn laatste registratie (${fmtTime(mine.tijdstip)})`]);
   for (const u of [2, 4, 8, 12, 24]) opts.push([String(u), `Afgelopen ${u} uur`]);
@@ -3560,14 +3596,18 @@ function viewSettings() {
     h('option', { value:'nacht' }, 'Nachtmodus (rood licht, grote knoppen)'), h('option', { value:'nachtauto' }, 'Nachtmodus automatisch tussen 22:00 en 7:00'));
   themeSel.value = localStorage.getItem('kh.theme') || 'auto';
 
+  const zw = zwanger();
   return [
-    fold(multi() ? `Babyprofiel · ${b.naam || ''}` : 'Babyprofiel', !b.geboortemoment, babyForm,
+    zw || !S.babies.length ? h('button', { class:'link', style:'margin-bottom:8px', onclick:() => goTo('vandaag') }, '‹ Terug') : null,
+    zw && !ro ? zwInstelCard() : null,
+    zw ? null : fold(multi() ? `Babyprofiel · ${b.naam || ''}` : 'Babyprofiel', !b.geboortemoment, babyForm,
       ro ? null : h('div', { class:'row', style:'margin-top:10px' },
         h('button', { class:'secondary', onclick:addBaby }, '+ Baby toevoegen'),
+        s.uitgerekend || !S.babies.length ? null : h('button', { class:'secondary', onclick:openZwanger }, '🤰 Zwanger'),
         multi() ? h('button', { class:'danger', onclick:() => removeBaby(b) }, 'Deze baby verwijderen') : null)),
-    fold('Tijd tussen voedingen', false, h('p', { class:'muted' }, 'Hiermee berekent de app de volgende voeding en de melding.'), voedForm),
-    fold('Signaalgrenzen', false, h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
-    fold('Onderdelen', false, h('p', { class:'muted' }, 'Zet extra onderdelen aan als je ze wilt gebruiken. Uit is rustiger. Dit geldt voor iedereen die het logboek gebruikt.'),
+    zw ? null : fold('Tijd tussen voedingen', false, h('p', { class:'muted' }, 'Hiermee berekent de app de volgende voeding en de melding.'), voedForm),
+    zw ? null : fold('Signaalgrenzen', false, h('p', { class:'muted' }, 'Stem deze grenzen af met je kraamverzorgende of verloskundige.'), setForm),
+    zw ? null : fold('Onderdelen', false, h('p', { class:'muted' }, 'Zet extra onderdelen aan als je ze wilt gebruiken. Uit is rustiger. Dit geldt voor iedereen die het logboek gebruikt.'),
       kvForm([
         ['vitD', 'Vitamine D afvinken (10 microgram per dag, vanaf dag 8)', 'select', String(s.vitD ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen']]],
         ['vitK', 'Vitamine K-druppels afvinken (150 microgram per dag, dag 8 t/m 12 weken, bij borstvoeding)', 'select', String(s.vitK ?? 'nee'), [['ja', 'Tonen'], ['nee', 'Niet tonen (bijv. alleen flesvoeding)']]],
@@ -3581,13 +3621,14 @@ function viewSettings() {
       }, ro),
       h('p', { class:'note' }, 'Volg voor vitamines altijd het advies van je verloskundige of consultatiebureau.')),
     DEMO ? null : asFold(installCard()),
-    DEMO ? null : asFold(notifyCard()),
+    DEMO || zw ? null : asFold(notifyCard()),
     fold('Jij en dit apparaat', false, h('div', { class:'fields' },
       h('label', {}, 'Je naam (zichtbaar bij je registraties)', nameInput),
       h('button', { class:'secondary', onclick:() => { const n = nameInput.value.trim(); if (n) { localStorage.setItem('kh.naam', n); toast('Naam opgeslagen'); } } }, 'Naam opslaan'),
       h('label', {}, 'Weergave', themeSel))),
     DEMO ? fold('Logboek', false,
       h('p', { class:'muted' }, 'In het echt staat je logboek in een Google Sheet in je eigen Google Drive en deel je het hier met je partner of de kraamzorg. In de demo is er geen logboek en wordt niets bewaard.'),
+      h('button', { class:'secondary', style:'width:100%;margin-bottom:8px', onclick:() => location.assign(zw ? '?demo' : '?demo=zwanger') }, zw ? 'Bekijk de demo met baby’s' : 'Bekijk de demo voor de zwangerschap'),
       h('button', { style:'width:100%', onclick:stopDemo }, 'Stoppen en inloggen')) :
     fold('Logboek', false,
       h('p', {}, S.sheetName, ' ', ro ? h('span', { class:'badge' }, 'Alleen-lezen') : null),
@@ -3601,6 +3642,274 @@ function viewSettings() {
     fold('Over', false,
       h('p', { class:'muted' }, 'Kraamhulp bewaart je gegevens niet op een eigen server. Op dit apparaat worden alleen de koppeling met je logboek, je naam, de gekozen baby, je weergavekeuze en een kopie van het logboek bewaard, zodat de app ook zonder internet werkt. De signalen zijn een hulpmiddel en vervangen geen medisch advies. Bij twijfel of zorgen bel je je kraamverzorgende, verloskundige of huisarts.'), h('p', { class:'muted' }, 'Versie ' + APP_VERSION)),
   ];
+}
+
+// ================== ZWANGER ==================
+// Vóór de geboorte: zolang er een uitgerekende datum is. Staat er nog geen baby in het logboek, dan toont de app alleen dit
+// scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen,
+// belWie, belNummer, belAfspraak) en in het logboek met babyId 'zwanger' (wee, vliezen, echo).
+// Gewicht in gram per volle week, van één baby: [week, P10, P50, P90]. WHO, Kiserud T e.a. (2017), PLoS Med 14(1):e1002220, tabel 11.
+const EFW = [[14,78,90,104],[15,99,114,132],[16,124,144,166],[17,155,179,207],[18,192,222,255],[19,235,272,313],[20,286,330,380],[21,345,398,458],
+  [22,412,476,548],[23,489,565,650],[24,576,665,765],[25,673,778,894],[26,780,902,1038],[27,898,1039,1196],[28,1026,1189,1368],[29,1165,1350,1554],
+  [30,1313,1523,1753],[31,1470,1707,1964],[32,1635,1901,2187],[33,1807,2103,2419],[34,1985,2312,2659],[35,2167,2527,2904],[36,2352,2745,3153],
+  [37,2537,2966,3403],[38,2723,3186,3652],[39,2905,3403,3897],[40,3084,3617,4135]];
+const VOLDRAGEN = 37 * 7;   // dagen; daarvoor bij weeën of gebroken vliezen altijd direct bellen
+const zwanger = () => !!S.set.uitgerekend && (!S.babies.length || S.babyId === 'zwanger');   // staat dit scherm voor?
+const dagNr = t => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };   // zomertijd telt zo niet mee
+const zwDagen = (t = Date.now(), datum = S.set.uitgerekend) => 280 - (Date.parse(datum + 'T00:00Z') / 864e5 - dagNr(t));
+// Alleen van deze zwangerschap: wat van vóór het begin ervan is, hoort bij een vorige
+const vanNu = e => !!S.set.uitgerekend && zwDagen(e.tijdstip) >= 0;
+const zwLog = type => S.log.filter(e => isZwanger(e) && (!type || e.type === type) && vanNu(e));
+const zwDuur = d => `${Math.floor(d / 7)} weken` + (d % 7 ? ` en ${d % 7} ${d % 7 === 1 ? 'dag' : 'dagen'}` : '');
+const zwGewicht = g => g < 1000 ? `${Math.round(g / 10) * 10} gram` : `${fmtNum(g / 1000)} kg`;
+const zwAantal = () => Math.min(4, Math.max(1, Math.round(num(S.set.zwAantal)) || 1));
+const MEERLING = ['', 'Eén baby', 'Tweeling', 'Drieling', 'Vierling'];
+const zwEigenNaam = i => String(S.set.zwNamen || '').split(',')[i]?.trim() || '';
+const zwNaam = i => zwEigenNaam(i) || (zwAantal() > 1 ? `Baby ${'ABCD'[i]}` : 'Baby');
+const belWie = () => S.set.belWie === 'ziekenhuis' ? 'het ziekenhuis' : 'je verloskundige';
+const zwBewaar = async (type, opts) => addEntry(type, { ...opts, babyId:'zwanger' });
+
+// --- Weeën ---
+const weeLoopt = () => zwLog('wee').find(e => e.status === 'lopend');
+const weeTijd = s => { s = Math.round(s); return s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min${s % 60 ? ' ' + String(s % 60).padStart(2, '0') : ''}`; };
+const gem = a => a.reduce((s, x) => s + x, 0) / a.length;
+function weeStats(nu = Date.now()) {
+  const alle = zwLog('wee').map(e => ({ t:new Date(e.tijdstip).getTime(), s:e.status === 'actief' ? num(e.waarde) : NaN })).sort((a, b) => a.t - b.t);
+  const uur = alle.filter(x => x.t > nu - 36e5), duren = uur.map(x => x.s).filter(s => s > 0);
+  // Volgen ze sneller op elkaar? De laatste drie tussenpozen naast de drie daarvoor, alleen binnen één reeks (geen gat van 2 uur)
+  let reeks = alle.filter(x => x.t > nu - 6 * 36e5);
+  for (let i = reeks.length - 1; i > 0; i--) if (reeks[i].t - reeks[i - 1].t > 2 * 36e5) { reeks = reeks.slice(i); break; }
+  const gaten = reeks.slice(1).map((x, i) => (x.t - reeks[i].t) / 1000);
+  let tempo = '';
+  if (gaten.length >= 6) {
+    const eerst = gem(gaten.slice(-6, -3)), nuGat = gem(gaten.slice(-3)), min = s => fmtNum(s / 60, 0);
+    tempo = nuGat < eerst * 0.8 ? `Ze volgen sneller op elkaar: eerst om de ${min(eerst)} minuten, nu om de ${min(nuGat)}.`
+      : nuGat > eerst * 1.25 ? `Er zit meer tijd tussen: eerst ${min(eerst)} minuten, nu ${min(nuGat)}.` : 'Er zit ongeveer steeds evenveel tijd tussen.';
+  }
+  return { n:uur.length, duur:duren.length ? gem(duren) : null, tussen:uur.length > 1 ? (uur[uur.length - 1].t - uur[0].t) / 1000 / (uur.length - 1) : null, tempo };
+}
+function weeCijfers() {
+  const s = weeStats(), vak = (k, v) => h('div', {}, h('small', { class:'muted' }, k), h('strong', {}, v));
+  return h('div', { id:'weecijfers' }, h('p', { class:'muted', style:'margin:14px 0 6px' }, 'Afgelopen uur'),
+    h('div', { class:'stats' }, vak('Aantal', s.n), vak('Duur gemiddeld', s.duur ? weeTijd(s.duur) : '–'), vak('Begin tot begin', s.tussen ? weeTijd(s.tussen) : '–')),
+    s.tempo ? h('p', { class:'line', style:'margin-top:10px' }, s.tempo) : null);
+}
+// Een dubbele tik mag niet meteen een nieuwe wee starten of stoppen
+let weeTik = 0;
+function weeKnop() {
+  if (Date.now() - weeTik < 1500) return;
+  weeTik = Date.now();
+  const e = weeLoopt();
+  if (!e) return run(() => zwBewaar('wee', { status:'lopend' }));
+  const sec = Math.round((Date.now() - new Date(e.tijdstip)) / 1000);
+  // langer dan 5 minuten: vergeten te stoppen, dus de duur niet zomaar overnemen
+  return sec > 300 ? openWee(e) : run(() => editEntry(e, { waarde:sec, status:'actief' }));
+}
+function openWee(e) {
+  const loopt = e.status === 'lopend';
+  openForm({ title:'⏱️ Wee', noBaby:true,
+    intro:`Begonnen om ${fmtTime(e.tijdstip)}.` + (loopt ? ' De timer loopt al langer dan 5 minuten. Hoelang duurde de wee ongeveer?' : ''),
+    fields:[{ name:'sec', label:'Duur in seconden', type:'number', value:loopt ? '' : String(e.waarde) }],
+    onDelete:() => editEntry(e, { status:'verwijderd' }),
+    onSubmit:async v => {
+      const sec = Math.round(num(v.sec));
+      if (!(sec >= 1 && sec <= 600)) return invalid('Vul de duur in seconden in, bijvoorbeeld 60.');
+      await editEntry(e, { waarde:sec, status:'actief' });
+    } });
+}
+function weeRij(e, vorige) {
+  const tussen = vorige ? (new Date(e.tijdstip) - new Date(vorige.tijdstip)) / 1000 : 0;
+  return h('li', { onclick:() => openWee(e) }, h('span', { class:'ico' }, '⏱️'),
+    h('div', { class:'txt' }, h('div', {}, weeTijd(num(e.waarde) || 0)), tussen > 0 && tussen < 7200 ? h('small', { class:'muted' }, `${weeTijd(tussen)} na het begin van de vorige`) : null),
+    h('small', { class:'meta' }, fmtTime(e.tijdstip), dagNr(e.tijdstip) === dagNr(Date.now()) ? null : [h('br'), fmtShort(e.tijdstip)]));
+}
+function weeCard() {
+  const loopt = weeLoopt(), lijst = zwLog('wee').filter(e => e.status === 'actief');
+  return card('Weeën',
+    loopt ? h('div', { class:'timer', style:'justify-content:center' }, h('div', { class:'big', dataset:{ start:loopt.tijdstip } }, '0:00')) : null,
+    h('button', { class:'weeknop' + (loopt ? ' loopt' : ''), onclick:weeKnop }, loopt ? 'Wee is voorbij' : 'Wee begint'),
+    loopt ? h('button', { class:'link', style:'display:block;margin:6px auto 0', onclick:() => run(() => editEntry(loopt, { status:'verwijderd' })) }, 'Toch geen wee') : null,
+    lijst.length || loopt ? weeCijfers() : h('p', { class:'note' }, 'Tik als een wee begint en nog een keer als hij voorbij is.'),
+    lijst.length ? h('ul', { class:'list', style:'margin-top:8px' }, lijst.slice(0, S.weeAlles ? 200 : 4).map(e => weeRij(e, lijst[lijst.indexOf(e) + 1]))) : null,
+    lijst.length > 4 ? h('button', { class:'link', onclick:() => { S.weeAlles = !S.weeAlles; render(); } }, S.weeAlles ? 'Minder tonen' : `Alle ${lijst.length} tonen`) : null);
+}
+
+// --- Vliezen --- [waarde, tekst, direct bellen]
+const VRUCHTWATER = [['helder', 'Helder, wit of lichtroze', false], ['groen', 'Groen', true], ['bruin', 'Bruin', true], ['donkergeel', 'Donkergeel', true],
+  ['rood', 'Rood (bloed)', true], ['onbekend', 'Weet ik niet', false]];
+const vruchtwater = e => VRUCHTWATER.find(k => k[0] === e.details?.kleur) || VRUCHTWATER[5];
+function openVliezen(e) {
+  openForm({ title:'💧 Vliezen gebroken', noBaby:true,
+    fields:[tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Hoe laat?'),
+      { name:'kleur', label:'Kleur van het vruchtwater', type:'select', value:e ? vruchtwater(e)[0] : '', options:[...(e ? [] : [['', '– kies –']]), ...VRUCHTWATER.map(([k, l]) => [k, l])] },
+      { name:'notitie', label:'Notitie (bijvoorbeeld hoeveel, geur)', type:'textarea', value:e?.notitie || '' }],
+    onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
+    onSubmit:async v => {
+      if (!v.kleur) return invalid('Kies de kleur, of ‘Weet ik niet’.');
+      const nieuw = { tijdstip:fromLocalInput(v.tijdstip), details:{ kleur:v.kleur }, notitie:v.notitie };
+      if (new Date(nieuw.tijdstip) > Date.now() + 6e4) return invalid('Dit tijdstip ligt in de toekomst.');
+      await (e ? editEntry(e, nieuw) : zwBewaar('vliezen', nieuw));
+      window.scrollTo(0, 0);   // moet je direct bellen, dan staat dat bovenaan
+    } });
+}
+function vliezenCard() {
+  const e = zwLog('vliezen')[0];
+  if (!e) return card('Vliezen gebroken', h('p', { class:'muted', style:'margin:0 0 10px' }, 'Noteer hoe laat het was en welke kleur het vruchtwater heeft. Daar wordt naar gevraagd als je belt.'),
+    h('button', { class:'secondary', style:'width:100%', onclick:() => openVliezen() }, '💧 Vliezen zijn gebroken'));
+  return card('Vliezen gebroken', h('ul', { class:'list' }, entryRow(e)),
+    vruchtwater(e)[2] ? null : h('p', { class:'note' }, `Is je baby nog niet ingedaald, of weet je dat niet zeker? Ga dan liggen en bel ${belWie()} direct, ook ’s nachts. Bel ook als de kleur verandert in groen, bruin of donkergeel.`));
+}
+
+// Wanneer je niet moet afwachten. Bron: deverloskundige.nl (Spontaan gebroken vliezen) en oudersvannu.nl (Wanneer de verloskundige bellen)
+function zwSignals() {
+  const out = [], v = zwLog('vliezen')[0], vroeg = zwDagen() < VOLDRAGEN, bel = `Bel ${belWie()} direct, ook ’s nachts.`;
+  if (v && vruchtwater(v)[2]) out.push(`Het vruchtwater is ${v.details.kleur}. ${bel}`);
+  if (vroeg && v) out.push(`Je vliezen zijn gebroken vóór 37 weken. Ga liggen als je baby nog niet is ingedaald of als je dat niet weet. ${bel}`);
+  if (vroeg && zwLog('wee').some(e => Date.now() - new Date(e.tijdstip) < 2 * 36e5)) out.push(`Weeën vóór 37 weken: wacht niet af. ${bel}`);
+  return out;
+}
+
+// --- Bellen ---
+const belKnop = () => S.set.belNummer ? h('a', { class:'knop', href:'tel:' + String(S.set.belNummer).replace(/[^\d+]/g, '') },
+  `📞 ${S.set.belWie === 'ziekenhuis' ? 'Ziekenhuis' : 'Verloskundige'} bellen`) : null;
+function openBellen() {
+  openForm({ title:'📞 Bellen', noBaby:true,
+    fields:[{ name:'belWie', label:'Wie bel je?', type:'select', value:S.set.belWie || 'verloskundige', options:[['verloskundige', 'Verloskundige'], ['ziekenhuis', 'Ziekenhuis']] },
+      { name:'belNummer', label:'Telefoonnummer (ook voor ’s nachts)', type:'tel', value:S.set.belNummer || '' },
+      { name:'belAfspraak', label:'Jullie afspraak: wanneer bel je?', type:'textarea', value:S.set.belAfspraak || '' }],
+    onSubmit:async v => {
+      if (v.belNummer && !/^\+?[\d\s()-]{3,20}$/.test(v.belNummer)) return invalid('Vul een geldig telefoonnummer in.');
+      await zwInstellen(v);
+    } });
+}
+async function zwInstellen(v) {
+  const all = { ...S.set, ...v };
+  await saveKV('Instellingen', all); S.set = all; kiesBaby(); render();
+}
+function belCard() {
+  const wijzig = h('button', { class:'link', onclick:openBellen }, 'Wijzigen');
+  return h('section', { class:'card' }, cardHead('Bellen', S.set.belNummer || S.set.belAfspraak ? wijzig : null),
+    S.set.belAfspraak ? h('p', { style:'margin:0 0 10px;white-space:pre-line' }, h('small', { class:'muted', style:'display:block' }, 'Jullie afspraak'), S.set.belAfspraak) : null,
+    belKnop() || h('button', { class:'secondary', style:'width:100%', onclick:openBellen }, 'Nummer en afspraak invullen'),
+    h('p', { class:'note' }, 'Voel je minder beweging, verlies je helderrood bloed of vertrouw je iets niet? Wacht dan niet en bel meteen.'));
+}
+
+// --- Groei ---
+function openEcho(e) {
+  const n = zwAantal(), kind = e?.details?.kind || 0;
+  openForm({ title:'⚖️ Geschat gewicht van groeiecho', noBaby:true, intro:'Vul dit alleen in als je bij de echo een geschat gewicht hebt gekregen.',
+    fields:[n > 1 ? { name:'kind', label:'Welke baby?', type:'select', value:String(kind), options:Array.from({ length:n }, (_, i) => [String(i), zwNaam(i)]) } : null,
+      { name:'gram', label:'Geschat gewicht (gram)', type:'number', value:e ? String(e.waarde) : '', focus:!e },
+      tijdField(e ? toLocalInput(e.tijdstip) : undefined, 'Datum van de echo')],
+    onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
+    onSubmit:async v => {
+      const g = Math.round(num(v.gram));
+      if (!(g >= 50 && g <= 7000)) return invalid('Vul het gewicht in grammen in, bijvoorbeeld 2600.');
+      const nieuw = { waarde:g, tijdstip:fromLocalInput(v.tijdstip), details:{ kind:Number(v.kind ?? kind), naam:n > 1 ? zwNaam(Number(v.kind)) : '' } };
+      if (new Date(nieuw.tijdstip) > Date.now() + 864e5) return invalid('Deze datum ligt in de toekomst.');
+      await (e ? editEntry(e, nieuw) : zwBewaar('echo', nieuw));
+    } });
+}
+function zwGroeiCard() {
+  const n = zwAantal(), week = Math.floor(zwDagen() / 7), r = EFW.find(x => x[0] === Math.min(week, 40)), echos = zwLog('echo');
+  const laatste = Array.from({ length:n }, (_, i) => echos.find(e => (e.details?.kind || 0) === i));
+  return card('Groei',
+    n > 1 ? h('p', { class:'muted', style:'margin:0' }, 'De gemiddelden per week gelden voor zwangerschappen van één baby. Daarom staat hier alleen wat jullie bij de echo horen.')
+      : r ? [h('small', { class:'muted' }, `Gemiddeld bij ${r[0]} weken`), h('strong', { style:'display:block;font-size:1.4rem' }, `ongeveer ${zwGewicht(r[2])}`),
+          h('p', { class:'note', style:'margin-top:2px' }, `De meeste baby’s wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}. Dit is een gemiddelde (WHO), geen meting van jullie baby.`)]
+      : h('p', { class:'muted', style:'margin:0' }, 'Vanaf 14 weken zie je hier hoe zwaar een baby gemiddeld is.'),
+    laatste.some(Boolean) ? h('ul', { class:'list', style:'margin-top:10px' }, laatste.map((e, i) => e ? h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
+      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(i) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
+        h('small', { class:'muted' }, `${fmtShort(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}`))) : null)) : null,
+    laatste.some(Boolean) ? h('p', { class:'note' }, 'Een echo weegt niet: het gewicht wordt berekend uit de maten van je baby en kan 15 tot 20% afwijken.') : null,
+    S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openEcho() }, 'Geschat gewicht van groeiecho') : null,
+    S.canEdit && !laatste.some(Boolean) ? h('p', { class:'note' }, 'Alleen als je dat bij een groeiecho hebt gekregen.') : null);
+}
+
+// --- Instellen, geboorte en het scherm zelf ---
+function openZwanger() {
+  const s = S.set;
+  openForm({ title:'🤰 Zwangerschap', noBaby:true,
+    fields:[{ name:'uitgerekend', label:'Uitgerekende datum', type:'date', value:s.uitgerekend || '' },
+      { name:'zwAantal', label:'Aantal baby’s', type:'select', value:String(zwAantal()), options:MEERLING.map((l, i) => [String(i), l]).slice(1) },
+      { name:'zwNamen', label:'Naam (mag leeg; bij meer baby’s een komma ertussen)', type:'text', value:s.zwNamen || '' }],
+    onSubmit:async v => {
+      const d = /^\d{4}-\d\d-\d\d$/.test(v.uitgerekend) ? zwDagen(Date.now(), v.uitgerekend) : NaN;
+      if (!(d >= 0 && d <= 44 * 7)) return invalid('Controleer de uitgerekende datum.');
+      await zwInstellen(v);
+      S.view = 'vandaag'; selectBaby('zwanger'); window.scrollTo(0, 0);
+    } });
+}
+const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'' };
+function openGeboren() {
+  const n = zwAantal(), nu = toLocalInput();
+  openForm({ title:n > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren', noBaby:true,
+    intro:`Gefeliciteerd! ${S.babies.length ? 'Hierna staat je baby bovenin naast ' + S.babies.map(b => b.naam).join(' en ') : 'Hierna wordt dit de gewone app'}. Wat je nog niet weet, vul je later aan bij Instellingen.`,
+    fields:Array.from({ length:n }, (_, i) => [n > 1 ? { kop:zwNaam(i) } : null,
+      { name:'naam' + i, label:'Naam', type:'text', value:zwEigenNaam(i) },
+      { name:'moment' + i, label:'Geboren op', type:'datetime', value:nu },
+      { name:'gewicht' + i, label:'Geboortegewicht (gram, mag later)', type:'number' },
+      { name:'geslacht' + i, label:'Geslacht (voor de groeicurve)', type:'select', options:[['', '– kies –'], ['m', 'Jongen'], ['v', 'Meisje']] }]).flat(),
+    onSubmit:async v => {
+      const lijst = [];
+      for (let i = 0; i < n; i++) {
+        const wie = n > 1 ? ` van ${zwNaam(i)}` : '', t = fromLocalInput(v['moment' + i]), g = v['gewicht' + i] ? num(v['gewicht' + i]) : '';
+        if (!v['naam' + i]) return invalid(`Vul de naam${wie} in.`);
+        if (!v['moment' + i] || new Date(t) > Date.now() + 6e4) return invalid(`Controleer de geboortetijd${wie}.`);
+        if (g !== '' && !(g >= 500 && g <= 7000)) return invalid(`Vul het geboortegewicht${wie} in grammen in.`);
+        const week = Math.floor(zwDagen(t) / 7);
+        lijst.push({ babyId:uid().slice(0, 8), naam:v['naam' + i], geboortemoment:t, geboortegewicht:g, lengte:'', hoofdomtrek:'', geslacht:v['geslacht' + i],
+          zwangerschap:week < 37 ? Math.max(24, week) : '' });
+      }
+      // Heeft je partner het op een andere telefoon al gedaan? Dan niet overschrijven
+      if (!DEMO && canSync()) await load({ silent:true });
+      if (!S.set.uitgerekend) return toast('De geboorte is al ingevuld op een ander apparaat.');
+      const wee = weeLoopt(), oudeSet = S.set;   // de laatste wee kan nog lopen
+      await saveBabiesEnSet([...S.babies, ...lijst], { ...S.set, ...ZW_LEEG });
+      if (wee) await editEntry(wee, { status:'verwijderd' });
+      S.view = 'vandaag';
+      selectBaby(lijst[0].babyId);
+      window.scrollTo(0, 0);
+      toast(`🎉 Welkom ${lijst.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1')}!`,
+        { label:'Ongedaan maken', onClick:async () => {
+          if (S.log.some(e => lijst.some(b => b.babyId === e.babyId))) return toast('Er is al iets geregistreerd. Pas het profiel aan bij Instellingen.');
+          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '' });
+          S.view = 'vandaag'; selectBaby('zwanger'); } });
+    } });
+}
+function viewZwanger() {
+  const d = zwDagen(), over = d - 280, sig = zwSignals();
+  const stand = card(null, cardHead(zwAantal() > 1 ? `Zwanger · ${MEERLING[zwAantal()].toLowerCase()}` : 'Zwanger', S.canEdit ? h('button', { class:'link', onclick:openZwanger }, 'Wijzigen') : null),
+    h('strong', { style:'display:block;font-size:1.6rem' }, zwDuur(d)),
+    h('div', { class:'prog ok', style:'margin:10px 0 8px' }, h('i', { style:`width:${Math.min(100, d / 2.8)}%` })),
+    h('p', { class:'muted', style:'margin:0' }, `Uitgerekend op ${new Date(S.set.uitgerekend + 'T12:00').toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' })} · `
+      + (over > 0 ? `${over} ${over === 1 ? 'dag' : 'dagen'} geleden` : !over ? 'dat is vandaag' : `nog ${-over} ${over === -1 ? 'dag' : 'dagen'}`)));
+  if (!S.canEdit) return [stand, zwGroeiCard()];
+  // Vanaf 37 weken, of zodra de bevalling lijkt te beginnen, staat de weeëntimer boven de groei
+  const straks = d >= VOLDRAGEN || zwLog('vliezen').length || zwLog('wee').some(e => Date.now() - new Date(e.tijdstip) < 12 * 36e5);
+  return [sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null,
+    stand, straks ? null : zwGroeiCard(), weeCard(), vliezenCard(), belCard(), straks ? zwGroeiCard() : null,
+    card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
+}
+// Na de geboorte: terug te lezen op het tabblad Moeder, per zwangerschap (meer dan 5 maanden ertussen is een andere)
+function zwTerugCards() {
+  const groepen = [];
+  for (const e of S.log) if (isZwanger(e) && e.status === 'actief' && !vanNu(e)) {
+    const g = groepen[groepen.length - 1];
+    if (g && new Date(g[g.length - 1].tijdstip) - new Date(e.tijdstip) < 150 * 864e5) g.push(e); else groepen.push([e]);
+  }
+  return groepen.map(g => {
+    const wee = g.filter(e => e.type === 'wee'), rest = g.filter(e => e.type !== 'wee');
+    return fold('Zwangerschap en bevalling' + (groepen.length > 1 ? ' ' + new Date(g[0].tijdstip).getFullYear() : ''), false,
+      wee.length ? h('p', { class:'line' }, `⏱️ ${wee.length} ${wee.length === 1 ? 'wee' : 'weeën'} bijgehouden, de eerste op ${shortDT(wee[wee.length - 1].tijdstip)}`) : null,
+      perDag(rest));
+  });
+}
+function zwInstelCard() {
+  return fold('Zwangerschap', true, h('div', { class:'fields' },
+    h('button', { class:'secondary', onclick:openZwanger }, 'Datum, aantal baby’s en naam'),
+    h('button', { class:'secondary', onclick:openBellen }, 'Telefoonnummer en afspraak'),
+    h('button', { class:'link', onclick:() => confirm('Stand Zwanger uitzetten? Wat je hebt genoteerd, blijft in de Google Sheet staan.') && run(async () => { S.view = 'vandaag'; await zwInstellen(ZW_LEEG); }) }, 'Stand Zwanger uitzetten')));
 }
 
 function addBaby() {
@@ -3636,6 +3945,13 @@ function render() {
   document.body.classList.toggle('welcome', !loggedIn);
   $('nav').hidden = !(loggedIn && S.sheetId && S.loaded);
   $('gear').hidden = $('nav').hidden;
+  if (S.loaded && zwanger() && pendingActie) {   // snelkoppeling zoals Plasluier: is er al een baby, dan voor die baby
+    if (S.babies.length) S.babyId = S.babies[0].babyId; else pendingActie = null;
+  }
+  if (S.loaded && zwanger()) {   // één scherm, dus geen tabbladen
+    $('nav').hidden = true;
+    if (S.view !== 'instellingen') S.view = 'vandaag';
+  }
   // Moeder is alleen voor wie mag registreren, niet voor meelezers
   document.querySelector('#nav [data-view="moeder"]').hidden = !S.canEdit;
   moederStip();
@@ -3678,8 +3994,7 @@ function newSheet() {
     const id = await createSheet();
     setSheet(id);
     await loadOrFail();
-    S.view = 'instellingen'; render();
-    addBaby();
+    S.view = 'vandaag'; render();
   });
 }
 // fileId (optioneel): toon alleen dat ene bestand, zodat je een gedeeld logboek met één tik toegang geeft.
@@ -3848,6 +4163,8 @@ function tick() {
   }
   checkNotes();
   document.querySelectorAll('[data-since]').forEach(el => { el.textContent = durTxt(Date.now() - Number(el.dataset.since)); });
+  const wc = $('weecijfers');   // 'afgelopen uur' schuift mee, zonder de knop eronder opnieuw te tekenen
+  if (wc && Date.now() - (S.weeCijfersT || 0) > 1e4) { S.weeCijfersT = Date.now(); wc.replaceWith(weeCijfers()); }
   document.querySelectorAll('[data-start]').forEach(el => {
     const s = Math.max(0, Math.floor((Date.now() - new Date(el.dataset.start)) / 1000));
     const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -3910,9 +4227,9 @@ function startDemo() {
   el.onerror = () => $('view').replaceChildren(card(null, h('p', {}, 'De demo kon niet worden geladen. Controleer je internetverbinding.'),
     h('button', { onclick:() => location.reload() }, 'Opnieuw proberen')));
   el.onload = () => {
-    const d = demoGegevens();
+    const d = new URLSearchParams(location.search).get('demo') === 'zwanger' ? demoZwanger() : demoGegevens();
     localStorage.setItem('kh.naam', d.naam);
-    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0].babyId, set:d.set, uitleg:d.uitleg, loaded:true });
+    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:d.log, babies:d.babies, babyRows:d.babies.length, babyId:d.babies[0]?.babyId || null, set:d.set, uitleg:d.uitleg, loaded:true });
     render();
   };
   document.head.append(el);
