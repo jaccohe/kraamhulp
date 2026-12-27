@@ -107,7 +107,7 @@
   .zwspoor input::-webkit-slider-thumb { -webkit-appearance:none; width:28px; height:28px; border-radius:50%; background:var(--card); border:3px solid var(--accent); }
   .zwspoor input::-moz-range-track { background:none; }
   .zwspoor input::-moz-range-thumb { box-sizing:border-box; width:28px; height:28px; border-radius:50%; background:var(--card); border:3px solid var(--accent); }
-  .zwnamen { display:flex; gap:3px; margin-top:4px; color:var(--muted); } .zwnamen small { font-size:.75rem; } .zwnamen .nu { color:var(--text); font-weight:600; }
+  .zwnamen { display:flex; gap:3px; margin-top:4px; color:var(--muted); } .zwnamen small { font-size:.75rem; min-width:0; white-space:nowrap; } .zwnamen .nu { color:var(--text); font-weight:600; }
   .zwfruit { margin:12px 0 0; min-height:2.8em; }
   .zwlijst { list-style:none; margin:0; padding:0; } .zwlijst li { display:grid; grid-template-columns:7.2em 1fr; gap:10px; padding:7px 0; } .zwlijst .voorbij { opacity:.55; }
   .zwnu { margin-left:8px; padding:1px 8px; border-radius:9px; background:var(--accent-soft); font-size:.75rem; }
@@ -226,6 +226,8 @@
   .chart .k0, .chart .k1, .chart .k2, .chart .k3 { stroke:var(--kind); } .chart circle.k0, .chart circle.k1, .chart circle.k2, .chart circle.k3 { fill:var(--kind); stroke:var(--card); }
   .chart circle.g-sel { stroke:var(--text) !important; }
   .legend i.k0, .legend i.k1, .legend i.k2, .legend i.k3 { border-top:3px solid var(--kind); }
+  .chart .g-schat { stroke-dasharray:5 4; } .chart .g-open { fill:var(--card); stroke:var(--accent); stroke-width:2; } .chart .g-geb { stroke:var(--text); stroke-width:1; stroke-dasharray:2 3; }
+  .legend i.l-open { border-top:3px dashed var(--accent); }
   .chart .g-een { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:4 3; fill:none; }
   .legend i.l-een { border-top:2px dashed var(--muted); }
   .legend i.l-band { border:0; height:10px; border-radius:2px; background:var(--accent-soft); }
@@ -2961,7 +2963,86 @@ const kpiBox = (main, sub, z, none) => h('div', { class:'kpi' },
   z == null ? h('div', { class:'muted', style:'text-align:right' }, none)
             : h('div', { style:'text-align:right' }, h('strong', {}, fmtZ(z) + ' SD'), h('div', { class:'muted' }, `${zText(z)} · ${pctText(z)}`)));
 
-function growthCard(b, kind, range) {
+// De groeiecho's van deze baby, bewaard bij het invullen van de geboorte: Instellingen echo_<babyId> = uitgerekend|aantal|welke baby|placenta.
+// voor: alleen in de demo, waar er naast de baby's ook een zwangerschap loopt.
+function echosVan(b) {
+  const [datum, n, kind, placenta] = String(S.set['echo_' + b.babyId] || '').split('|');
+  if (!datum || !b.geboortemoment) return null;
+  const geboren = zwDagen(b.geboortemoment, datum), t0 = new Date(b.geboortemoment).getTime();
+  const pts = S.log.filter(e => isZwanger(e) && e.type === 'echo' && e.status === 'actief' && (e.details?.kind || 0) === Number(kind) && !vanNu(e) && (!e.details?.voor || e.details.voor === b.babyId))
+    .map(e => ({ week:zwDagen(e.tijdstip, datum) / 7, x:(new Date(e.tijdstip) - t0) / 864e5, y:num(e.waarde) / 1000, t:e.tijdstip, echo:true }))
+    .filter(p => p.week >= 0 && p.x < 0 && p.y > 0).sort((a, c) => a.x - c.x);
+  return pts.length ? { pts, geboren, ref:zwRef(Number(n), placenta) } : null;
+}
+// Trekt de baby bij? Verschil met het gemiddelde in procenten. Vóór en na de geboorte apart, want elke curve heeft een eigen
+// gemiddelde: de sprong ertussen mag niet op bijtrekken lijken. Na de geboorte vanaf 2 weken, door het afvallen in de eerste dagen.
+function bijtrekken(b, E, wegingen) {
+  const naam = b.naam || 'je baby', tab = refFor(b, 'wgt'), rij = E.ref?.rows || [];
+  const af = (y, m) => m ? Math.round((y / m - 1) * 100) : null;
+  const echo = p => { const i = rij.findIndex(r => r[0] > p.week), a = rij[i - 1], c = rij[i]; return a && c ? af(p.y * 1000, a[2] + (c[2] - a[2]) * (p.week - a[0])) : null; };
+  const na = p => { const l = lmsAt(tab.tab, p.x / 365.25); return l ? af(p.y, refVal(tab, l, 0)) : null; };
+  const zeg = v => v ? `${Math.abs(v)}% ${v < 0 ? 'onder' : 'boven'} het gemiddelde` : 'op het gemiddelde';
+  const voor = E.pts.map(echo).filter(v => v != null), later = wegingen.filter(p => p.x >= 13.5).map(p => ({ p, v:na(p) })).filter(q => q.v != null);
+  const uit = [];
+  if (voor.length > 1) uit.push(`Vóór de geboorte: bij de eerste echo ${zeg(voor[0])}, bij de laatste ${zeg(voor[voor.length - 1])}.`);
+  else if (voor.length) uit.push(`Vóór de geboorte: bij de echo ${zeg(voor[0])}.`);
+  if (later.length < 2) return [...uit, 'Na de geboorte: dit zie je vanaf twee wegingen na de eerste 2 weken.'];
+  const a = later[0], z = later[later.length - 1], d = z.v - a.v;
+  uit.push(`Na de geboorte: ${zeg(a.v)} toen ${naam} ${ageText(a.p.leeftijd)} was, en ${zeg(z.v)} met ${ageText(z.p.leeftijd)}. `
+    + (a.v <= -3 && d >= 3 ? `${naam[0].toUpperCase()}${naam.slice(1)} trekt dus bij.` : d <= -10 ? 'Dat is gedaald. Laat het zien bij het consultatiebureau.' : Math.abs(d) < 3 ? 'Dat is ongeveer gelijk gebleven.' : d < 0 ? 'Dat is iets gedaald.' : 'Dat is iets gestegen.'));
+  return uit;
+}
+// Eén grafiek van de eerste echo tot 3 maanden na de geboorte. x = dagen vanaf de geboorte. Links de lijnen van vóór de geboorte,
+// rechts die van erna: verschillende onderzoeken, dus bij de geboorte zit er een kleine sprong tussen.
+function echoGroei(b, E) {
+  const wegingen = growthPoints(b, 'wgt').map(p => ({ ...p, leeftijd:p.x, x:p.x * 365.25 })).filter(p => p.x <= 91), pts = [...E.pts, ...wegingen];
+  const W = 340, H = 240, pl = 34, pr = 10, pt = 16, pb = 38, G = E.geboren, xa = Math.min(-14, E.pts[0].x - 7), xb = Math.min(91, Math.max(28, ...wegingen.map(p => p.x + 7)));
+  const links = [], rechts = [], ref = refFor(b, 'wgt'), rij = E.ref?.rows || [];
+  for (let i = 0; i < rij.length; i++) {
+    const x = rij[i][0] * 7 - G, vorig = rij[i - 1], [, lo, mid, hi] = rij[i];
+    if (x > 0) {   // precies tot aan de geboorte
+      if (vorig && vorig[0] * 7 - G < 0) { const f = (G / 7 - vorig[0]); links.push([0, ...[1, 2, 3].map(j => (vorig[j] + (rij[i][j] - vorig[j]) * f) / 1000)]); }
+      break;
+    }
+    if (x >= xa) links.push([x, lo / 1000, mid / 1000, hi / 1000]);
+  }
+  for (let x = 0; x <= xb; x++) { const l = lmsAt(ref.tab, x / 365.25); if (l) rechts.push([x, ...[-1.2816, 0, 1.2816].map(z => refVal(ref, l, z))]); }   // P10, P50, P90
+  const top = Math.max(...pts.map(p => p.y), ...links.map(r => r[3]), ...rechts.map(r => r[3])) * 1.04;
+  const sx = x => +(pl + (x - xa) / (xb - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - y / top) * (H - pt - pb)).toFixed(1);
+  const lijn = a => a.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x)},${sy(y)}`).join('');
+  let g = '';
+  for (let y = 0; y <= top; y++) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${y}</text>`;
+  const tik = (x, l) => { g += `<line class="g-grid" x1="${sx(x)}" x2="${sx(x)}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${sx(x)}" y="${H - pb + 13}" text-anchor="middle">${l}</text>`; };
+  for (let w = Math.ceil((G + xa) / 28) * 4; w * 7 - G < -8; w += 4) tik(w * 7 - G, w);
+  for (let w = 4; w * 7 <= xb; w += 4) tik(w * 7, w);
+  for (const r of [links, rechts]) if (r.length > 1) g += `<path class="g-band1" d="${lijn(r.map(q => [q[0], q[1]]))}${lijn(r.map(q => [q[0], q[3]]).reverse()).replace('M', 'L')}Z"/><path class="g-mid" d="${lijn(r.map(q => [q[0], q[2]]))}"/>`;
+  g += `<line class="g-geb" x1="${sx(0)}" x2="${sx(0)}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${sx(0)}" y="${pt - 5}" text-anchor="middle">geboorte</text>
+    <text class="g-lbl" x="${pl}" y="${H - 8}">weken zwanger</text><text class="g-lbl" x="${W - pr}" y="${H - 8}" text-anchor="end">weken oud</text><text class="g-lbl" x="2" y="${pt - 5}">kg</text>`;
+  const eerste = wegingen[0], brug = eerste ? [...E.pts, eerste] : E.pts;
+  if (brug.length > 1) g += `<path class="g-baby g-schat" d="${lijn(brug.map(p => [p.x, p.y]))}"/>`;
+  if (wegingen.length > 1) g += `<path class="g-baby" d="${lijn(wegingen.map(p => [p.x, p.y]))}"/>`;
+  for (const p of pts) g += `<circle class="g-dot${p.echo ? ' g-open' : ''}" cx="${sx(p.x)}" cy="${sy(p.y)}" r="4"/>`;
+  const box = h('div', { class:'chart' }), read = h('div', { class:'readout g-read' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewicht vóór en na de geboorte">${g}</svg>`;
+  const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
+  const kies = ev => {
+    const m = svg.getBoundingClientRect(), f = W / m.width, x = (ev.clientX - m.left) * f, y = (ev.clientY - m.top) * f;
+    const af = pts.map(p => Math.hypot(sx(p.x) - x, sy(p.y) - y)), i = af.indexOf(Math.min(...af)), p = pts[i];
+    dots.forEach((d, j) => { d.classList.toggle('g-sel', j === i); d.setAttribute('r', j === i ? 6 : 4); });
+    svg.append(dots[i]);
+    read.replaceChildren(h('strong', {}, `${fmtNum(p.y * 1000, 0)} gram`), ` · ${fmtShort(p.t)}`, h('br'),
+      h('span', { class:'muted' }, p.echo ? `Geschat bij de echo, ${zwDuur(Math.round(p.week * 7))} zwanger` : p.birth ? 'Gewogen bij de geboorte' : `Gewogen, ${ageText(p.leeftijd)} oud`));
+  };
+  svg.addEventListener('click', kies);
+  svg.addEventListener('mousemove', kies);
+  return h('div', { class:'echogroei' }, read, box, h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-open' }), 'Echo (geschat)'), h('span', {}, h('i', { class:'l-baby' }), 'Gewogen'),
+      h('span', {}, h('i', {}), 'Gemiddeld'), h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')),
+    h('div', { class:'ginfo' }, h('p', {}, h('b', {}, 'Wat zie je? '), 'Links van de geboorte staan de schattingen van de echo’s, rechts de wegingen. Een echo weegt niet en kan 15 tot 20% afwijken.'),
+      h('p', {}, h('b', {}, `Trekt ${b.naam || 'je baby'} bij? `), bijtrekken(b, E, wegingen).join(' ')),
+      h('p', { class:'muted' }, `De lijnen links en rechts komen uit verschillende onderzoeken. Daarom ${rechts.length && rechts[0][0] ? 'zit er een gat en een kleine sprong tussen' : 'zit er een kleine sprong tussen'}. Een hulpmiddel, geen medisch oordeel.`,
+        E.ref ? ` Vóór de geboorte: ${E.ref.bron}. Daarna: ` : ' Na de geboorte: ', bronText('wgt', ref))));
+}
+function growthCard(b, kind, range, E) {
   const K = KINDS[kind], ref = refFor(b, kind), tab = ref.tab;
   const pts = growthPoints(b, kind);
   const zOf = p => { const l = lmsAt(tab, p.x); return l ? refZ(ref, l, p.y) : null; };
@@ -2974,7 +3055,7 @@ function growthCard(b, kind, range) {
     return h('tr', {}, h('td', {}, p.birth ? 'Geboorte' : fmtShort(p.t)), h('td', {}, p.birth ? '0' : ageText(p.x)),
       h('td', {}, K.fmt(p.y)), h('td', {}, z == null ? '–' : fmtZ(z)));
   });
-  return card(K.title, kpi, growthTik(ref, pts, ageAxis(range), K, zOf, p => p.birth ? '' : ageText(p.x) + ' oud'), legend(b, ref), chartInfo(b, kind, ref, pts, zOf),
+  return card(K.title, kpi, E ? echoGroei(b, E) : [growthTik(ref, pts, ageAxis(range), K, zOf, p => p.birth ? '' : ageText(p.x) + ' oud'), legend(b, ref), chartInfo(b, kind, ref, pts, zOf)],
     rows.length ? h('table', { class:'meas' },
       h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Leeftijd'), h('th', {}, K.naam), h('th', {}, 'SD')), rows) : null,
     S.canEdit ? h('button', { class:'secondary', style:'margin-top:10px;width:100%', onclick:() => onQuick(K.type) },
@@ -3052,18 +3133,19 @@ function viewMetingen() {
   const graf = GRAFIEKEN[S.groeiGraf] ? S.groeiGraf : 'wgt';
   const lastAge = Math.max(0, ...['wgt', 'hgt', 'hdc'].flatMap(k => growthPoints(b, k).map(p => p.x)));
   const auto = lastAge <= 0.22 ? '3m' : lastAge <= 0.95 ? '1j' : '2j';
-  const range = S.groeiRange[b.babyId] || auto;   // auto is alleen de beginstand; een keuze geldt altijd, per baby
+  const echos = graf === 'wgt' ? echosVan(b) : null, metEcho = echos && S.groeiRange[b.babyId] === 'echo';
+  const range = metEcho ? 'echo' : RANGES[S.groeiRange[b.babyId]] ? S.groeiRange[b.babyId] : auto;   // auto is alleen de beginstand; een keuze geldt altijd, per baby
   const segOf = (opts, cur, set) => h('div', { class:'seg' }, Object.entries(opts).map(([k, l]) =>
     h('button', { class:k === cur ? 'active' : '', onclick:() => { set(k); render(); } }, l)));
   const ref = refFor(b, graf);
   return [
     card(multi() ? `Groei · ${b.naam}` : 'Groei',
       segOf(GRAFIEKEN, graf, k => { S.groeiGraf = k; }),
-      graf !== 'wfh' ? segOf(Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.label])), range, k => { S.groeiRange[b.babyId] = k; }) : null,
+      graf !== 'wfh' ? segOf({ ...(echos ? { echo:'Met echo’s' } : {}), ...Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.label])) }, range, k => { S.groeiRange[b.babyId] = k; }) : null,
       h('p', { style:'margin:0 0 6px' }, 'Lijnen voor: ', h('span', { class:'badge' }, ref.label),
         S.canEdit ? h('button', { class:'link', style:'padding:2px 6px', onclick:() => goTo('instellingen') }, 'wijzigen') : null),
       ref.prem && parseInt(b.zwangerschap, 10) < 25 && graf !== 'wfh' ? h('p', { class:'muted', style:'margin:0' }, 'Voor minder dan 25 weken zijn er geen aparte lijnen; de app gebruikt de lijnen voor 25 weken.') : null),
-    graf === 'wfh' ? wfhCard(b) : growthCard(b, graf, range),
+    graf === 'wfh' ? wfhCard(b) : growthCard(b, graf, range, metEcho ? echos : null),
   ];
 }
 
@@ -3685,10 +3767,9 @@ const EFW_GEDEELD = [[14,74,87,102],[15,94,110,128],[16,118,137,159],[17,147,170
 const EFW_DRIE = [[20,184,324,446],[22,319,474,622],[24,472,656,825],[26,657,857,1053],[28,848,1084,1317],[30,1060,1335,1619],[32,1287,1626,1959],[34,1529,1893,2262]]
   .flatMap((r, i, a) => a[i + 1] ? [r, r.map((v, j) => Math.round((v + a[i + 1][j]) / 2))] : [r]);
 // Vergelijkingscijfers bij dit aantal baby's, of null
-function zwRef() {
-  const n = zwAantal();
+function zwRef(n = zwAantal(), placenta = S.set.zwPlacenta) {
   return n === 1 ? { rows:EFW, naam:'Hadlock', bron:'de curve van de Nederlandse echonorm (Hadlock)' }
-    : n === 2 ? { rows:S.set.zwPlacenta === 'gedeeld' ? EFW_GEDEELD : EFW_EIGEN, naam:'tweelingen', bron:'een Brits onderzoek onder tweelingen' }
+    : n === 2 ? { rows:placenta === 'gedeeld' ? EFW_GEDEELD : EFW_EIGEN, naam:'tweelingen', bron:'een Brits onderzoek onder tweelingen' }
     : n === 3 ? { rows:EFW_DRIE, naam:'drielingen', bron:'een Amerikaans onderzoek onder 188 drielingen' } : null;
 }
 const VOLDRAGEN = 37 * 7;   // dagen; daarvoor bij weeën of gebroken vliezen altijd direct bellen
@@ -3696,7 +3777,7 @@ const zwanger = () => !!S.set.uitgerekend && (!S.babies.length || S.babyId === '
 const dagNr = t => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };   // zomertijd telt zo niet mee
 const zwDagen = (t = Date.now(), datum = S.set.uitgerekend) => 280 - (Date.parse(datum + 'T00:00Z') / 864e5 - dagNr(t));
 // Alleen van deze zwangerschap: wat van vóór het begin ervan is, hoort bij een vorige
-const vanNu = e => !!S.set.uitgerekend && zwDagen(e.tijdstip) >= 0;
+const vanNu = e => !!S.set.uitgerekend && !e.details?.voor && zwDagen(e.tijdstip) >= 0;
 const zwLog = type => S.log.filter(e => isZwanger(e) && (!type || e.type === type) && vanNu(e));
 const zwDuur = d => `${Math.floor(d / 7)} weken` + (d % 7 ? ` en ${d % 7} ${d % 7 === 1 ? 'dag' : 'dagen'}` : '');
 const zwGewicht = g => g < 1000 ? `${Math.round(g / 10) * 10} gram` : `${fmtNum(g / 1000)} kg`;
@@ -3850,6 +3931,10 @@ const FRUIT = [[4,'🌱','een zaadje'],[7,'🫐','een blauwe bes',1],[9,'🍒','
 const TRIMESTER = [0, 13, 28];   // beginweek
 const zwTrim = week => week >= 28 ? 2 : week >= 13 ? 1 : 0;
 const zwWeekNu = () => Math.floor(zwDagen() / 7);
+const BEVALLING = 99;   // laatste stukje van de balk: daar staan de weeëntimer en de vliezen
+// Is het begonnen, dan staan die er altijd. De voorbeeldweeën van de demo tellen niet mee.
+const zwBegonnen = () => zwLog('vliezen').length > 0 || zwLog('wee').some(e => !String(e.id).startsWith('demo-') && Date.now() - new Date(e.tijdstip) < 12 * 36e5);
+const naarBevalling = () => { S.zwWeek = BEVALLING; render(); window.scrollTo(0, 0); };
 const zwWeek = () => S.zwWeek ?? zwWeekNu();   // de week die op de balk is gekozen
 // Wat er met de baby gebeurt. Bron: The Pregnancy Book (Public Health Agency), hoofdstuk 3
 const ZW_BABY = [[['Week 6', 'Het hartje begint te vormen en te kloppen.'], ['Week 8–9', 'Gezicht, handen en voeten ontstaan.'], ['Week 12', 'Alles zit erop en eraan. Nu vooral groeien.']],
@@ -3891,34 +3976,43 @@ function zwPlanning() {
       : [w(37), w(38), 'Bevalling', 'Als alles goed gaat, bespreek je of je in deze week bevalt of nog wacht, tot uiterlijk 39 weken.']) : null,
   ].filter(Boolean).sort((a, b) => a[0] - b[0]);
 }
+const zwDatum = (d, month = 'short') => { const x = new Date(S.set.uitgerekend + 'T12:00'); x.setDate(x.getDate() + d - 280); return x.toLocaleDateString('nl-NL', { day:'numeric', month }); };   // dag van de zwangerschap naar datum
 function zwBalk() {
   const nu = zwWeekNu(), groot = h('p', { class:'zwfruit' }), mark = h('span', { class:'zwmark', 'aria-hidden':'true' }), terug = h('button', { class:'link', onclick:() => { S.zwWeek = null; render(); } }, 'Terug naar nu');
-  const max = Math.max(40, nu), schuif = h('input', { type:'range', min:0, max, step:1, 'aria-label':'Week bekijken' });
+  const naar = S.canEdit && nu >= Math.min(28, ZW_GEBOREN[zwAantal()] - 9) && !zwBegonnen() ? h('button', { class:'link', id:'naarbev', onclick:naarBevalling }, 'Weeën of vliezen gebroken?') : null;
+  const max = Math.max(ZW_GEBOREN[zwAantal()], nu), eind = S.canEdit ? 7 : 0, schuif = h('input', { type:'range', min:0, max:max + eind, step:1, 'aria-label':'Week bekijken' });
   const toon = () => {
-    const w = zwWeek(), f = [...FRUIT].reverse().find(x => x[0] <= w), n = zwAantal(), samen = n > 1 ? 'jullie baby’s zijn' : 'je baby is', p = Math.min(1, w / max);
-    mark.textContent = f ? f[1] : '🌱';
+    const bev = zwWeek() === BEVALLING, w = zwWeek(), f = [...FRUIT].reverse().find(x => x[0] <= w), n = zwAantal(), samen = n > 1 ? 'jullie baby’s zijn' : 'je baby is', p = Math.min(1, (bev ? max + eind / 2 + 0.5 : w) / (max + eind));
+    mark.textContent = bev ? '👶' : f ? f[1] : '🌱';
     mark.style.left = `calc(${p * 100}% + ${14 - p * 28}px)`;
     // lengtes zijn van een eenling; bij een meerling lopen die later uiteen
-    groot.replaceChildren(h('strong', {}, w === nu ? 'Nu' : `Bij ${w} weken`), !f ? ': nog te klein om te zien.' : `: ${samen} ongeveer zo groot als ${f[2]}`
+    if (bev) groot.replaceChildren(h('strong', {}, 'Bevalling'), ': houd je weeën bij en noteer het als je vliezen breken.');
+    else groot.replaceChildren(h('strong', {}, w === nu ? 'Nu' : `Bij ${w} weken`), !f ? ': nog te klein om te zien.' : `: ${samen} ongeveer zo groot als ${f[2]}`
       + (f && f[3] && (n === 1 || w < 28) ? `, ${f[3]} cm.` : f ? '.' : ''));
-    schuif.setAttribute('aria-valuetext', `${w} weken`);
+    schuif.setAttribute('aria-valuetext', bev ? 'Bevalling' : `${w} weken`);
     terug.hidden = w === nu;
+    if (naar) naar.hidden = bev;
   };
-  schuif.value = zwWeek();
+  const zet = () => { schuif.value = zwWeek() === BEVALLING ? max + eind / 2 + 0.5 : zwWeek(); };
+  zet();
   schuif.addEventListener('input', () => {
-    S.zwWeek = Number(schuif.value) === nu ? null : Number(schuif.value);
+    const v = Number(schuif.value), eerst = S.zwWeek;
+    S.zwWeek = v > max ? BEVALLING : v === nu ? null : v;
     toon();
-    document.querySelector('#zwtrim')?.replaceWith(zwTrimCard());
+    // de timer niet steeds opnieuw opbouwen tijdens het schuiven
+    if (eerst !== BEVALLING || S.zwWeek !== BEVALLING) document.querySelector('#zwmidden')?.replaceChildren(...zwMidden());
   });
+  schuif.addEventListener('change', zet);
   toon();
   const deel = (i, van, tot) => h('i', { style:`flex:${tot - van}` }, h('b', { style:`width:${Math.max(0, Math.min(1, (zwDagen() / 7 - van) / (tot - van))) * 100}%` }));
-  return h('div', { class:'zwbalk' }, h('div', { class:'zwspoor' }, h('div', { class:'zwdelen' }, deel(0, 0, 13), deel(1, 13, 28), deel(2, 28, max)), mark, schuif),
-    h('div', { class:'zwnamen' }, [13, 15, max - 28].map((b, i) => h('small', { style:`flex:${b}`, class:zwTrim(nu) === i ? 'nu' : '' }, `${i + 1}e trimester`))),
-    groot, terug);
+  return h('div', { class:'zwbalk' }, h('div', { class:'zwspoor' }, h('div', { class:'zwdelen' }, deel(0, 0, 13), deel(1, 13, 28), deel(2, 28, max), eind ? h('i', { style:`flex:${eind}` }) : null), mark, schuif),
+    h('div', { class:'zwnamen' }, [13, 15, max - 28].map((b, i) => h('small', { style:`flex:${b}`, class:zwTrim(nu) === i ? 'nu' : '' }, i === 2 && max < 40 ? '3e' : `${i + 1}e trimester`)), eind ? h('small', { style:`flex:${eind}` }, 'Bevalling') : null),
+    groot, terug, naar);
 }
+// Onder de balk: het trimester, of bij het stukje Bevalling de weeën en de vliezen (tenzij die al bovenaan staan)
+const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), vliezenCard()] : [zwTrimCard()];
 function zwTrimCard() {
   const t = zwTrim(zwWeek()), nu = zwDagen(), tNu = zwTrim(zwWeekNu()), van = i => TRIMESTER[i] * 7;
-  const datum = d => { const x = new Date(S.set.uitgerekend + 'T12:00'); x.setDate(x.getDate() + d - 280); return x.toLocaleDateString('nl-NL', { day:'numeric', month:'short' }); };
   const open = ([a, b]) => a <= nu && (!b || nu <= b);
   // wat in dit trimester begint; in het huidige trimester ook wat van eerder nog loopt
   const plan = zwPlanning().filter(p => zwTrim(p[0] / 7) === t || (t === tNu && p[0] < van(t) && open(p)));
@@ -3929,7 +4023,7 @@ function zwTrimCard() {
     h('ul', { class:'zwlijst' }, zwBaby(zwAantal())[t].map(([w, tekst]) => h('li', {}, h('small', { class:'muted' }, w), h('div', {}, tekst)))),
     S.canEdit && plan.length ? [h('h2', { style:'margin-top:16px' }, 'Op de planning'),
       h('ul', { class:'zwlijst' }, plan.map(p => h('li', { class:!open(p) && p[0] < nu ? 'voorbij' : '' },
-        h('small', { class:'muted' }, p[4] || (p[1] ? `${datum(p[0])} t/m ${datum(p[1])}` : `vanaf ${datum(p[0])}`)),
+        h('small', { class:'muted' }, p[4] || (p[1] ? `${zwDatum(p[0])} t/m ${zwDatum(p[1])}` : `vanaf ${zwDatum(p[0])}`)),
         h('div', {}, h('strong', {}, p[2]), open(p) ? h('span', { class:'zwnu' }, 'nu') : null, p[3] ? h('small', { class:'muted', style:'display:block' }, p[3]) : null)))),
       zwAantal() > 1 ? h('p', { class:'note' }, (zwAantal() === 2 ? (S.set.zwPlacenta === 'gedeeld' ? 'Dit is de planning voor een tweeling met een gedeelde placenta. ' : 'Dit is de planning voor een tweeling met eigen placenta’s. Delen ze er een? Kies dat dan bij Groei. ') : '') + 'De planning van je gynaecoloog gaat altijd voor.') : null] : null);
 }
@@ -3959,7 +4053,7 @@ function echoGrafiek(echos) {
     .map(e => ({ k, x:zwDagen(e.tijdstip) / 7, y:num(e.waarde), t:e.tijdstip })).sort((a, b) => a.x - b.x));
   if (!reeksen.some(p => p.length > 1)) return null;
   const pts = reeksen.flat(), W = 340, H = 230, pl = 34, pr = n > 1 ? 58 : 10, pt = 14, pb = 26;
-  const xa = Math.max(4, Math.floor((Math.min(...pts.map(p => p.x)) - 1) / 2) * 2), xb = Math.max(40, Math.ceil(Math.max(...pts.map(p => p.x))));
+  const xa = Math.max(4, Math.floor((Math.min(...pts.map(p => p.x)) - 1) / 2) * 2), xb = Math.max(ZW_GEBOREN[n], n > 1 ? zwWeekNu() : 0, Math.ceil(Math.max(...pts.map(p => p.x))));   // een meerling komt eerder
   const ref = (zwRef()?.rows || []).filter(r => r[0] >= xa && r[0] <= xb);
   const een = n > 1 ? EFW.filter(r => ref.some(q => q[0] === r[0])) : [];   // alleen de weken met cijfers van meerlingen
   const top = Math.max(...pts.map(p => p.y), ...ref.map(r => r[3]), ...een.map(r => r[2])) * 1.04, stap = top > 2500 ? 1000 : top > 1000 ? 500 : 250;
@@ -4062,7 +4156,9 @@ function openGeboren() {
       if (!DEMO && canSync()) await load({ silent:true });
       if (!S.set.uitgerekend) return toast('De geboorte is al ingevuld op een ander apparaat.');
       const wee = weeLoopt(), oudeSet = S.set;   // de laatste wee kan nog lopen
-      await saveBabiesEnSet([...S.babies, ...lijst], { ...S.set, ...ZW_LEEG });
+      // per baby onthouden welke echo's erbij horen, voor de groeigrafiek (zie echosVan)
+      const echo = Object.fromEntries(lijst.map((b, i) => ['echo_' + b.babyId, [oudeSet.uitgerekend, n, i, oudeSet.zwPlacenta || ''].join('|')]));
+      await saveBabiesEnSet([...S.babies, ...lijst], { ...S.set, ...ZW_LEEG, ...echo });
       if (wee) await editEntry(wee, { status:'verwijderd' });
       S.view = 'vandaag';
       selectBaby(lijst[0].babyId);
@@ -4070,7 +4166,7 @@ function openGeboren() {
       toast(`🎉 Welkom ${lijst.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1')}!`,
         { label:'Ongedaan maken', onClick:async () => {
           if (S.log.some(e => lijst.some(b => b.babyId === e.babyId))) return toast('Er is al iets geregistreerd. Pas het profiel aan bij Instellingen.');
-          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '', zwPlacenta:oudeSet.zwPlacenta ?? '' });
+          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '', zwPlacenta:oudeSet.zwPlacenta ?? '', ...Object.fromEntries(Object.keys(echo).map(k => [k, ''])) });
           S.view = 'vandaag'; selectBaby('zwanger'); } });
     } });
 }
@@ -4080,20 +4176,22 @@ function viewZwanger() {
     h('strong', { style:'display:block;font-size:1.6rem' }, zwDuur(d)),
     h('p', { class:'muted', style:'margin:0' }, `Uitgerekend op ${new Date(S.set.uitgerekend + 'T12:00').toLocaleDateString('nl-NL', { day:'numeric', month:'long', year:'numeric' })} · `
       + (over > 0 ? `${over} ${over === 1 ? 'dag' : 'dagen'} geleden` : !over ? 'dat is vandaag' : `nog ${-over} ${over === -1 ? 'dag' : 'dagen'}`)),
+    // een meerling komt meestal eerder dan de uitgerekende datum
+    zwAantal() > 1 ? h('p', { class:'muted', id:'zwgemiddeld', style:'margin:4px 0 0' }, `Een ${MEERLING[zwAantal()].toLowerCase()} wordt gemiddeld rond ${ZW_GEBOREN[zwAantal()]} weken geboren`
+      + (d < ZW_GEBOREN[zwAantal()] * 7 ? `, dus rond ${zwDatum(ZW_GEBOREN[zwAantal()] * 7, 'long')}.` : '.')) : null,
     zwBalk(),
     DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null);
   if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];
-  // Weeën en vliezen pas vanaf het derde trimester: daarvoor is het altijd meteen bellen. Vanaf 37 weken, of zodra de bevalling lijkt te beginnen, staat de weeëntimer boven de groei
-  const straks = d >= VOLDRAGEN || zwLog('vliezen').length || zwLog('wee').some(e => Date.now() - new Date(e.tijdstip) < 12 * 36e5);
+  // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
+  const midden = h('div', { id:'zwmidden' }, zwMidden());
   return [sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null,
-    stand, ...straks ? [weeCard(), vliezenCard(), belCard(), zwTrimCard(), zwGroeiCard()]
-      : [zwTrimCard(), zwGroeiCard(), ...d >= TRIMESTER[2] * 7 || zwLog('wee').length ? [weeCard(), vliezenCard()] : [], belCard()],
+    stand, ...zwBegonnen() ? [weeCard(), vliezenCard(), belCard(), midden, zwGroeiCard()] : [midden, zwGroeiCard(), belCard()],
     card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'))];
 }
 // Na de geboorte: terug te lezen op het tabblad Moeder, per zwangerschap (meer dan 5 maanden ertussen is een andere)
 function zwTerugCards() {
   const groepen = [];
-  for (const e of S.log) if (isZwanger(e) && e.status === 'actief' && !vanNu(e)) {
+  for (const e of S.log) if (isZwanger(e) && e.status === 'actief' && !vanNu(e) && !e.details?.voor) {
     const g = groepen[groepen.length - 1];
     if (g && new Date(g[g.length - 1].tijdstip) - new Date(e.tijdstip) < 150 * 864e5) g.push(e); else groepen.push([e]);
   }
