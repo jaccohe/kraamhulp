@@ -95,7 +95,7 @@ The schedule is `vacMomenten()` in `index.html`, checked on 26 December 2026 aga
 
 In a log without a baby, tap **Nog zwanger** and enter the due date. The app then shows one screen instead of the tabs, until the birth. In a log that already has a child, use **Instellingen → Babyprofiel → 🤰 Zwanger**: a **🤰 Zwanger** button then appears next to the child's name at the top, and the normal app keeps working for that child. The screen shows:
 
-- **Weeks pregnant** and days to go. Also the average weight for that week with the P10–P90 range: WHO for a single baby, separate figures for twins (own or shared placenta) and triplets, none for quadruplets (see [Growth reference data](#growth-reference-data); no Dutch figures). An estimated weight from a growth scan can be entered per baby if you were given one; it is marked as an estimate and never reaches the growth charts. From two scans on, a chart per week of pregnancy shows them, one line per baby, against that average and range. The app gives no judgement.
+- **Weeks pregnant** and days to go. Also the average weight for that week with the P10–P90 range: the curve of the Dutch ultrasound standard (Hadlock) for a single baby, separate figures for twins (own or shared placenta) and triplets, none for quadruplets (see [Growth reference data](#growth-reference-data)). An estimated weight from a growth scan can be entered per baby if you were given one; it is marked as an estimate and never reaches the growth charts. From two scans on, a chart per week of pregnancy shows them, one line per baby, against that average and range. The app gives no judgement.
 - **Contraction timer**: one button for start and end, with the average length and interval over the past hour and whether they come closer together. The app does not say when it is time to go; it shows what you agreed with your midwife.
 - **Waters broken** (time and colour) and a **call button** with your own number.
 - The app says to call right away for green, brown, dark yellow or red fluid, and for contractions or broken waters before 37 weeks ([deverloskundige.nl](https://deverloskundige.nl/themas/bevallen/spontaan-gebroken-vliezen), [Ouders van Nu](https://www.oudersvannu.nl/zwanger/bevalling/wanneer-de-verloskundige-bellen)).
@@ -247,9 +247,9 @@ Triplets (`EFW_DRIE`; published for even weeks 20–34, odd weeks are the midpoi
 
 > Min SJ, Luke B, Min L, et al. (2004). *Birth weight references for triplets.* American Journal of Obstetrics and Gynecology 191: 809–814, table II. [PubMed 15467546](https://pubmed.ncbi.nlm.nih.gov/15467546/)
 
-Single pregnancies (`EFW`, both sexes):
+Single pregnancies (`EFW`, calculated from the formula; prescribed by the Dutch [Kwaliteitsnorm Foetale Echoscopische Parameters](https://www.nvog.nl/wp-content/uploads/2026/04/Kwaliteitnorm-Foetale-Echoscopische-Parameters.pdf), NVOG 2026, based on American data):
 
-> Kiserud T, Piaggio G, Carroli G, et al. (2017). *The World Health Organization Fetal Growth Charts.* PLoS Medicine 14(1): e1002220, table 11. [doi:10.1371/journal.pmed.1002220](https://doi.org/10.1371/journal.pmed.1002220)
+> Hadlock FP, Harrist RB, Martinez-Poyer J (1991). *In utero analysis of fetal growth: a sonographic weight standard.* Radiology 181(1): 129–133. [PubMed 1887021](https://pubmed.ncbi.nlm.nih.gov/1887021/)
 
 The values for ages 0–2 years were taken from [growthcharts/nlreferences](https://github.com/growthcharts/nlreferences).
 

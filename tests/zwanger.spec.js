@@ -26,8 +26,8 @@ test('leeg logboek: Nog zwanger zet de stand aan', async ({ page }) => {
   await expect(page.locator('#babyline')).toHaveText('36 weken en 2 dagen zwanger');
   await expect(kaart(page, 'Zwanger')).toContainText('nog 26 dagen');
   await expect(kaart(page, 'Groei')).toContainText('Gemiddeld bij 36 weken');
-  await expect(kaart(page, 'Groei')).toContainText('ongeveer 2,7 kg');
-  await expect(kaart(page, 'Groei')).toContainText('tussen 2,4 kg en 3,2 kg');
+  await expect(kaart(page, 'Groei')).toContainText('ongeveer 2,8 kg');
+  await expect(kaart(page, 'Groei')).toContainText('tussen 2,4 kg en 3,3 kg');
   await expect(page.locator('#nav')).toBeHidden();
   expect(await page.evaluate(() => JSON.parse(gestuurd[0][1]).values.find(r => r[0] === 'uitgerekend')[1])).toBe(datum(26));
   // Instellingen heeft geen babyonderdelen, en je kunt terug
@@ -136,23 +136,23 @@ test('drieling: echo per baby, eigen gemiddelde, en in één keer geboren', asyn
   expect(errors).toEqual([]);
 });
 
-test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met WHO-gemiddelde bij één baby', async ({ page }) => {
+test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met gemiddelde bij één baby', async ({ page }) => {
   const echo = (weekGeleden, g, kind = 0) => zw('echo', weekGeleden * 7 * 1440, g, { kind });
-  const errors = await openApp(page, opslag({ over: 28, log: [echo(2, 2300)] }));   // 36 weken
+  const errors = await openApp(page, opslag({ over: 28, log: [echo(2, 2380)] }));   // 36 weken
   const g = page.locator('.echograf');
-  await expect(kaart(page, 'Groei')).toContainText('geschat op 2.300 gram');
+  await expect(kaart(page, 'Groei')).toContainText('geschat op 2.380 gram');
   await expect(g).toHaveCount(0);
   await page.evaluate(e => { S.log.push(e); S.log.sort(byTimeDesc); render(); }, echo(6, 1450));
   await expect(g.locator('.g-dot')).toHaveCount(2);
   await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
-  // de stip van 34 weken ligt vlak bij het gemiddelde (2312 g), dus op de lijn
+  // de stip van 34 weken ligt vlak bij het gemiddelde (2377 g), dus op de lijn
   const [dot, mid] = await g.evaluate(el => { const d = [...el.querySelectorAll('.g-dot')].pop(), m = el.querySelector('.g-mid').getAttribute('d').match(/[\d.]+,[\d.]+/g).map(p => p.split(',').map(Number));
     return [[+d.getAttribute('cx'), +d.getAttribute('cy')], m]; });
   const punt = mid.find(p => Math.abs(p[0] - dot[0]) < 0.2);
   expect(Math.abs(punt[1] - dot[1])).toBeLessThan(2);
   await g.locator('.g-dot').last().click();
-  await expect(g.locator('.readout')).toContainText('2.300 gram');
-  await expect(g.locator('.readout')).toContainText('Gemiddeld bij 34 weken: ongeveer 2,3 kg');
+  await expect(g.locator('.readout')).toContainText('2.380 gram');
+  await expect(g.locator('.readout')).toContainText('Gemiddeld bij 34 weken: ongeveer 2,4 kg');
   // een echo in de lijst is aan te passen, ook een oudere
   await kaart(page, 'Groei').locator('li').last().click();
   await expect(page.getByLabel('Geschat gewicht (gram)')).toHaveValue('1450');
@@ -185,6 +185,8 @@ test('verwachte lijn past bij het aantal baby’s', async ({ page }) => {
   await page.evaluate(() => { S.set.zwAantal = '4'; render(); });
   await expect(groei).toContainText('geen betrouwbare gemiddelden');
   await expect(groei).not.toContainText('ongeveer');
+  // één baby: P50 gelijk aan de gepubliceerde tabel van Hadlock
+  expect(await page.evaluate(() => [20, 28, 36, 40].map(w => EFW.find(r => r[0] === w)[2]))).toEqual([331, 1210, 2813, 3619]);
   // alle reeksen lopen op, met P10 < P50 < P90
   expect(await page.evaluate(() => [EFW, EFW_EIGEN, EFW_GEDEELD, EFW_DRIE].every(t => t.every((r, i) => r[1] < r[2] && r[2] < r[3] && (!i || (r[0] === t[i - 1][0] + 1 && r[2] > t[i - 1][2])))))).toBe(true);
   expect(errors).toEqual([]);
