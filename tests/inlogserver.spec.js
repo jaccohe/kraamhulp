@@ -1,5 +1,6 @@
 // De echte inlogserver/index.php onder php -S, met een nagebootst Google.
 const { test, expect } = require('@playwright/test');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 
@@ -41,6 +42,10 @@ test('inloggen en vernieuwen', async () => {
   expect(url.searchParams.get('prompt')).toContain('consent');
   expect(terug.origin + terug.pathname + terug.search).toBe(APP + '/?login=ok');
   expect(gevraagd).toMatchObject({ grant_type: 'authorization_code', code: 'abc', client_secret: 'geheim', redirect_uri: SERVER });
+  // PKCE: de code bij het inwisselen past bij de afdruk van het begin en is onderweg niet te lezen
+  expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+  expect(crypto.createHash('sha256').update(gevraagd.code_verifier).digest('base64url')).toBe(url.searchParams.get('code_challenge'));
+  expect(url.href).not.toContain(gevraagd.code_verifier);
   expect(hash.get('k')).toBe(KENMERK);
   expect(hash.get('s')).not.toContain('ververs-1');
 

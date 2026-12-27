@@ -160,3 +160,14 @@ test('vorige logboek niet meer te openen met dit account: geen foutmelding, wel 
   expect(await page.evaluate(() => S.sheetId)).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test('rechtstreeks inloggen bij Google: een antwoord van een andere aanvraag telt niet', async ({ page }) => {
+  await openApp(page);
+  const probeer = geef => page.evaluate(async g => {
+    S.tokenClient = { requestAccessToken(o) { this.callback({ access_token: 'x', expires_in: 3600, state: g ?? o.state }); } };
+    return requestToken().then(() => 'ok', e => e.message);
+  }, geef);
+  expect(await probeer('vreemd')).toContain('hoort niet');
+  expect(await page.evaluate(() => S.token)).toBeNull();
+  expect(await probeer(null)).toBe('ok');
+});

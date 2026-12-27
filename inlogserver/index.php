@@ -69,6 +69,11 @@ function ontsleutel(string $doel, $waarde): ?array {
     $d = $t === false ? null : json_decode($t, true);
     return is_array($d) ? $d : null;
 }
+// PKCE: Google krijgt bij het begin alleen de afdruk van deze code en bij het inwisselen de code zelf. Een onderschepte
+// inlogcode is dan alleen te gebruiken bij de inlog waar hij bij hoort. De code reist versleuteld mee in state.
+function afdruk(string $code): string {
+    return rtrim(strtr(base64_encode(hash('sha256', $code, true)), '+/', '-_'), '=');
+}
 // [httpstatus, antwoord]; status 0 = Google niet bereikbaar
 function vraagGoogle(array $velden): array {
     global $cfg, $tokenUrl;
@@ -120,19 +125,21 @@ if ($methode === 'GET' && $klaar && isset($_GET['start'])) {
     $app = $_GET['app'] ?? null;
     if (!is_string($app) || !isset($apps[$app])) $app = null;
     if (!is_string($_GET['start']) || !preg_match('/^[\w-]{16,64}$/D', $_GET['start'])) naarApp('mislukt', '', $app);
+    $pkce = bin2hex(random_bytes(32));
     naar('https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
         'client_id' => $cfg['client_id'], 'redirect_uri' => $cfg['server_url'], 'response_type' => 'code', 'scope' => SCOPE,
         'access_type' => 'offline', 'prompt' => 'select_account consent',   // consent: anders geen vernieuwingssleutel
-        'state' => versleutel('state', ['k' => $_GET['start'], 't' => time(), 'a' => $app]), 'hl' => 'nl',
+        'state' => versleutel('state', ['k' => $_GET['start'], 't' => time(), 'a' => $app, 'p' => $pkce]), 'hl' => 'nl',
+        'code_challenge' => afdruk($pkce), 'code_challenge_method' => 'S256',
     ], '', '&'));
 }
 
 if ($methode === 'GET' && $klaar && isset($_GET['state'])) {
     $staat = ontsleutel('state', $_GET['state']);
-    if (!isset($staat['k'], $staat['t']) || time() - $staat['t'] > 900) naarApp('mislukt', '', $staat['a'] ?? null);
+    if (!isset($staat['k'], $staat['t'], $staat['p']) || time() - $staat['t'] > 900) naarApp('mislukt', '', $staat['a'] ?? null);
     $app = $staat['a'] ?? null;
     if (!isset($_GET['code']) || !is_string($_GET['code'])) naarApp('geannuleerd', '', $app);
-    [$status, $r] = vraagGoogle(['grant_type' => 'authorization_code', 'code' => $_GET['code'], 'redirect_uri' => $cfg['server_url']]);
+    [$status, $r] = vraagGoogle(['grant_type' => 'authorization_code', 'code' => $_GET['code'], 'redirect_uri' => $cfg['server_url'], 'code_verifier' => $staat['p']]);
     if ($status !== 200 || empty($r['refresh_token'])) {
         error_log('Kraamhulp: inloggen mislukt, status ' . $status . ', ' . ($r['error'] ?? 'geen vernieuwingssleutel'));
         naarApp('mislukt', '', $app);
