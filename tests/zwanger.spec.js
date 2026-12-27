@@ -134,6 +134,37 @@ test('drieling: echo per baby, geen gemiddelde, en in één keer geboren', async
   expect(errors).toEqual([]);
 });
 
+test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met WHO-gemiddelde bij één baby', async ({ page }) => {
+  const echo = (weekGeleden, g, kind = 0) => zw('echo', weekGeleden * 7 * 1440, g, { kind });
+  const errors = await openApp(page, opslag({ over: 28, log: [echo(2, 2300)] }));   // 36 weken
+  const g = page.locator('.echograf');
+  await expect(kaart(page, 'Groei')).toContainText('geschat op 2.300 gram');
+  await expect(g).toHaveCount(0);
+  await page.evaluate(e => { S.log.push(e); S.log.sort(byTimeDesc); render(); }, echo(6, 1450));
+  await expect(g.locator('.g-dot')).toHaveCount(2);
+  await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
+  // de stip van 34 weken ligt vlak bij het gemiddelde (2312 g), dus op de lijn
+  const [dot, mid] = await g.evaluate(el => { const d = [...el.querySelectorAll('.g-dot')].pop(), m = el.querySelector('.g-mid').getAttribute('d').match(/[\d.]+,[\d.]+/g).map(p => p.split(',').map(Number));
+    return [[+d.getAttribute('cx'), +d.getAttribute('cy')], m]; });
+  const punt = mid.find(p => Math.abs(p[0] - dot[0]) < 0.2);
+  expect(Math.abs(punt[1] - dot[1])).toBeLessThan(2);
+  await g.locator('.g-dot').last().click();
+  await expect(g.locator('.readout')).toContainText('2.300 gram');
+  await expect(g.locator('.readout')).toContainText('Gemiddeld bij 34 weken: ongeveer 2,3 kg');
+  // een echo in de lijst is aan te passen, ook een oudere
+  await kaart(page, 'Groei').locator('li').last().click();
+  await expect(page.getByLabel('Geschat gewicht (gram)')).toHaveValue('1450');
+  await page.getByRole('button', { name: 'Annuleren' }).click();
+  // drieling: een lijn per baby, geen gemiddelde, namen niet over elkaar
+  await page.evaluate(l => { S.set.zwAantal = '3'; S.log = l.sort(byTimeDesc); render(); }, [echo(6, 1300, 0), echo(6, 1290, 1), echo(6, 1280, 2), echo(2, 1900, 0), echo(2, 1890, 1), echo(2, 1880, 2)]);
+  await expect(g.locator('.g-baby')).toHaveCount(3);
+  await expect(g.locator('.g-mid, .g-band1')).toHaveCount(0);
+  const y = await g.locator('.g-naam').evaluateAll(l => l.map(t => +t.getAttribute('y')).sort((a, b) => a - b));
+  expect(y.length).toBe(3);
+  for (let i = 1; i < 3; i++) expect(y[i] - y[i - 1]).toBeGreaterThanOrEqual(11.9);
+  expect(errors).toEqual([]);
+});
+
 test('geboorte van één baby, met ongedaan maken', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: -2, set: { zwNamen: 'Noor' } }));
   await zonderGoogle(page);

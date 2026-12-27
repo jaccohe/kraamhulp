@@ -17,10 +17,10 @@
     --bg:#fdf8f5; --card:#ffffff; --text:#33302e; --muted:#8a817c; --line:#f0e6e2;
     --accent:#d9777f; --accent-soft:#fbe9ea; --warn:#b7791f; --warn-bg:#fdf3e1;
     --danger:#c53030; --danger-bg:#fde8e8; --info-bg:#eaf2fb;
-    --s1:#257de0; --s2:#f47230; --slaap:#d5d0e6;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --slaap:#d5d0e6;
   }
-  [data-theme="dark"] { --s1:#338ced; --s2:#e76624; --slaap:#4b4563; }
-  @media (prefers-color-scheme: dark) { [data-theme="auto"] { --s1:#338ced; --s2:#e76624; --slaap:#4b4563; } }
+  [data-theme="dark"] { --s1:#338ced; --s2:#e76624; --s3:#00a888; --slaap:#4b4563; }
+  @media (prefers-color-scheme: dark) { [data-theme="auto"] { --s1:#338ced; --s2:#e76624; --s3:#00a888; --slaap:#4b4563; } }
   [data-theme="dark"] {
     --bg:#141214; --card:#1f1c1f; --text:#ece6e3; --muted:#9a918d; --line:#2e2a2e;
     --accent:#c9646d; --accent-soft:#3a2628; --warn:#e8b65a; --warn-bg:#3a2f1a;
@@ -39,7 +39,7 @@
   [data-theme="nacht"] {
     --bg:#000; --card:#0c0202; --text:#ff6a58; --muted:#a8392e; --line:#2a0805;
     --accent:#c4261a; --accent-soft:#2a0705; --warn:#ff8a5c; --warn-bg:#260b04;
-    --danger:#ff6a58; --danger-bg:#300804; --info-bg:#170403; --s1:#c4261a; --s2:#7d170f; --slaap:#3a0a06;
+    --danger:#ff6a58; --danger-bg:#300804; --info-bg:#170403; --s1:#c4261a; --s2:#7d170f; --s3:#ff8a5c; --slaap:#3a0a06;
     color-scheme:dark;
   }
   [data-theme="nacht"] button { min-height:46px; }
@@ -206,6 +206,12 @@
   .chart .g-baby { stroke:var(--accent); stroke-width:2.4; fill:none; stroke-linejoin:round; }
   .chart .g-dot { fill:var(--accent); stroke:var(--card); stroke-width:1.5; }
   .chart .g-sel { stroke:var(--text); }
+  .chart .g-naam { fill:var(--text); font-size:11px; font-family:system-ui,-apple-system,sans-serif; }
+  .k0 { --kind:var(--s1); } .k1 { --kind:var(--s2); } .k2 { --kind:var(--s3); } .k3 { --kind:var(--text); }
+  .chart .k0, .chart .k1, .chart .k2, .chart .k3 { stroke:var(--kind); } .chart circle.k0, .chart circle.k1, .chart circle.k2, .chart circle.k3 { fill:var(--kind); stroke:var(--card); }
+  .chart circle.g-sel { stroke:var(--text) !important; }
+  .legend i.k0, .legend i.k1, .legend i.k2, .legend i.k3 { border-top:3px solid var(--kind); }
+  .legend i.l-band { border:0; height:10px; border-radius:2px; background:var(--accent-soft); }
   .readout.g-read { min-height:2.8em; margin-top:8px; }
   .g-read + .chart svg { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .chart .g-lbl { fill:var(--muted); font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
@@ -3809,20 +3815,70 @@ function openEcho(e) {
       await (e ? editEntry(e, nieuw) : zwBewaar('echo', nieuw));
     } });
 }
+// Groeigrafiek van de groeiecho's, per zwangerschapsweek: vanaf twee echo's van dezelfde baby. Bij één baby met het gemiddelde
+// en de P10-P90 van de WHO erachter, bij een meerling een lijn per baby zonder gemiddelde. Bewust zonder oordeel.
+function echoGrafiek(echos) {
+  const n = zwAantal();
+  const reeksen = Array.from({ length:n }, (_, k) => echos.filter(e => (e.details?.kind || 0) === k)
+    .map(e => ({ k, x:zwDagen(e.tijdstip) / 7, y:num(e.waarde), t:e.tijdstip })).sort((a, b) => a.x - b.x));
+  if (!reeksen.some(p => p.length > 1)) return null;
+  const pts = reeksen.flat(), W = 340, H = 230, pl = 34, pr = n > 1 ? 58 : 10, pt = 14, pb = 26;
+  const xa = Math.max(4, Math.floor((Math.min(...pts.map(p => p.x)) - 1) / 2) * 2), xb = Math.max(40, Math.ceil(Math.max(...pts.map(p => p.x))));
+  const ref = n > 1 ? [] : EFW.filter(r => r[0] >= xa && r[0] <= xb);
+  const top = Math.max(...pts.map(p => p.y), ...ref.map(r => r[3])) * 1.04, stap = top > 2500 ? 1000 : top > 1000 ? 500 : 250;
+  const sx = x => +(pl + (x - xa) / (xb - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - y / top) * (H - pt - pb)).toFixed(1);
+  const lijn = a => a.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x)},${sy(y)}`).join('');
+  let g = '';
+  for (let y = 0; y <= top; y += stap) g += `<line class="g-grid" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/><text class="g-lbl" x="${pl - 4}" y="${sy(y) + 3}" text-anchor="end">${fmtNum(y / 1000, 2)}</text>`;
+  for (let x = Math.ceil(xa / 4) * 4; x <= xb; x += 4) g += `<line class="g-grid" x1="${sx(x)}" x2="${sx(x)}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${sx(x)}" y="${H - pb + 13}" text-anchor="middle">${x}</text>`;
+  g += `<text class="g-lbl" x="${W - pr}" y="${H - 2}" text-anchor="end">weken zwanger</text><text class="g-lbl" x="2" y="8">kg</text>`;
+  if (ref.length > 1) g += `<path class="g-band1" d="${lijn(ref.map(r => [r[0], r[1]]))}${lijn(ref.map(r => [r[0], r[3]]).reverse()).replace('M', 'L')}Z"/><path class="g-mid" d="${lijn(ref.map(r => [r[0], r[2]]))}"/>`;
+  const kl = k => n > 1 ? ` k${k}` : '';
+  for (const p of reeksen) if (p.length > 1) g += `<path class="g-baby${kl(p[0].k)}" d="${lijn(p.map(q => [q.x, q.y]))}"/>`;
+  for (const p of pts) g += `<circle class="g-dot${kl(p.k)}" cx="${sx(p.x)}" cy="${sy(p.y)}" r="4"/>`;
+  if (n > 1) {   // naam achter de laatste stip, uit elkaar geschoven als de gewichten dicht bij elkaar liggen
+    const eind = reeksen.filter(p => p.length).map(p => p[p.length - 1]).map(p => ({ x:sx(p.x) + 8, y:sy(p.y) + 4, k:p.k })).sort((a, b) => a.y - b.y);
+    eind.forEach((p, i) => { if (i) p.y = Math.max(p.y, eind[i - 1].y + 12); });
+    const over = eind[eind.length - 1].y - (H - pb);
+    if (over > 0) for (const p of eind) p.y -= over;
+    for (const p of eind) g += `<text class="g-naam" x="${p.x}" y="${p.y}">${esc(zwNaam(p.k).slice(0, 8))}</text>`;
+  }
+  const box = h('div', { class:'chart' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Geschat gewicht per zwangerschapsweek">${g}</svg>`;
+  const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
+  const read = h('div', { class:'readout g-read' }, h('span', { class:'muted' }, 'Tik op een stip om de echo te bekijken.'));
+  const kies = ev => {
+    const m = svg.getBoundingClientRect(), f = W / m.width, x = (ev.clientX - m.left) * f, y = (ev.clientY - m.top) * f;
+    const ver = pts.map(p => Math.hypot(sx(p.x) - x, sy(p.y) - y)), i = ver.indexOf(Math.min(...ver)), p = pts[i], r = ref.find(q => q[0] === Math.floor(p.x));
+    dots.forEach((d, j) => { d.classList.toggle('g-sel', j === i); d.setAttribute('r', j === i ? 6 : 4); });
+    svg.append(dots[i]);
+    read.replaceChildren(h('strong', {}, `${n > 1 ? zwNaam(p.k) + ': ' : ''}${fmtNum(p.y, 0)} gram`), ` · ${fmtShort(p.t)} · ${zwDuur(zwDagen(p.t))}`,
+      r ? h('br') : '', r ? h('span', { class:'muted' }, `Gemiddeld bij ${r[0]} weken: ongeveer ${zwGewicht(r[2])}`) : '');
+  };
+  svg.addEventListener('click', kies);
+  svg.addEventListener('mousemove', kies);
+  return h('div', { class:'echograf', style:'margin-top:14px' }, read, box, h('div', { class:'legend' },
+    n > 1 ? reeksen.map((p, k) => p.length ? h('span', {}, h('i', { class:'k' + k }), zwNaam(k)) : null)
+      : [h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'), h('span', {}, h('i', {}), 'Gemiddeld (WHO)'), h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')]));
+}
 function zwGroeiCard() {
   const n = zwAantal(), week = Math.floor(zwDagen() / 7), r = EFW.find(x => x[0] === Math.min(week, 40)), echos = zwLog('echo');
-  const laatste = Array.from({ length:n }, (_, i) => echos.find(e => (e.details?.kind || 0) === i));
+  echos.sort((a, b) => dagNr(b.tijdstip) - dagNr(a.tijdstip) || (a.details?.kind || 0) - (b.details?.kind || 0) || byTimeDesc(a, b));
+  const max = n > 1 ? n : 4, lijst = S.echoAlles ? echos : echos.slice(0, max);
   return card('Groei',
     n > 1 ? h('p', { class:'muted', style:'margin:0' }, 'De gemiddelden per week gelden voor zwangerschappen van één baby. Daarom staat hier alleen wat jullie bij de echo horen.')
       : r ? [h('small', { class:'muted' }, `Gemiddeld bij ${r[0]} weken`), h('strong', { style:'display:block;font-size:1.4rem' }, `ongeveer ${zwGewicht(r[2])}`),
           h('p', { class:'note', style:'margin-top:2px' }, `De meeste baby’s wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}. Dit is een gemiddelde (WHO), geen meting van jullie baby.`)]
       : h('p', { class:'muted', style:'margin:0' }, 'Vanaf 14 weken zie je hier hoe zwaar een baby gemiddeld is.'),
-    laatste.some(Boolean) ? h('ul', { class:'list', style:'margin-top:10px' }, laatste.map((e, i) => e ? h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
-      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(i) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
-        h('small', { class:'muted' }, `${fmtShort(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}`))) : null)) : null,
-    laatste.some(Boolean) ? h('p', { class:'note' }, 'Een echo weegt niet: het gewicht wordt berekend uit de maten van je baby en kan 15 tot 20% afwijken.') : null,
+    echoGrafiek(echos),
+    lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.map(e => h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
+      h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(e.details?.kind || 0) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
+        h('small', { class:'muted' }, `${fmtShort(e.tijdstip)}, bij ${zwDuur(zwDagen(e.tijdstip))}`))))) : null,
+    echos.length > max ? h('button', { class:'link', onclick:() => { S.echoAlles = !S.echoAlles; render(); } }, S.echoAlles ? 'Minder tonen' : `Alle ${echos.length} tonen`) : null,
+    lijst.length ? h('p', { class:'note' }, 'Een echo weegt niet: het gewicht wordt berekend uit de maten van je baby en kan 15 tot 20% afwijken.'
+      + (echos.length > 1 ? ' Het ziekenhuis kan een andere curve gebruiken. Bespreek de groei met je verloskundige of gynaecoloog.' : '')) : null,
     S.canEdit ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => openEcho() }, 'Geschat gewicht van groeiecho') : null,
-    S.canEdit && !laatste.some(Boolean) ? h('p', { class:'note' }, 'Alleen als je dat bij een groeiecho hebt gekregen.') : null);
+    S.canEdit && !echos.length ? h('p', { class:'note' }, 'Alleen als je dat bij een groeiecho hebt gekregen.') : null);
 }
 
 // --- Instellen, geboorte en het scherm zelf ---
