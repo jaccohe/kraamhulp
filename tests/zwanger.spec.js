@@ -286,3 +286,38 @@ test('demo van de zwangerschap', async ({ page }) => {
   await expect(page.locator('.weeknop')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('per trimester: balk met weken, planning met datums en gereedschap dat past bij de week', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 280 - 60 }));   // 8 weken en 4 dagen
+  await zonderGoogle(page);
+  const trim = page.locator('#zwtrim'), balk = page.getByLabel('Week bekijken');
+  await expect(trim.locator('.seg .active')).toHaveText('1e trimester');
+  await expect(page.locator('.zwfruit')).toHaveText('Nu: je baby is ongeveer zo groot als een blauwe bes, 1 cm.');
+  await expect(trim.locator('li', { hasText: 'Foliumzuur' }).locator('.zwnu')).toHaveText('nu');
+  await expect(trim.locator('li', { hasText: 'Termijnecho' }).locator('.zwnu')).toHaveCount(0);
+  await expect(kaart(page, 'Weeën')).toHaveCount(0);
+  await expect(kaart(page, 'Vliezen gebroken')).toHaveCount(0);
+  await expect(page.locator('#view')).toContainText('verlies je vruchtwater');
+  await expect(page.locator('#view')).not.toContainText('minder beweging');
+  // schuiven: ander fruit en het trimester schuift mee
+  await balk.fill('30');
+  await expect(page.locator('.zwfruit')).toHaveText('Bij 30 weken: je baby is ongeveer zo groot als een kool, 40 cm.');
+  await expect(trim.locator('.seg .active')).toHaveText('3e trimester');
+  await expect(trim).toContainText('Begin zwangerschapsverlof');
+  await page.getByRole('button', { name: 'Terug naar nu' }).click();
+  await expect(trim.locator('.seg .active')).toHaveText('1e trimester');
+  await trim.getByRole('button', { name: '2e trimester' }).click();
+  await expect(page.locator('.zwfruit')).toContainText('Bij 13 weken');
+  await expect(trim).toContainText('20 wekenecho');
+  // vaste datums: uitgerekend op 1 juli 2027, dus 22 weken op 25 februari
+  const plan = n => page.evaluate(n => { S.set.uitgerekend = '2027-07-01'; S.set.zwAantal = n; return Object.fromEntries(zwPlanning().map(p => [p[2], [p[0], p[1]]])); }, n);
+  const een = await plan('1'), twee = await plan('2');
+  expect(een['13 wekenecho']).toEqual([87, 101]);
+  expect(een['20 wekenecho']).toEqual([126, 147]);
+  expect(een['Griepprik']).toEqual([154, 158]);   // tot en met 1 maart
+  expect(een['Begin zwangerschapsverlof']).toEqual([238, 252]);
+  expect(twee['Begin zwangerschapsverlof']).toEqual([210, 224]);
+  await page.evaluate(() => { S.set.uitgerekend = '2027-10-10'; });   // 22 weken valt na het griepseizoen
+  expect(await page.evaluate(() => zwPlanning().some(p => p[2] === 'Griepprik'))).toBe(false);
+  expect(errors).toEqual([]);
+});
