@@ -189,6 +189,6 @@ function demoZwanger() {
   for (const [m, s] of [[76, 41], [64, 44], [53, 40], [43, 52], [33, 48], [24, 55], [17, 58], [11, 54], [5, 61]]) zet(nu - m * MIN, 'wee', s);
   const d = new Date(nu + 19 * 864e5);
   return { log, uitleg:{ zwanger:'Is er nog geen baby, dan zie je alleen dit scherm.' },
-    set:{ uitgerekend:toLocalInput(d).slice(0, 10), zwAantal:'2', zwPlacenta:'eigen', zwNamen:'', belWie:'ziekenhuis', belNummer:'0000 000 000',
+    set:{ uitgerekend:toLocalInput(d).slice(0, 10), zwAantal:'2', zwPlacenta:'eigen', zwNamen:'', zwGeslacht:'v,m', belWie:'ziekenhuis', belNummer:'0000 000 000',
       belAfspraak:'Een uur lang elke 5 minuten een wee van ongeveer een minuut.' } };
 }

@@ -3751,7 +3751,7 @@ function viewSettings() {
 
 // ================== ZWANGER ==================
 // Vóór de geboorte: zolang er een uitgerekende datum is. Staat er nog geen baby in het logboek, dan toont de app alleen dit
-// scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen, zwPlacenta,
+// scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen, zwPlacenta, zwGeslacht,
 // belWie, belNummer, belAfspraak) en in het logboek met babyId 'zwanger' (wee, vliezen, echo).
 // Gewicht in gram per volle week: [week, P10, P50, P90]. Eén baby: de curve van Hadlock FP e.a. (1991), Radiology 181:129-133, die de
 // Nederlandse Kwaliteitsnorm Foetale Echoscopische Parameters (NVOG, 2026) voorschrijft, met een SD van 12,7% van de P50.
@@ -3786,6 +3786,7 @@ const zwAantal = () => Math.min(4, Math.max(1, Math.round(num(S.set.zwAantal)) |
 const MEERLING = ['', 'Eén baby', 'Tweeling', 'Drieling', 'Vierling'];
 const zwEigenNaam = i => String(S.set.zwNamen || '').split(',')[i]?.trim() || '';
 const zwNaam = i => zwEigenNaam(i) || (zwAantal() > 1 ? `Baby ${'ABCD'[i]}` : 'Baby');
+const zwGeslacht = i => String(S.set.zwGeslacht || '').split(',')[i] || '';   // tijdens de zwangerschap ingevuld; alleen ouders zien het
 const belZiekenhuis = () => (S.set.belWie || (zwAantal() > 1 ? 'ziekenhuis' : '')) === 'ziekenhuis';   // bij een meerling loopt de zorg via het ziekenhuis
 const belWie = () => belZiekenhuis() ? 'het ziekenhuis' : 'je verloskundige';
 const zwBewaar = async (type, opts) => addEntry(type, { ...opts, babyId:'zwanger' });
@@ -3958,15 +3959,18 @@ function zwPlanning() {
     [w(4), w(9, 6), 'Eerste afspraak', meer ? 'Bij een meerling loopt de zorg via de gynaecoloog in het ziekenhuis.' : 'Bel een verloskundige zodra je weet dat je zwanger bent.', 'zo vroeg mogelijk'],
     [w(8), w(15, 6), 'Kraamzorg kiezen', 'Liefst vóór week 16. ' + (meer ? 'Zeg erbij dat het een meerling is.' : 'In sommige regio’s is het druk.')],
     meer ? [w(8), w(12), 'Delen ze een placenta?', 'Vraag ernaar bij de echo. Het bepaalt hoe vaak je controles krijgt.' + (n === 2 ? ' Vul het daarna in bij Wijzigen, onder het aantal baby’s.' : '')] : null,
+    // richtlijn Zwangerschap, postpartumperiode en werk van de bedrijfsartsen (NVAB), tabel 3C
+    meer ? [w(4), w(20) - 1, 'Werk aanpassen', 'Bij een meerling is het advies hooguit 28 uur per week, zonder nachtdiensten en zwaar werk. Bespreek het met je bedrijfsarts.', 'zodra je het weet'] : null,
+    meer ? [w(20), w(24), 'Minder werken bespreken', 'De bedrijfsarts kan nu hooguit 4 uur per dag adviseren. Houd je het niet vol, wacht dan niet op je verlof en bel eerder.'] : null,
     [w(10), w(12), 'Termijnecho', 'Daarna weet je de uitgerekende datum precies. Pas die dan hier aan.'],
     [w(10), w(17, 6), 'NIPT', 'Alleen als je dat wilt. Kan vanaf 10 weken, liefst vóór 18 weken.'],
     [w(12, 3), w(14, 3), '13 wekenecho', 'Alleen als je dat wilt.'],
     [w(16), w(20), meer ? 'Baby’s erkennen' : 'Baby erkennen', 'Als je niet getrouwd bent en geen geregistreerd partnerschap hebt.'],
-    [w(18), w(21), '20 wekenecho', 'Alleen als je dat wilt. Liefst in week 19.'],
+    [w(18), w(21), '20 wekenecho', 'Alleen als je dat wilt. Liefst in week 19. Vraag je erom, dan hoor je meestal ook het geslacht.'],
     [w(22), 0, 'Kinkhoestprik (22 wekenprik)', meer ? 'Beschermt je baby’s in de eerste maanden.' : 'Beschermt je baby in de eerste maanden.'],
     griep ? [griep[0], griep[1], 'Griepprik', 'In het griepseizoen, vanaf 22 weken.'] : null,
     [w(22), w(32), 'Kennismaking met de kraamzorg', ''],
-    [w(verlof), w(verlof + 2), 'Begin zwangerschapsverlof', 'Je kiest zelf een dag in deze weken. Zeg het uiterlijk 3 weken ervoor tegen je werkgever.'],
+    [w(verlof), w(verlof + 2), 'Begin zwangerschapsverlof', (meer ? 'Bij een meerling 4 weken eerder. ' : '') + 'Je kiest zelf een dag in deze weken. Zeg het uiterlijk 3 weken ervoor tegen je werkgever.'],
     !meer ? [w(36), 0, 'Tas klaar, bed op klossen', 'De tas ook als je thuis wilt bevallen.'] : null,
     meer ? [w(ZW_GEBOREN[n] - 5), 0, 'Ziekenhuistas klaar', 'Een meerling komt vaak eerder, dus zet hem op tijd klaar.'] : null,
     n > 2 ? [w(14), 0, 'Extra echo’s', 'Het ziekenhuis bepaalt hoe vaak.', 'in overleg'] : null,
@@ -4116,24 +4120,35 @@ function zwGroeiCard() {
 }
 
 // --- Instellen, geboorte en het scherm zelf ---
-const toonPlacenta = (el, aantal) => { el.closest('label').hidden = String(aantal) !== '2'; };
+// Het formulier past zich aan het gekozen aantal baby's aan: de placenta alleen bij een tweeling, het geslacht per baby
+function zwVelden(alle) {
+  const n = Number(alle.zwAantal.value), namen = alle.zwNamen.value.split(',').map(x => x.trim());
+  alle.zwPlacenta.closest('label').hidden = n !== 2;
+  for (let i = 0; i < 4; i++) {
+    const lab = alle['geslacht' + i].closest('label');
+    lab.hidden = i >= n;
+    lab.firstChild.textContent = n > 1 ? `Geslacht van ${namen[i] || 'baby ' + 'ABCD'[i]}` : 'Geslacht';
+  }
+}
 function openZwanger() {
   const s = S.set;
   const velden = openForm({ title:'🤰 Zwangerschap', noBaby:true,
     fields:[{ name:'uitgerekend', label:'Uitgerekende datum', type:'date', value:s.uitgerekend || '' },
-      { name:'zwAantal', label:'Aantal baby’s', type:'select', value:String(zwAantal()), options:MEERLING.map((l, i) => [String(i), l]).slice(1), onChange:(v, alle) => toonPlacenta(alle.zwPlacenta, v) },
+      { name:'zwAantal', label:'Aantal baby’s', type:'select', value:String(zwAantal()), options:MEERLING.map((l, i) => [String(i), l]).slice(1), onChange:(v, alle) => zwVelden(alle) },
       // alleen bij een tweeling: de groeilijn en de planning hangen ervan af. Nog niet bekend rekent met eigen placenta's.
       { name:'zwPlacenta', label:'Placenta (staat in het verslag van de eerste echo)', type:'select', value:s.zwPlacenta || '', options:[['', 'Nog niet bekend'], ['eigen', 'Ieder een eigen placenta'], ['gedeeld', 'Samen één placenta']] },
-      { name:'zwNamen', label:'Naam (mag leeg; bij meer baby’s een komma ertussen)', type:'text', value:s.zwNamen || '' }],
+      { name:'zwNamen', label:'Naam (mag leeg; bij meer baby’s een komma ertussen)', type:'text', value:s.zwNamen || '', onInput:(v, alle) => zwVelden(alle) },
+      ...[0, 1, 2, 3].map(i => ({ name:'geslacht' + i, label:'Geslacht', type:'select', value:zwGeslacht(i), options:[['', 'Nog niet bekend'], ['m', 'Jongen'], ['v', 'Meisje']] }))],
     onSubmit:async v => {
       const d = /^\d{4}-\d\d-\d\d$/.test(v.uitgerekend) ? zwDagen(Date.now(), v.uitgerekend) : NaN;
       if (!(d >= 0 && d <= 44 * 7)) return invalid('Controleer de uitgerekende datum.');
-      await zwInstellen({ ...v, zwPlacenta:v.zwAantal === '2' ? v.zwPlacenta : '' });
+      const { uitgerekend, zwAantal:n, zwNamen } = v, g = [0, 1, 2, 3].slice(0, Number(n)).map(i => v['geslacht' + i]);
+      await zwInstellen({ uitgerekend, zwAantal:n, zwNamen, zwPlacenta:n === '2' ? v.zwPlacenta : '', zwGeslacht:g.some(Boolean) ? g.join(',') : '' });
       S.view = 'vandaag'; selectBaby('zwanger'); window.scrollTo(0, 0);
     } });
-  toonPlacenta(velden.zwPlacenta, zwAantal());
+  zwVelden(velden);
 }
-const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'', zwPlacenta:'' };
+const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'', zwPlacenta:'', zwGeslacht:'' };
 function openGeboren() {
   const n = zwAantal(), nu = toLocalInput();
   openForm({ title:n > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren', noBaby:true,
@@ -4142,7 +4157,7 @@ function openGeboren() {
       { name:'naam' + i, label:'Naam', type:'text', value:zwEigenNaam(i) },
       { name:'moment' + i, label:'Geboren op', type:'datetime', value:nu },
       { name:'gewicht' + i, label:'Geboortegewicht (gram, mag later)', type:'number' },
-      { name:'geslacht' + i, label:'Geslacht (voor de groeicurve)', type:'select', options:[['', '– kies –'], ['m', 'Jongen'], ['v', 'Meisje']] }]).flat(),
+      { name:'geslacht' + i, label:'Geslacht (voor de groeicurve)', type:'select', value:zwGeslacht(i), options:[['', '– kies –'], ['m', 'Jongen'], ['v', 'Meisje']] }]).flat(),
     onSubmit:async v => {
       const lijst = [];
       for (let i = 0; i < n; i++) {
@@ -4168,7 +4183,7 @@ function openGeboren() {
       toast(`🎉 Welkom ${lijst.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1')}!`,
         { label:'Ongedaan maken', onClick:async () => {
           if (S.log.some(e => lijst.some(b => b.babyId === e.babyId))) return toast('Er is al iets geregistreerd. Pas het profiel aan bij Instellingen.');
-          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '', zwPlacenta:oudeSet.zwPlacenta ?? '', ...Object.fromEntries(Object.keys(echo).map(k => [k, ''])) });
+          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, ...Object.fromEntries(Object.keys(ZW_LEEG).map(k => [k, oudeSet[k] ?? ''])), ...Object.fromEntries(Object.keys(echo).map(k => [k, ''])) });
           S.view = 'vandaag'; selectBaby('zwanger'); } });
     } });
 }
@@ -4181,6 +4196,9 @@ function viewZwanger() {
     // een meerling komt meestal eerder dan de uitgerekende datum
     zwAantal() > 1 ? h('p', { class:'muted', id:'zwgemiddeld', style:'margin:4px 0 0' }, `Een ${MEERLING[zwAantal()].toLowerCase()} wordt gemiddeld rond ${ZW_GEBOREN[zwAantal()]} weken geboren`
       + (d < ZW_GEBOREN[zwAantal()] * 7 ? `, dus rond ${zwDatum(ZW_GEBOREN[zwAantal()] * 7, 'long')}.` : '.')) : null,
+    // niet voor meelezers: misschien is het nog een verrassing
+    S.canEdit && S.set.zwGeslacht ? h('p', { id:'zwgeslacht', style:'margin:4px 0 0' }, Array.from({ length:zwAantal() }, (_, i) => zwGeslacht(i) &&
+      `${zwAantal() > 1 || zwEigenNaam(i) ? zwNaam(i) + ': ' : 'Het wordt een '}${zwGeslacht(i) === 'm' ? 'jongen' : 'meisje'}`).filter(Boolean).join(' · ')) : null,
     zwBalk(),
     DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null);
   if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];

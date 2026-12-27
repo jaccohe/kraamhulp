@@ -233,6 +233,36 @@ test('geboorte van één baby, met ongedaan maken', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('geslacht per baby al tijdens de zwangerschap', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 28, set: { zwAantal: '2', zwNamen: 'Noor' } }));
+  await zonderGoogle(page);
+  const dlg = page.locator('#dlg'), set = () => page.evaluate(() => S.set.zwGeslacht);
+  await expect(page.locator('#zwgeslacht')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Wijzigen' }).first().click();
+  await expect(dlg.getByLabel(/^Geslacht/)).toHaveCount(4);
+  await expect(dlg.locator('label:visible', { hasText: /^Geslacht/ })).toHaveCount(2);
+  await dlg.getByLabel(/^Naam/).fill('Noor, Bram');
+  await dlg.getByLabel('Geslacht van Bram').selectOption('m');
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#zwgeslacht')).toHaveText('Bram: jongen');
+  expect(await set()).toBe(',m');
+  // staat klaar bij de geboorte, en komt terug bij ongedaan maken
+  await page.getByRole('button', { name: 'De baby’s zijn geboren' }).click();
+  await expect(dlg.getByLabel(/^Geslacht/).nth(0)).toHaveValue('');
+  await expect(dlg.getByLabel(/^Geslacht/).nth(1)).toHaveValue('m');
+  await dlg.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#babybar')).toContainText('Bram');
+  expect(await page.evaluate(() => [S.babies.map(b => b.geslacht), S.set.zwGeslacht])).toEqual([['', 'm'], '']);
+  await page.locator('#toast button').click();
+  await expect(page.locator('#zwgeslacht')).toHaveText('Bram: jongen');
+  // één baby zonder naam; een meelezer ziet het niet
+  await page.evaluate(() => { Object.assign(S.set, { zwAantal: '1', zwNamen: '', zwGeslacht: 'v' }); render(); });
+  await expect(page.locator('#zwgeslacht')).toHaveText('Het wordt een meisje');
+  await page.evaluate(() => { S.canEdit = false; render(); });
+  await expect(page.locator('#zwgeslacht')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('tweede zwangerschap: Zwanger naast de naam van je kind, in hetzelfde logboek', async ({ page }) => {
   const mees = { babyId: 'b1', naam: 'Mees', geboortemoment: new Date(Date.now() - 500 * DAY).toISOString(), geboortegewicht: 3400, lengte: 50, geslacht: 'm', zwangerschap: '' };
   // weeën en vliezen van de vorige zwangerschap mogen niet bij de nieuwe tellen
@@ -343,6 +373,10 @@ test('per trimester: balk met weken, planning met datums en gereedschap dat past
   expect(een['Griepprik']).toEqual([154, 158]);   // tot en met 1 maart
   expect(een['Begin zwangerschapsverlof']).toEqual([238, 252]);
   expect(twee['Begin zwangerschapsverlof']).toEqual([210, 224]);
+  // werk bij een meerling: NVAB-richtlijn, vanaf het begin en vanaf 20 tot 24 weken
+  expect(een['Minder werken bespreken']).toBeUndefined();
+  expect(twee['Werk aanpassen']).toEqual([28, 139]);
+  expect(twee['Minder werken bespreken']).toEqual([140, 168]);
   await page.evaluate(() => { S.set.uitgerekend = '2027-10-10'; });   // 22 weken valt na het griepseizoen
   expect(await page.evaluate(() => zwPlanning().some(p => p[2] === 'Griepprik'))).toBe(false);
   expect(errors).toEqual([]);
