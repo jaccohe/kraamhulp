@@ -105,6 +105,7 @@ test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page })
   await expect(oordeel).toContainText('past bij ontsluitingsweeën');
   await expect(oordeel).toContainText('als dit een uur zo doorgaat');
   await expect(oordeel.locator('.weebalk i')).toHaveCount(3);
+  await expect(oordeel).toContainText('5 minuten · 2 per 10 min');
   await zet([[50, 35], [38, 30], [33, 40], [14, 35], [6, 30]]);
   await expect(oordeel).toContainText('nog geen duidelijk patroon');
   await expect(oordeel).toContainText('als je twijfelt');   // nooit alleen geruststellen
@@ -146,35 +147,47 @@ test('tijdlijn van eerste wee tot geboorte, met eigen tijden', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test('ontsluiting noteren: centimeters bij de tijdlijn, wijzigen en verwijderen', async ({ page }) => {
+test('meting in het ziekenhuis: één tik per getal, grafiek vanaf twee metingen, wijzigen en verwijderen', async ({ page }) => {
   const errors = await openApp(page, opslag({ over: 5 }));
-  const lijn = page.locator('#bevaltijdlijn'), noteer = async cm => {
-    await lijn.getByRole('button', { name: '+ Ontsluiting noteren' }).click();
-    await page.getByLabel('Centimeters (0 tot 10)').fill(cm);
-    await page.getByRole('button', { name: 'Opslaan' }).click();
-  };
+  const lijn = page.locator('#bevaltijdlijn'), dlg = page.locator('#dlg'), opslaan = () => dlg.getByRole('button', { name: 'Opslaan' }).click();
+  const open = () => lijn.getByRole('button', { name: 'Meting of notitie ziekenhuis' }).click();
+  const tik = (veld, n) => dlg.getByRole('button', { name: `${veld}: ${n}`, exact: true }).click();
+  const CM = 'Ontsluiting (centimeter)', PER10 = 'Weeën per 10 minuten (van het CTG)';
+  const noteer = async cm => { await open(); await tik(CM, cm); await opslaan(); };
   await naarBevalling(page);
-  await noteer('');
-  await expect(page.locator('#toast')).toContainText('0 tot 10');
-  await page.getByLabel('Centimeters (0 tot 10)').fill('12');
-  await page.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(page.locator('#toast')).toContainText('0 tot 10');
-  await page.getByLabel('Centimeters (0 tot 10)').fill('3');
-  await page.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(lijn.locator('.cms')).toContainText('3 cm');
+  await open();
+  await opslaan();
+  await expect(page.locator('#toast')).toContainText('Tik een getal aan');
+  await tik(CM, 4);
+  await tik(CM, 4);   // nog een keer: weer leeg
+  await tik(CM, 3);
+  await tik(PER10, 2);
+  await opslaan();
+  await expect(lijn.locator('.cms')).toContainText('3 cm · 2 weeën per 10 min');
   await expect(lijn.locator('.nu')).toHaveCount(0);   // onder 5 cm zegt de app niet in welke fase je bent
   await expect(lijn.locator('.klaar')).toHaveText('Begin');   // er is ontsluiting, dus het begin is geweest
-  await noteer('6');
+  await expect(lijn.locator('svg')).toHaveCount(0);
+  await noteer(6);
   await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
-  await noteer('10');
+  await expect(lijn.locator('svg .g-dot')).toHaveCount(2);
+  await noteer(10);
   await expect(lijn.locator('.nu')).toHaveText('Persen');
   await expect(lijn).toContainText('persdrang');
   await expect(lijn.locator('.klaar')).toHaveText(['Begin', 'Ontsluiting']);
-  await expect(lijn.locator('.cms button')).toHaveText([/ 3 cm/, / 6 cm/, / 10 cm/]);
+  // alleen een notitie: verandert niets aan de fase
+  await open();
+  await page.getByLabel('Notitie').fill('Over 2 uur weer onderzoek');
+  await opslaan();
+  await expect(lijn.locator('.cms')).toContainText('Over 2 uur weer onderzoek');
+  await expect(lijn.locator('.nu')).toHaveText('Persen');
+  // de eerste meting staat na het openen nog aangetikt
   await lijn.locator('.cms button').last().click();
+  await expect(dlg.locator('.tikrij .aan')).toHaveText(['3', '2']);
+  await dlg.getByRole('button', { name: 'Annuleren' }).click();
   page.on('dialog', d => d.accept());
-  await page.locator('#dlg').getByRole('button', { name: /Verwijder/ }).click();
-  await expect(lijn.locator('.cms button')).toHaveCount(2);
+  await lijn.locator('.cms button', { hasText: '10 cm' }).click();
+  await dlg.getByRole('button', { name: 'Verwijderen' }).click();
+  await expect(lijn.locator('.cms button')).toHaveCount(3);
   await expect(lijn.locator('.nu')).toHaveText('Ontsluiting');
   expect((await queued(page)).length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
