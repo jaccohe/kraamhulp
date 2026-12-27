@@ -108,3 +108,37 @@ test('temperatuurgrafiek van de moeder staat alleen op Moeder', async ({ page })
   await expect(page.locator('#dlg')).toContainText('Herstel');
   expect(errors).toEqual([]);
 });
+
+test('Grafieken: temperatuur van alle baby’s op één tijdlijn, met wie wanneer verhoging had', async ({ page }) => {
+  const opslag = met([[24 * 2, 37], [24 * 6, 38.4], [24 * 7, 37.9], [24 * 50, 38.1]]), log = JSON.parse(opslag['kh.cache.test-logboek']);
+  log.babies.push({ ...log.babies[0], babyId: 'b2', naam: 'Tim' });
+  log.log.push(...[[24 * 9, 38.8], [24 * 11, 37]].map(([uur, t], i) => { const tijd = new Date(Date.now() - uur * 36e5).toISOString();
+    return { ...log.log[0], id: 't' + i, babyId: 'b2', waarde: t, tijdstip: tijd, aangemaakt: tijd }; }));
+  log.log.sort((a, b) => b.tijdstip.localeCompare(a.tijdstip));
+  opslag['kh.cache.test-logboek'] = JSON.stringify(log);
+  const errors = await openApp(page, opslag);
+  await page.evaluate(() => goGraf('temperatuur'));
+  const kaart = page.locator('[data-graf="temperatuur"]');
+  await expect(kaart.locator('.g-dot.k0')).toHaveCount(3);
+  await expect(kaart.locator('.g-dot.k1')).toHaveCount(2);
+  // Tim eerst, daarna Noor
+  await expect(kaart.locator('.line').filter({ hasText: 'hoogste' })).toHaveText([/^Tim: .*38,8 °C$/, /^Noor: .* tot .*38,4 °C$/]);
+  await kaart.locator('.g-dot.k1').last().click();
+  await expect(kaart.locator('.readout')).toContainText('Tim 38,8 °C · koorts');
+  await kaart.getByRole('button', { name: 'Alles' }).click();
+  await expect(kaart.locator('.g-dot')).toHaveCount(6);
+  expect(errors).toEqual([]);
+});
+
+test('Grafieken: temperatuur bij één baby, en niet zonder metingen', async ({ page }) => {
+  const errors = await openApp(page, met([[24 * 45, 37]]));
+  await page.evaluate(() => goGraf('temperatuur'));
+  const kaart = page.locator('[data-graf="temperatuur"]');
+  await expect(kaart.getByRole('button', { name: '3 maanden' })).toHaveClass('active');   // niets in de laatste 30 dagen
+  await expect(kaart).toContainText('Geen verhoging in deze periode');
+  await kaart.getByRole('button', { name: '1 week' }).click();
+  await expect(kaart).toContainText('Geen metingen in deze periode');
+  await page.evaluate(() => { S.log = []; render(); });
+  await expect(kaart).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
