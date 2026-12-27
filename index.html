@@ -119,8 +119,6 @@
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
   .fasen i { display:block; height:8px; border-radius:4px; background:var(--accent-soft); margin-bottom:5px; } .fasen .nu i, .fasen .klaar i { background:var(--accent); } #bevaltijdlijn .fasen .gekozen { color:var(--text); font-weight:600; } .fasen .gekozen i { box-shadow:0 0 0 1.5px var(--accent); }
   .weeoordeel .eerst { font-size:.82rem; color:var(--muted); }
-  .weeuiteinden { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); } .weebalk { margin-top:8px; font-size:.85rem; } .weebalk > div:first-child { display:flex; justify-content:space-between; }
-  .weebalk .baan { position:relative; height:8px; border-radius:4px; margin-top:4px; background:linear-gradient(90deg, var(--line), var(--accent)); } .weebalk i { position:absolute; top:-4px; width:5px; height:16px; margin-left:-2.5px; border-radius:3px; background:var(--text); box-shadow:0 0 0 2px var(--card); }
   .weeknop.loopt { background:var(--text); color:var(--card); }
   button.secondary { background:var(--accent-soft); color:var(--text); }
   button.danger { background:var(--danger-bg); color:var(--danger); }
@@ -4010,17 +4008,26 @@ function weeOordeel(s) {
   return h('div', { class:'weeoordeel' },
     eerst ? h('p', { class:'eerst' }, '📞 ' + eerst) : null,
     h('p', {}, s.patroon.wat, eerst ? null : [' ', h('b', {}, s.patroon.doe)]),
-    weeBalken(s));
+    weeStaafjes(s));
 }
-// Drie balkjes van voorweeën (links) naar ontsluiting (rechts), met een streepje bij de laatste drie weeën
-function weeBalken(s) {
-  const plek = (x, a, z) => Math.min(97, Math.max(3, (x - a) / (z - a) * 100));
-  const balk = (naam, waarde, p) => h('div', { class:'weebalk' }, h('div', {}, h('span', {}, naam), h('b', {}, waarde)), h('div', { class:'baan' }, p == null ? null : h('i', { style:`left:${p}%` })));
-  return h('div', {}, h('div', { class:'weeuiteinden' }, h('span', {}, 'voorweeën'), h('span', {}, 'ontsluiting')),
-    balk('Duur', s.nuDuur ? weeTijd(s.nuDuur) : '–', s.nuDuur ? plek(s.nuDuur, 25, 65) : null),
-    balk('Om de', s.nuTussen ? `${weeTussen(s.nuTussen)} · ${fmtNum(600 / s.nuTussen, 1)} per 10 min` : '–', s.nuTussen ? plek(-s.nuTussen, -15 * 60, -3 * 60) : null),
-    balk('Regelmaat', s.regelmatig == null ? 'nog te weinig weeën' : s.regelmatig ? 'regelmatig' : 'wisselend', s.regelmatig == null ? null : s.regelmatig ? 90 : 10),
-    h('p', { class:'muted', style:'font-size:.82rem;margin-top:10px' }, 'Laatste drie weeën. Hoe pijnlijk ze zijn, weet je zelf het best: dat telt zwaarder.'));
+// Elke wee als staafje op de tijd: worden ze hoger en komen ze dichter bij elkaar, dan zie je dat meteen. Keuze van Jacco, in plaats van losse balkjes
+function weeStaafjes(s) {
+  const nu = Date.now(), W = 340, H = 130, pl = 34, l = zwLog('wee').filter(e => e.status === 'actief' && num(e.waarde) > 0 && nu - new Date(e.tijdstip) < 2 * 36e5)
+    .map(e => ({ t:new Date(e.tijdstip).getTime(), s:num(e.waarde) })).sort((a, b) => a.t - b.t);
+  if (!l.length) return null;
+  const van = Math.min(l[0].t - 3 * 6e4, nu - 20 * 6e4), x = t => pl + (t - van) / (nu - van) * (W - pl - 8), top = Math.max(75, ...l.map(w => w.s)), y = sec => 108 - sec / top * 96;
+  // smaller als ze dicht op elkaar komen, zodat ze los van elkaar blijven
+  const breed = Math.max(2, Math.min(8, ...l.slice(1).map((w, i) => (x(w.t) - x(l[i].t)) * 0.7)));
+  let g = `<rect class="g-band1" x="${pl}" width="${W - pl - 8}" y="${y(top)}" height="${y(45) - y(top)}"/>`;
+  for (const [sec, t] of [[0, '0'], [30, '30 s'], [60, '1 min']]) g += `<line class="g-grid" x1="${pl}" x2="${W - 8}" y1="${y(sec)}" y2="${y(sec)}"/><text class="g-lbl" x="${pl - 4}" y="${y(sec) + 3}" text-anchor="end">${t}</text>`;
+  for (const w of l) g += `<rect class="wee-blok" x="${(x(w.t) - breed / 2).toFixed(1)}" width="${breed.toFixed(1)}" y="${y(w.s).toFixed(1)}" height="${(108 - y(w.s)).toFixed(1)}" rx="${Math.min(3, breed / 2)}"/>`;
+  const stap = [5, 10, 15, 30].find(m => (nu - van) / 6e4 / m <= 6) * 6e4;
+  for (let t = Math.ceil(van / stap) * stap; t <= nu; t += stap) if (x(t) < W - 20 && x(t) > pl + 8) g += `<text class="g-lbl" x="${x(t)}" y="122" text-anchor="middle">${fmtTime(new Date(t))}</text>`;
+  const box = h('div', { class:'chart' });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l.length} weeën op de tijd, hoe hoger hoe langer">${g}</svg>`;
+  const laatst = [s.nuDuur ? weeTijd(s.nuDuur) : '', s.nuTussen ? `om de ${weeTussen(s.nuTussen)}` : '', s.nuTussen ? `${fmtNum(600 / s.nuTussen, 1)} per 10 min` : '', s.regelmatig == null ? '' : s.regelmatig ? 'regelmatig' : 'wisselend'].filter(Boolean).join(' · ');
+  return h('div', { class:'weestaafjes' }, box, s.nuTussen ? h('p', {}, 'Laatste drie: ', h('b', {}, laatst)) : null,
+    h('p', { class:'muted', style:'font-size:.82rem' }, 'Hoger is langer. In de gekleurde band duren ze zo lang als bij ontsluiting. Hoe pijnlijk ze zijn, weet je zelf het best: dat telt zwaarder.'));
 }
 function weeCijfers() {
   const s = weeStats(), b = t => h('b', {}, t);

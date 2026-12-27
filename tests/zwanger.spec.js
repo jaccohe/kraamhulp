@@ -104,8 +104,11 @@ test('weeën: welk patroon het is, en bellen gaat altijd voor', async ({ page })
   await zet(om(5, 6, 58));
   await expect(oordeel).toContainText('past bij ontsluitingsweeën');
   await expect(oordeel).toContainText('als dit een uur zo doorgaat');
-  await expect(oordeel.locator('.weebalk i')).toHaveCount(3);
-  await expect(oordeel).toContainText('5 minuten · 2 per 10 min');
+  await expect(oordeel.locator('.wee-blok')).toHaveCount(6);
+  await expect(oordeel).toContainText('58 sec · om de 5 minuten · 2 per 10 min · regelmatig');
+  await zet([[1, 60]]);   // één wee: nog geen tijd ertussen
+  await expect(oordeel.locator('.wee-blok')).toHaveCount(1);
+  await expect(oordeel).not.toContainText('Laatste drie');
   await zet([[50, 35], [38, 30], [33, 40], [14, 35], [6, 30]]);
   await expect(oordeel).toContainText('nog geen duidelijk patroon');
   await expect(oordeel).toContainText('als je twijfelt');   // nooit alleen geruststellen
