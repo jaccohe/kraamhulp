@@ -95,7 +95,7 @@ The schedule is `vacMomenten()` in `index.html`, checked on 26 December 2026 aga
 
 In a log without a baby, tap **Nog zwanger** and enter the due date. The app then shows one screen instead of the tabs, until the birth. In a log that already has a child, use **Instellingen → Babyprofiel → 🤰 Zwanger**: a **🤰 Zwanger** button then appears next to the child's name at the top, and the normal app keeps working for that child. The screen shows:
 
-- **Weeks pregnant** and days to go. For a single baby, also the average weight for that week with the P10–P90 range (WHO, not Dutch figures). An estimated weight from a growth scan can be entered per baby if you were given one; it is marked as an estimate and never reaches the growth charts. From two scans on, a chart per week of pregnancy shows them, for a single baby against the WHO average and P10–P90, for multiples as one line per baby. The app gives no judgement.
+- **Weeks pregnant** and days to go. Also the average weight for that week with the P10–P90 range: WHO for a single baby, separate figures for twins (own or shared placenta) and triplets, none for quadruplets (see [Growth reference data](#growth-reference-data); no Dutch figures). An estimated weight from a growth scan can be entered per baby if you were given one; it is marked as an estimate and never reaches the growth charts. From two scans on, a chart per week of pregnancy shows them, one line per baby, against that average and range. The app gives no judgement.
 - **Contraction timer**: one button for start and end, with the average length and interval over the past hour and whether they come closer together. The app does not say when it is time to go; it shows what you agreed with your midwife.
 - **Waters broken** (time and colour) and a **call button** with your own number.
 - The app says to call right away for green, brown, dark yellow or red fluid, and for contractions or broken waters before 37 weeks ([deverloskundige.nl](https://deverloskundige.nl/themas/bevallen/spontaan-gebroken-vliezen), [Ouders van Nu](https://www.oudersvannu.nl/zwanger/bevalling/wanneer-de-verloskundige-bellen)).
@@ -239,7 +239,15 @@ Premature babies (25–36 weeks) use the TNO references for preterm children:
 
 > Bocca-Tjeertes IFA, van Buuren S, Bos AF, Kerstens JM, ten Vergert EM, Reijneveld SA (2012). *Growth of Preterm and Full-term Children Aged 0-4 years: Integrating Median Growth and Variability in Growth Charts.* Journal of Pediatrics 161(3): 460–465.e1. [PubMed 22513269](https://pubmed.ncbi.nlm.nih.gov/22513269/)
 
-Average weight before birth (`EFW`, both sexes, single pregnancies):
+Average weight before birth, per baby. Twins (`EFW_EIGEN`, `EFW_GEDEELD`; P10 and P90 converted from the published P5, P50 and P95):
+
+> Stirrup OT, Khalil A, D'Antonio F, Thilaganathan B, on behalf of STORK (2015). *Patterns of Second- and Third-Trimester Growth and Discordance in Twin Pregnancy*, table S1. [UCL Discovery](https://discovery.ucl.ac.uk/id/eprint/1530430)
+
+Triplets (`EFW_DRIE`; published for even weeks 20–34, odd weeks are the midpoint):
+
+> Min SJ, Luke B, Min L, et al. (2004). *Birth weight references for triplets.* American Journal of Obstetrics and Gynecology 191: 809–814, table II. [PubMed 15467546](https://pubmed.ncbi.nlm.nih.gov/15467546/)
+
+Single pregnancies (`EFW`, both sexes):
 
 > Kiserud T, Piaggio G, Carroli G, et al. (2017). *The World Health Organization Fetal Growth Charts.* PLoS Medicine 14(1): e1002220, table 11. [doi:10.1371/journal.pmed.1002220](https://doi.org/10.1371/journal.pmed.1002220)
 

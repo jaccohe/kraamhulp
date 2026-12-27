@@ -3651,13 +3651,28 @@ function viewSettings() {
 
 // ================== ZWANGER ==================
 // Vóór de geboorte: zolang er een uitgerekende datum is. Staat er nog geen baby in het logboek, dan toont de app alleen dit
-// scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen,
+// scherm; bij een volgende zwangerschap staat Zwanger bovenin naast de baby's. De geboorte wist de uitgerekende datum. De gegevens staan in Instellingen (uitgerekend, zwAantal, zwNamen, zwPlacenta,
 // belWie, belNummer, belAfspraak) en in het logboek met babyId 'zwanger' (wee, vliezen, echo).
 // Gewicht in gram per volle week, van één baby: [week, P10, P50, P90]. WHO, Kiserud T e.a. (2017), PLoS Med 14(1):e1002220, tabel 11.
 const EFW = [[14,78,90,104],[15,99,114,132],[16,124,144,166],[17,155,179,207],[18,192,222,255],[19,235,272,313],[20,286,330,380],[21,345,398,458],
   [22,412,476,548],[23,489,565,650],[24,576,665,765],[25,673,778,894],[26,780,902,1038],[27,898,1039,1196],[28,1026,1189,1368],[29,1165,1350,1554],
   [30,1313,1523,1753],[31,1470,1707,1964],[32,1635,1901,2187],[33,1807,2103,2419],[34,1985,2312,2659],[35,2167,2527,2904],[36,2352,2745,3153],
   [37,2537,2966,3403],[38,2723,3186,3652],[39,2905,3403,3897],[40,3084,3617,4135]];
+// Tweeling, per baby: Brits STORK-onderzoek (1802 tweelingen met eigen placenta's, 323 met een gedeelde placenta), Stirrup OT e.a. (2015),
+// tabel S1. P10 en P90 zijn omgerekend uit de P5, P50 en P95 daar (lognormaal, zoals in dat model).
+const EFW_EIGEN = [[14,79,91,104],[15,101,114,131],[16,126,143,163],[17,156,177,201],[18,192,218,249],[19,234,267,304],[20,284,324,368],[21,342,390,444],[22,408,466,532],[23,482,552,631],[24,566,649,744],[25,660,758,871],[26,763,879,1012],[27,876,1011,1166],[28,998,1154,1334],[29,1127,1307,1514],[30,1265,1469,1706],[31,1407,1639,1909],[32,1554,1815,2120],[33,1701,1995,2338],[34,1848,2175,2560],[35,1991,2354,2784],[36,2128,2529,3006],[37,2255,2696,3224],[38,2369,2853,3435]];
+const EFW_GEDEELD = [[14,74,87,102],[15,94,110,128],[16,118,137,159],[17,147,170,197],[18,180,209,243],[19,221,256,296],[20,267,310,360],[21,321,374,434],[22,383,446,520],[23,453,529,617],[24,532,622,728],[25,620,727,852],[26,717,842,990],[27,822,968,1141],[28,936,1105,1305],[29,1057,1252,1482],[30,1184,1407,1671],[31,1316,1569,1871],[32,1451,1738,2080],[33,1586,1909,2297],[34,1720,2082,2519],[35,1849,2252,2745],[36,1969,2419,2973],[37,2077,2578,3199],[38,2173,2727,3422]];
+// Drieling, per baby: 188 Amerikaanse drielingen, Min SJ e.a. (2004), Am J Obstet Gynecol 191:809-814, tabel II. Alleen de even weken
+// 20 t/m 34 zijn gepubliceerd; de oneven weken zijn het midden ervan. Voor vierlingen is er geen bruikbare bron.
+const EFW_DRIE = [[20,184,324,446],[22,319,474,622],[24,472,656,825],[26,657,857,1053],[28,848,1084,1317],[30,1060,1335,1619],[32,1287,1626,1959],[34,1529,1893,2262]]
+  .flatMap((r, i, a) => a[i + 1] ? [r, r.map((v, j) => Math.round((v + a[i + 1][j]) / 2))] : [r]);
+// Vergelijkingscijfers bij dit aantal baby's, of null
+function zwRef() {
+  const n = zwAantal();
+  return n === 1 ? { rows:EFW, naam:'WHO', bron:'de WHO, uit tien landen' }
+    : n === 2 ? { rows:S.set.zwPlacenta === 'gedeeld' ? EFW_GEDEELD : EFW_EIGEN, naam:'tweelingen', bron:'een Brits onderzoek onder tweelingen' }
+    : n === 3 ? { rows:EFW_DRIE, naam:'drielingen', bron:'een Amerikaans onderzoek onder 188 drielingen' } : null;
+}
 const VOLDRAGEN = 37 * 7;   // dagen; daarvoor bij weeën of gebroken vliezen altijd direct bellen
 const zwanger = () => !!S.set.uitgerekend && (!S.babies.length || S.babyId === 'zwanger');   // staat dit scherm voor?
 const dagNr = t => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };   // zomertijd telt zo niet mee
@@ -3815,8 +3830,8 @@ function openEcho(e) {
       await (e ? editEntry(e, nieuw) : zwBewaar('echo', nieuw));
     } });
 }
-// Groeigrafiek van de groeiecho's, per zwangerschapsweek: vanaf twee echo's van dezelfde baby. Bij één baby met het gemiddelde
-// en de P10-P90 van de WHO erachter, bij een meerling een lijn per baby zonder gemiddelde. Bewust zonder oordeel.
+// Groeigrafiek van de groeiecho's, per zwangerschapsweek: vanaf twee echo's van dezelfde baby. Een lijn per baby, met het gemiddelde
+// en de P10-P90 van zwRef() erachter (niet bij een vierling). Bewust zonder oordeel.
 function echoGrafiek(echos) {
   const n = zwAantal();
   const reeksen = Array.from({ length:n }, (_, k) => echos.filter(e => (e.details?.kind || 0) === k)
@@ -3824,7 +3839,7 @@ function echoGrafiek(echos) {
   if (!reeksen.some(p => p.length > 1)) return null;
   const pts = reeksen.flat(), W = 340, H = 230, pl = 34, pr = n > 1 ? 58 : 10, pt = 14, pb = 26;
   const xa = Math.max(4, Math.floor((Math.min(...pts.map(p => p.x)) - 1) / 2) * 2), xb = Math.max(40, Math.ceil(Math.max(...pts.map(p => p.x))));
-  const ref = n > 1 ? [] : EFW.filter(r => r[0] >= xa && r[0] <= xb);
+  const ref = (zwRef()?.rows || []).filter(r => r[0] >= xa && r[0] <= xb);
   const top = Math.max(...pts.map(p => p.y), ...ref.map(r => r[3])) * 1.04, stap = top > 2500 ? 1000 : top > 1000 ? 500 : 250;
   const sx = x => +(pl + (x - xa) / (xb - xa) * (W - pl - pr)).toFixed(1), sy = y => +(pt + (1 - y / top) * (H - pt - pb)).toFixed(1);
   const lijn = a => a.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x)},${sy(y)}`).join('');
@@ -3858,18 +3873,22 @@ function echoGrafiek(echos) {
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
   return h('div', { class:'echograf', style:'margin-top:14px' }, read, box, h('div', { class:'legend' },
-    n > 1 ? reeksen.map((p, k) => p.length ? h('span', {}, h('i', { class:'k' + k }), zwNaam(k)) : null)
-      : [h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'), h('span', {}, h('i', {}), 'Gemiddeld (WHO)'), h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')]));
+    n > 1 ? reeksen.map((p, k) => p.length ? h('span', {}, h('i', { class:'k' + k }), zwNaam(k)) : null) : h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'),
+    ref.length > 1 ? [h('span', {}, h('i', {}), `Gemiddeld (${zwRef().naam})`), h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')] : null));
 }
 function zwGroeiCard() {
-  const n = zwAantal(), week = Math.floor(zwDagen() / 7), r = EFW.find(x => x[0] === Math.min(week, 40)), echos = zwLog('echo');
+  const n = zwAantal(), week = Math.floor(zwDagen() / 7), ref = zwRef(), r = ref?.rows.find(x => x[0] === Math.min(week, ref.rows[ref.rows.length - 1][0])), echos = zwLog('echo');
   echos.sort((a, b) => dagNr(b.tijdstip) - dagNr(a.tijdstip) || (a.details?.kind || 0) - (b.details?.kind || 0) || byTimeDesc(a, b));
   const max = n > 1 ? n : 4, lijst = S.echoAlles ? echos : echos.slice(0, max);
   return card('Groei',
-    n > 1 ? h('p', { class:'muted', style:'margin:0' }, 'De gemiddelden per week gelden voor zwangerschappen van één baby. Daarom staat hier alleen wat jullie bij de echo horen.')
-      : r ? [h('small', { class:'muted' }, `Gemiddeld bij ${r[0]} weken`), h('strong', { style:'display:block;font-size:1.4rem' }, `ongeveer ${zwGewicht(r[2])}`),
-          h('p', { class:'note', style:'margin-top:2px' }, `De meeste baby’s wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}. Dit is een gemiddelde (WHO), geen meting van jullie baby.`)]
-      : h('p', { class:'muted', style:'margin:0' }, 'Vanaf 14 weken zie je hier hoe zwaar een baby gemiddeld is.'),
+    !ref ? h('p', { class:'muted', style:'margin:0' }, 'Voor een vierling zijn er geen betrouwbare gemiddelden. Daarom staat hier alleen wat jullie bij de echo horen.')
+      : r ? [h('small', { class:'muted' }, `Gemiddeld bij ${r[0]} weken${n > 1 ? ', per baby' : ''}`), h('strong', { style:'display:block;font-size:1.4rem' }, `ongeveer ${zwGewicht(r[2])}`),
+          h('p', { class:'note', style:'margin-top:2px' }, `${n > 1 ? `De meeste baby’s van een ${MEERLING[n].toLowerCase()}` : 'De meeste baby’s'} wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}. Dit is een gemiddelde van ${ref.bron}, geen meting van jullie ${n > 1 ? 'baby’s' : 'baby'}.`
+            + (week > r[0] ? ` Na ${r[0]} weken zijn er geen cijfers.` : ''))]
+      : h('p', { class:'muted', style:'margin:0' }, `Vanaf ${ref.rows[0][0]} weken zie je hier hoe zwaar een baby${n > 1 ? ` van een ${MEERLING[n].toLowerCase()}` : ''} gemiddeld is.`),
+    // de lijn verschilt een beetje; het staat in het verslag van de eerste echo
+    n === 2 && S.canEdit ? h('div', { class:'seg', style:'margin:10px 0 0' }, [['', 'Eigen placenta’s'], ['gedeeld', 'Gedeelde placenta']].map(([k, l]) =>
+      h('button', { class:(S.set.zwPlacenta || '') === k ? 'active' : '', onclick:() => run(() => zwInstellen({ zwPlacenta:k })) }, l))) : null,
     echoGrafiek(echos),
     lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.map(e => h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
       h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwNaam(e.details?.kind || 0) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
@@ -3895,7 +3914,7 @@ function openZwanger() {
       S.view = 'vandaag'; selectBaby('zwanger'); window.scrollTo(0, 0);
     } });
 }
-const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'' };
+const ZW_LEEG = { uitgerekend:'', zwAantal:'', zwNamen:'', zwPlacenta:'' };
 function openGeboren() {
   const n = zwAantal(), nu = toLocalInput();
   openForm({ title:n > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren', noBaby:true,
@@ -3928,7 +3947,7 @@ function openGeboren() {
       toast(`🎉 Welkom ${lijst.map(b => b.naam).join(', ').replace(/, ([^,]*)$/, ' en $1')}!`,
         { label:'Ongedaan maken', onClick:async () => {
           if (S.log.some(e => lijst.some(b => b.babyId === e.babyId))) return toast('Er is al iets geregistreerd. Pas het profiel aan bij Instellingen.');
-          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '' });
+          await saveBabiesEnSet(S.babies.filter(b => !lijst.some(x => x.babyId === b.babyId)), { ...S.set, uitgerekend:oudeSet.uitgerekend, zwAantal:oudeSet.zwAantal ?? '', zwNamen:oudeSet.zwNamen ?? '', zwPlacenta:oudeSet.zwPlacenta ?? '' });
           S.view = 'vandaag'; selectBaby('zwanger'); } });
     } });
 }
