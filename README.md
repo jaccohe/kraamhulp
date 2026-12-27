@@ -44,7 +44,7 @@ The app itself is in Dutch.
 - **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
 - **Vaccinations** (optional, off by default): the Dutch national schedule per baby on the **Groei** tab, to tick off with a date
 - **Weigh before and after breastfeeding** (off by default, **Instellingen → Onderdelen**): start from the breastfeeding form, weigh again within three hours, and the difference in grams is shown as roughly the ml your baby drank, with a 24-hour total. These weights include clothes and nappy, so they are stored as type `weging` and never reach the growth charts.
-- **Read a thermometer or scale with the camera**: the 📷 button in the temperature and weight forms reads the display and fills in the value; you compare it with the picture and save it yourself. It runs entirely on the device (`aflezen.js` and a small network, `aflezen.bin`, about 200 KB together), which is downloaded when the app is installed (or the first time you use it in the browser) and kept on the device, so it also works offline. Pictures are never sent or saved
+- **Read a thermometer, scale or blood pressure monitor with the camera**: the 📷 button in the temperature, weight and blood pressure forms reads the display and fills in the value; you compare it with the picture and save it yourself. It runs entirely on the device (`aflezen.js` and two small networks, `aflezen.bin` and `aflezen-druk.bin`, about 380 KB together), which is downloaded when the app is installed (or the first time you use it in the browser) and kept on the device, so it also works offline. Pictures are never sent or saved
 - Light, dark or automatic theme
 - **Pregnant mode (Zwanger)**: use the app before the birth, see [Before the birth](#before-the-birth)
 - **Demo without signing in**: a tile below the sign-in button (or `?demo` in the address) opens the app with made-up data of three babies of different ages (5 weeks, 10 weeks and almost 6 months), which shows how unused buttons move to **Meer**. Each has at least 30 days of entries. Nothing is saved or sent, and a real log on the same device is left alone. The data is calculated by `demo.js`, which is only downloaded when someone opens the demo and is not cached on the device
@@ -221,8 +221,9 @@ index.html             the whole app (HTML, CSS, JS)
 manifest.webmanifest   web app manifest (name, colours, icons)
 sw.js                  service worker (offline start and updates)
 demo.js                example data for the demo, only loaded when the demo is opened
-aflezen.js             reads a thermometer or scale with the camera, only loaded when used
+aflezen.js             reads a thermometer, scale or blood pressure monitor with the camera, only loaded when used
 aflezen.bin            the trained network for aflezen.js (int8 weights)
+aflezen-druk.bin       the same network, trained for blood pressure monitors
 inlogserver/           optional sign-in server (PHP) that keeps you signed in
 privacy.html           privacy policy
 terms.html             terms of service

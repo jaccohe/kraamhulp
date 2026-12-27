@@ -19,8 +19,9 @@ self.addEventListener('activate', e => {
   );
 });
 
-// De lezer voor thermometer en weegschaal (aflezen.js en aflezen.bin, 190 KB): opgehaald zodra de app is
-// geïnstalleerd (offlineKlaarzetten in index.html) of bij het eerste gebruik in de browser, en daarna bewaard, los van CACHE zodat een nieuwe versie van de app hem niet wist. Het adres bevat het versienummer:
+// De lezer voor thermometer, weegschaal en bloeddrukmeter (aflezen.js, aflezen.bin en aflezen-druk.bin, 370 KB):
+// opgehaald zodra de app is geïnstalleerd (offlineKlaarzetten in index.html) of bij het eerste gebruik in de browser, en
+// daarna bewaard, los van CACHE zodat een nieuwe versie van de app hem niet wist. Het adres bevat het versienummer:
 // dezelfde versie komt meteen van het apparaat, een nieuwe versie van internet, en zonder internet de vorige.
 const AFLEZEN = 'kraamhulp-aflezen';
 async function lezer(req) {
@@ -49,7 +50,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   // De demo neemt geen ruimte in op het apparaat: demo.js en de demopagina worden niet bewaard
   if (url.pathname.endsWith('/demo.js')) return;
-  if (/\/aflezen\.(js|bin)$/.test(url.pathname)) return e.respondWith(lezer(req));
+  if (/\/aflezen(-druk)?\.(js|bin)$/.test(url.pathname)) return e.respondWith(lezer(req));
   const bewaren = !url.searchParams.has('demo');
   e.respondWith(
     fetch(req, { cache:'no-cache' }).then(res => {

@@ -1849,6 +1849,7 @@ function afleesVerwachting(soort) {
   const dagen = Math.max(0, (Date.now() - new Date(w ? w.tijdstip : b.geboortemoment || Date.now())) / 864e5);
   return { min:g * .88, max:g * 1.08 + dagen * 60 };
 }
+// Met f.vul (bloeddruk) zet het formulier zelf de waarden in de velden.
 function aflezenKnop(f, el) {
   const gezet = () => el.dispatchEvent(new Event('input'));
   const uit = h('div', { class:'afgelezen', role:'status' });
@@ -1863,13 +1864,14 @@ function aflezenKnop(f, el) {
     await aflezenLaden;
     const r = await KHAflezen.open(f.aflezen, f.verwacht ? f.verwacht() : afleesVerwachting(f.aflezen));
     if (!r) return;
-    el.value = String(r.waarde).replace('.', ',');
-    gezet();
+    if (f.vul) f.vul(r.waarde);
+    else { el.value = String(r.waarde).replace('.', ','); gezet(); }
     r.beeld.setAttribute('role', 'img');
     r.beeld.setAttribute('aria-label', 'Uitsnede van het schermpje');
-    uit.replaceChildren(f.stap ? '' : h('div', { class:'stap' }, knop(-1, 'Iets lager'), knop(1, 'Iets hoger')),
+    uit.replaceChildren(f.stap || f.vul ? '' : h('div', { class:'stap' }, knop(-1, 'Iets lager'), knop(1, 'Iets hoger')),
       h('div', {}, r.beeld, h('p', {}, h('strong', {}, `Afgelezen: ${r.uit}. `),
-        r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Vergelijk het met het schermpje. Aanpassen kan met − en + of door te typen.')));
+        f.vul ? (r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of elk getal klopt.' : 'Vergelijk het met het schermpje. Aanpassen kan door te typen.')
+          : r.vreemd ? 'Dit is anders dan verwacht. Kijk goed of alle cijfers en de komma kloppen.' : 'Vergelijk het met het schermpje. Aanpassen kan met − en + of door te typen.')));
   }) }, '📷 Aflezen met de camera'), uit];
 }
 
@@ -2434,7 +2436,7 @@ async function offlineKlaarzetten() {
   if (!('serviceWorker' in navigator) || (!isStandalone() && !localStorage.getItem('kh.installed'))) return;
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) await new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once:true }));
-  for (const f of ['aflezen.js', 'aflezen.bin']) await fetch(`${f}?v=${APP_VERSION}`).catch(() => {});   // geen internet: volgende keer
+  for (const f of ['aflezen.js', 'aflezen.bin', 'aflezen-druk.bin']) await fetch(`${f}?v=${APP_VERSION}`).catch(() => {});   // geen internet: volgende keer
 }
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -4142,9 +4144,14 @@ function drukGem(week, rijen = DRUK_GEM) {
   const i = week < rijen[1][0] ? 0 : 1, a = rijen[i], b = rijen[i + 1], f = (week - a[0]) / (b[0] - a[0]);
   return a.slice(1).map((v, k) => v + f * (b[k + 1] - v));
 }
+// Aflezen met de camera: hierbuiten vraagt de app eerst om goed te kijken. Dit zijn geen medische grenzen, behalve dat een
+// bovendruk vanaf 140 of onderdruk vanaf 90 (dan volgt het advies om te bellen) nooit zonder tik wordt ingevuld.
+const DRUK_VERWACHT = { boven:[90, 139], onder:[50, 89], pols:[50, 120] };
 function openBloeddruk(e) {
-  openForm({ title:'🩺 Bloeddruk', noBaby:true, intro:'Neem de getallen over van de meter.',
-    fields:[{ name:'boven', label:'Bovendruk (het hoogste getal)', type:'number', placeholder:'bijv. 115', value:e ? String(e.waarde) : '', focus:!e },
+  const camera = () => h('div', { style:'margin-bottom:12px' }, aflezenKnop({ aflezen:'bloeddruk', verwacht:() => DRUK_VERWACHT,
+    vul:w => { for (const k of ['boven', 'onder', 'pols']) velden[k].value = String(w[k]); } }));
+  const velden = openForm({ title:'🩺 Bloeddruk', noBaby:true, intro:'Neem de getallen over van de meter, of lees ze af met de camera.',
+    fields:[{ name:'boven', boven:camera, label:'Bovendruk (het hoogste getal)', type:'number', placeholder:'bijv. 115', value:e ? String(e.waarde) : '', focus:!e },
       { name:'onder', label:'Onderdruk (het laagste getal)', type:'number', placeholder:'bijv. 70', value:e ? String(e.details?.onder ?? '') : '' },
       { name:'pols', label:'Hartslag (mag leeg)', type:'number', placeholder:'bijv. 80', value:e ? String(e.details?.pols ?? '') : '' },
       { name:'notitie', label:'Notitie (optioneel)', type:'textarea', value:e?.notitie || '' }, tijdField(e ? toLocalInput(e.tijdstip) : undefined)],

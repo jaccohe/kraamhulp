@@ -30,6 +30,36 @@ async function camera(page, naam, midden, breed) {
     };
   }, [...midden, breed]);
 }
+// Tekent een bloeddrukmeter met verzonnen getallen onder elkaar, in streepjescijfers, met eenheden en een hartje ernaast
+function meterTekenen(getallen) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = 900;
+  x.fillStyle = '#e9e9ea'; x.fillRect(0, 0, 900, 900);
+  x.fillStyle = '#b9c2b4'; x.fillRect(220, 100, 470, 690);
+  const SEG = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
+  const regel = (t, rechts, boven, hoog) => [...String(t)].reverse().forEach((n, i) => {
+    const b = hoog * .5, d = hoog * .13, l = rechts - b - i * hoog * .68, m = boven + hoog / 2;
+    const vak = { a:[l, boven, b, d], g:[l, m - d / 2, b, d], d:[l, boven + hoog - d, b, d], f:[l, boven, d, hoog / 2], e:[l, m, d, hoog / 2], b:[l + b - d, boven, d, hoog / 2], c:[l + b - d, m, d, hoog / 2] };
+    x.fillStyle = '#23282a';
+    for (const s of SEG[n]) x.fillRect(vak[s][0] + 1, vak[s][1] + 1, vak[s][2] - 2, vak[s][3] - 2);
+  });
+  regel(getallen[0], 650, 130, 175); regel(getallen[1], 650, 370, 175); regel(getallen[2], 650, 620, 125);
+  x.fillStyle = '#23282a';
+  x.font = '26px sans-serif'; x.fillText('mmHg', 430, 340);
+  x.font = '60px sans-serif'; x.fillText('♥', 330, 720);
+  return c;
+}
+async function meterCamera(page, getallen) {
+  await page.addInitScript(`${meterTekenen}
+    window.getallen = ${JSON.stringify(getallen)};
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas'); c.width = c.height = 720;
+      let n = 0;
+      const teken = () => c.getContext('2d').drawImage(meterTekenen(window.getallen), Math.sin(n++ / 9) * 12, 0, 720, 720);
+      teken(); setInterval(teken, 60);
+      return c.captureStream(20);
+    };`);
+}
 const open = async (page, soort) => {
   await page.evaluate(t => onQuick(t), soort);
   await page.getByRole('button', { name:/Aflezen met de camera/ }).click();
@@ -191,7 +221,7 @@ test.describe('zonder internet', () => {
     await page.waitForTimeout(4000);
     expect(await bewaard()).toBe(0);
     await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
-    await expect.poll(bewaard).toBe(2);
+    await expect.poll(bewaard).toBe(3);
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator('#babyline')).toContainText('Noor');
@@ -204,4 +234,64 @@ test.describe('zonder internet', () => {
     await page.goto('/privacy.html');
     await expect(page.locator('h1').first()).toHaveText('Privacybeleid');
   });
+});
+
+test('bloeddrukmeter live aflezen: drie getallen direct in de juiste velden, niet opgeslagen', async ({ page }) => {
+  await meterCamera(page, [118, 76, 82]);
+  const errors = await openApp(page);
+  await page.evaluate(() => openBloeddruk());
+  await page.getByRole('button', { name:/Aflezen met de camera/ }).click();
+  const dlg = page.locator('#dlg');
+  await expect(dlg.getByLabel(/^Bovendruk/)).toHaveValue('118', { timeout:20000 });
+  await expect(dlg.getByLabel(/^Onderdruk/)).toHaveValue('76');
+  await expect(dlg.getByLabel(/^Hartslag/)).toHaveValue('82');
+  await expect(page.locator('#aflezen')).toHaveCount(0);
+  await expect(page.locator('.afgelezen')).toContainText('Afgelezen: 118/76, hartslag 82');
+  await expect(page.locator('.afgelezen canvas')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('kh.queue.test-logboek'))).toBeFalsy();
+  expect(errors).toEqual([]);
+});
+
+test('een hoge bloeddruk wordt getoond en pas na een tik ingevuld', async ({ page }) => {
+  await meterCamera(page, [152, 97, 88]);
+  await openApp(page);
+  await page.evaluate(() => openBloeddruk());
+  await page.getByRole('button', { name:/Aflezen met de camera/ }).click();
+  const klopt = page.locator('#aflezen .klopt');
+  await expect(klopt).toHaveText('Toch invullen: 152/97, hartslag 88', { timeout:20000 });
+  await expect(page.locator('#dlg').getByLabel(/^Bovendruk/)).toHaveValue('');
+  await klopt.click();
+  await expect(page.locator('#dlg').getByLabel(/^Bovendruk/)).toHaveValue('152');
+  await expect(page.locator('#dlg').getByLabel(/^Onderdruk/)).toHaveValue('97');
+  await expect(page.locator('.afgelezen')).toContainText('anders dan verwacht');
+});
+
+test('bloeddrukmeter aflezen van een foto, met een tik op het middelste getal', async ({ page }) => {
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('nee', 'NotAllowedError'); }; });
+  await openApp(page);
+  const url = await page.evaluate(`(${meterTekenen})([124, 81, 73]).toDataURL('image/png')`);
+  await page.evaluate(() => openBloeddruk());
+  await page.getByRole('button', { name:/Aflezen met de camera/ }).click();
+  await page.locator('#aflezen input[type=file]').setInputFiles({ name:'meter.png', mimeType:'image/png', buffer:Buffer.from(url.split(',')[1], 'base64') });
+  await expect(page.locator('#aflezen [role=status]')).toContainText('middelste van de drie');
+  const foto = page.locator('#aflezen .beeld canvas'), vak = await foto.boundingBox();
+  await foto.click({ position:{ x:vak.width * .6, y:vak.height * .51 } });
+  await expect(page.locator('#dlg').getByLabel(/^Hartslag/)).toHaveValue('73', { timeout:20000 });
+  await expect(page.locator('#dlg').getByLabel(/^Bovendruk/)).toHaveValue('124');
+});
+
+test('bloeddrukmeter: zonder drie getallen of bij een onmogelijke meting geen waarde', async ({ page }) => {
+  await openApp(page);
+  await page.addScriptTag({ url:'/aflezen.js' });
+  const w = t => page.evaluate(x => KHAflezen.interpreteer('bloeddruk', x, DRUK_VERWACHT), t);
+  expect(await w('118/76/82')).toEqual({ waarde:{ boven:118, onder:76, pols:82 }, uit:'118/76, hartslag 82', vreemd:false });
+  for (const t of ['140/80/82', '120/90/82', '85/60/82', '118/76/130']) expect(await w(t), t).toMatchObject({ vreemd:true });
+  for (const t of ['76/118/82', '118/76', '118/76/20', '118']) expect(await w(t), t).toBe(null);
+  // twee regels in beeld: niet te zeggen welk getal wat is
+  const lees = await page.evaluate(`(async () => { ${meterTekenen}
+    await KHAflezen.laad('bloeddruk');
+    const c = meterTekenen([118, 76, 82]), vlak = [185, 85, 540, 720], heel = KHAflezen.drieRijen(c, vlak)?.tekst;
+    const x = c.getContext('2d'); x.fillStyle = '#b9c2b4'; x.fillRect(220, 110, 470, 230);
+    return [heel, KHAflezen.drieRijen(c, vlak)?.tekst ?? null]; })()`);
+  expect(lees).toEqual(['118/76/82', null]);
 });
