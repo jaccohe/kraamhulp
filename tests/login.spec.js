@@ -19,7 +19,7 @@ async function mock(page, { klaar = true, terug = k => `?login=ok#k=${k}&s=S1`, 
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (q.startsWith('?start=')) { calls.start++; 
       // geen 302: Playwright onderschept de pagina na een omleiding niet meer
-      return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(APP + '/index.html' + terug(q.slice(7)))})</script>` }); }
+      return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(APP + '/index.html' + terug(new URLSearchParams(q).get('start')))})</script>` }); }
     if (q === '?status') return route.fulfill({ status: klaar ? 200 : 503, headers: cors, json: { klaar } });
     calls.token++; calls.sessies.push(r.postDataJSON().sessie);
     const [status, json] = token(calls.token);

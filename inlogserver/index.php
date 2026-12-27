@@ -6,7 +6,7 @@
 // apparaat zelf bewaard; zonder deze server is hij niet te gebruiken. De server bewaart dus niets: geen database,
 // geen gebruikers, geen logboek.
 //
-//   GET  /?start=<kenmerk>  naar het inlogscherm van Google
+//   GET  /?start=<kenmerk>  naar het inlogscherm van Google (&app=<adres van de app>, als de app op meer adressen staat)
 //   GET  /?state=…&code=…   terug van Google en door naar de app
 //   POST /?token            versleutelde sessie inwisselen voor een nieuwe toegangssleutel
 //   GET  /?status           is de server klaar voor gebruik?
@@ -25,7 +25,11 @@ $tokenUrl = $google ? "$google/token" : 'https://oauth2.googleapis.com/token';
 $klaar = strpos($cfg['client_secret'], 'PLAK') === false && $cfg['client_secret'] !== '' && $cfg['client_id'] !== ''
     && $cfg['app_url'] !== '' && $cfg['server_url'] !== '' && function_exists('curl_init')
     && function_exists('openssl_encrypt') && PHP_VERSION_ID >= 70400;
-$appOrigin = preg_replace('~^(https?://[^/]+).*$~', '$1', $cfg['app_url']);
+// De adressen waar de app staat: oorsprong => adres. app_url_2 is voor een verhuizing: beide adressen werken dan naast elkaar.
+// Kraamhulp zelf verhuist van kraamhulp.online naar kraamapp.nl; daarvoor hoeft config.php niet te worden aangepast.
+if ($cfg['app_url'] === 'https://kraamhulp.online/') $cfg += ['app_url_2' => 'https://kraamapp.nl/'];
+$apps = [];
+foreach ([$cfg['app_url'], $cfg['app_url_2'] ?? ''] as $u) if ($u !== '') $apps[preg_replace('~^(https?://[^/]+).*$~', '$1', $u)] = $u;
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -42,9 +46,10 @@ function naar(string $url): void {
     header('Location: ' . $url, true, 302);
     exit;
 }
-function naarApp(string $uitkomst, string $extra = ''): void {
-    global $cfg;
-    naar($cfg['app_url'] . '?login=' . $uitkomst . $extra);
+// $app: de oorsprong waar de inlog begon; onbekend = het eerste adres
+function naarApp(string $uitkomst, string $extra = '', $app = null): void {
+    global $cfg, $apps;
+    naar((is_string($app) && isset($apps[$app]) ? $apps[$app] : $cfg['app_url']) . '?login=' . $uitkomst . $extra);
 }
 // AES-256-GCM met een sleutel die is afgeleid van het geheim. $doel voorkomt dat een sessie als state te gebruiken is of andersom.
 function sleutel(string $doel): string {
@@ -82,9 +87,10 @@ function vraagGoogle(array $velden): array {
 }
 
 $methode = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-$vanApp = $appOrigin !== '' && ($_SERVER['HTTP_ORIGIN'] ?? '') === $appOrigin;
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$vanApp = isset($apps[$origin]);
 if ($vanApp) {
-    header('Access-Control-Allow-Origin: ' . $appOrigin);
+    header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Headers: Content-Type');
     header('Access-Control-Allow-Methods: GET, POST');
     header('Access-Control-Max-Age: 86400');
@@ -111,26 +117,29 @@ if ($methode === 'POST' && isset($_GET['token'])) {
 }
 
 if ($methode === 'GET' && $klaar && isset($_GET['start'])) {
-    if (!is_string($_GET['start']) || !preg_match('/^[\w-]{16,64}$/D', $_GET['start'])) naarApp('mislukt');
+    $app = $_GET['app'] ?? null;
+    if (!is_string($app) || !isset($apps[$app])) $app = null;
+    if (!is_string($_GET['start']) || !preg_match('/^[\w-]{16,64}$/D', $_GET['start'])) naarApp('mislukt', '', $app);
     naar('https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
         'client_id' => $cfg['client_id'], 'redirect_uri' => $cfg['server_url'], 'response_type' => 'code', 'scope' => SCOPE,
         'access_type' => 'offline', 'prompt' => 'select_account consent',   // consent: anders geen vernieuwingssleutel
-        'state' => versleutel('state', ['k' => $_GET['start'], 't' => time()]), 'hl' => 'nl',
+        'state' => versleutel('state', ['k' => $_GET['start'], 't' => time(), 'a' => $app]), 'hl' => 'nl',
     ], '', '&'));
 }
 
 if ($methode === 'GET' && $klaar && isset($_GET['state'])) {
     $staat = ontsleutel('state', $_GET['state']);
-    if (!isset($staat['k'], $staat['t']) || time() - $staat['t'] > 900) naarApp('mislukt');
-    if (!isset($_GET['code']) || !is_string($_GET['code'])) naarApp('geannuleerd');
+    if (!isset($staat['k'], $staat['t']) || time() - $staat['t'] > 900) naarApp('mislukt', '', $staat['a'] ?? null);
+    $app = $staat['a'] ?? null;
+    if (!isset($_GET['code']) || !is_string($_GET['code'])) naarApp('geannuleerd', '', $app);
     [$status, $r] = vraagGoogle(['grant_type' => 'authorization_code', 'code' => $_GET['code'], 'redirect_uri' => $cfg['server_url']]);
     if ($status !== 200 || empty($r['refresh_token'])) {
         error_log('Kraamhulp: inloggen mislukt, status ' . $status . ', ' . ($r['error'] ?? 'geen vernieuwingssleutel'));
-        naarApp('mislukt');
+        naarApp('mislukt', '', $app);
     }
-    if (!in_array(SCOPE, explode(' ', $r['scope'] ?? ''), true)) naarApp('toestemming');
+    if (!in_array(SCOPE, explode(' ', $r['scope'] ?? ''), true)) naarApp('toestemming', '', $app);
     // Achter het #: dat deel van het adres wordt nooit naar een server gestuurd. De app controleert het kenmerk.
-    naarApp('ok', '#k=' . $staat['k'] . '&s=' . versleutel('sessie', ['v' => $r['refresh_token']]));
+    naarApp('ok', '#k=' . $staat['k'] . '&s=' . versleutel('sessie', ['v' => $r['refresh_token']]), $app);
 }
 
 http_response_code($klaar ? 200 : 503);

@@ -53,7 +53,9 @@ self.addEventListener('fetch', e => {
   if (/\/aflezen(-druk)?\.(js|bin)$/.test(url.pathname)) return e.respondWith(lezer(req));
   const bewaren = !url.searchParams.has('demo');
   e.respondWith(
-    fetch(req, { cache:'no-cache' }).then(res => {
+    fetch(req, { cache:'no-cache' }).then(async res => {
+      // Site even weg (storing, of tijdens een verhuizing van het adres): open de bewaarde app in plaats van een foutpagina
+      if (res.status >= 400 && req.mode === 'navigate') return (await caches.match(req)) || (await caches.match('index.html')) || res;
       if (res.ok && bewaren) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))

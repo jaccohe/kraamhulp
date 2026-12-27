@@ -227,6 +227,7 @@ demo.js                example data for the demo, only loaded when the demo is o
 aflezen.js             reads a thermometer, scale or blood pressure monitor with the camera, only loaded when used
 aflezen.bin            the trained network for aflezen.js (int8 weights)
 aflezen-druk.bin       the same network, trained for blood pressure monitors
+oud-adres/             page for a previous address: moves on-device data and links to the new one
 inlogserver/           optional sign-in server (PHP) that keeps you signed in
 privacy.html           privacy policy
 terms.html             terms of service

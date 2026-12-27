@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="origin">
+<meta name="robots" content="noindex">
+<title>Kraamhulp is verhuisd</title>
+<link rel="canonical" href="https://kraamapp.nl/">
+<noscript><meta http-equiv="refresh" content="0;url=https://kraamapp.nl/"></noscript>
+<style>
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#fdf8f5; color:#3b2f2f; font:17px/1.5 system-ui,sans-serif; text-align:center }
+  main { padding:24px; max-width:26em }
+  a, button { display:inline-block; margin-top:12px; padding:12px 20px; border:0; border-radius:12px; background:#b4525b; color:#fff; font:inherit; text-decoration:none }
+  @media (prefers-color-scheme:dark) { body { background:#1d1719; color:#f3e9e7 } }
+</style>
+</head>
+<body>
+<!-- Staat op het oude adres (kraamhulp.online), als index.html én als 404.html, zodat elke oude link werkt.
+     Neemt mee wat de app daar op het apparaat had bewaard en stuurt door naar het nieuwe adres. Wist hier niets:
+     mislukt het overnemen, dan lukt het de volgende keer. De app (verhuisIn in index.html) neemt niets dubbel over. -->
+<main>
+  <h1>Kraamhulp is verhuisd</h1>
+  <p id="tekst">Je gaat naar <strong>kraamapp.nl</strong>…</p>
+  <button id="opnieuw" hidden>Opnieuw proberen</button>
+</main>
+<script>
+const NIEUW = 'https://kraamapp.nl';
+// Niet mee: de kopie van het logboek (komt uit Google Sheets), sleutels van een uur en wat alleen over dit adres gaat
+const BLIJFT = /^kh\.(cache\.|tok$|login$|installed$)/;
+function doel() {
+  const q = new URLSearchParams(location.search);
+  q.delete('login');
+  const pad = /\/(privacy|terms)\.html$/.exec(location.pathname)?.[0] || '/', vraag = q.toString();
+  let mee = '';
+  try {
+    const data = {};
+    for (const k of Object.keys(localStorage)) if (k.startsWith('kh.') && !BLIJFT.test(k)) data[k] = localStorage.getItem(k);
+    if (pad === '/' && !q.has('demo') && Object.keys(data).length) mee = '#verhuis=' + encodeURIComponent(JSON.stringify(data));
+  } catch {}
+  return NIEUW + pad + (vraag ? '?' + vraag : '') + mee;
+}
+async function ga() {
+  document.getElementById('opnieuw').hidden = true;
+  let kan = false;
+  try { await fetch(NIEUW + '/manifest.webmanifest', { mode:'no-cors', cache:'no-store' }); kan = true; } catch {}
+  try { kan ||= localStorage.getItem('verhuisd') === '1'; if (kan) localStorage.setItem('verhuisd', '1'); } catch {}   // eerder gelukt: de nieuwe app opent ook zonder internet
+  if (kan) return location.replace(doel());
+  document.getElementById('tekst').textContent = 'De app staat nu op kraamapp.nl, maar dat adres is even niet bereikbaar. Je gegevens zijn bewaard. Controleer je internet en probeer het opnieuw.';
+  document.getElementById('opnieuw').hidden = false;
+}
+document.getElementById('opnieuw').onclick = ga;
+if (location.origin === NIEUW) location.replace('/'); else ga();
+</script>
+</body>
+</html>
