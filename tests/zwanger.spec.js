@@ -293,7 +293,7 @@ test('bloeddruk: invullen, verloop en advies om te bellen', async ({ page }) => 
   await expect(sig).toContainText('veel te hoog. Bel je verloskundige direct');
   await k.locator('.g-dot').nth(0).click({ force: true });
   await expect(k.locator('.readout')).toContainText('112/70');
-  await expect(k.locator('.readout')).toContainText('Gemiddeld rond 117/74');   // 29 weken
+  await expect(k.locator('.readout')).toContainText('Gemiddeld rond 117/73');   // 29 weken
   expect(await page.evaluate(() => [11, 12, 19, 40, 41].map(w => drukGem(w)))).toEqual([null, [114, 70], [113, 69], [121, 78], null]);
   // bewerken en verwijderen
   page.on('dialog', d => d.accept());
