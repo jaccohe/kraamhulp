@@ -162,9 +162,9 @@ function demoGegevens() {
     }
     if (d && d <= 7) for (const u of [8, 14, 20]) zet(op(DAGEN - d, u), 'moeder', 'medicijn', '', { naam:'Paracetamol', dosis:'1000 mg', interval:6 });
   }
-  // Groeiecho's van Fien, voor de grafiek Met echo's bij Groei. voor: er loopt in de demo ook een zwangerschap
+  // Groeiecho's van Fien vanaf 20 weken, vaker toen ze achterbleef, voor de grafiek Met echo's bij Groei. voor: er loopt in de demo ook een zwangerschap
   const fien = profielen[0].start;
-  for (const [d, g] of [[51, 1090], [23, 1760], [9, 2080]]) { const iso = new Date(fien - d * DAG).toISOString();
+  for (const [d, g] of [[107, 318], [79, 645], [65, 840], [51, 1090], [37, 1420], [23, 1760], [16, 1900], [9, 2080]]) { const iso = new Date(fien - d * DAG).toISOString();
     log.push({ id:'demo-' + log.length, tijdstip:iso, babyId:'zwanger', type:'echo', waarde:g, eenheid:TYPES.echo.eenheid, details:{ kind:0, voor:'demo-a' }, notitie:'', door:'Daan', aangemaakt:iso, status:'actief' }); }
   // De bevalling van Fien, voor de terugblik op Moeder: thuis de weeën bijgehouden, in het ziekenhuis de metingen
   const beval = (min, type, waarde, details = {}, notitie = '') => { const iso = new Date(fien - min * MIN).toISOString();
