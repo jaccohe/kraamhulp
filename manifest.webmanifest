@@ -62,6 +62,18 @@
       ]
     },
     {
+      "name": "Demo bekijken",
+      "short_name": "Demo",
+      "url": "./?demo",
+      "icons": [
+        {
+          "src": "icons/sc-demo.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Plasluier registreren",
       "short_name": "Plasluier",
       "url": "./?actie=plas",
