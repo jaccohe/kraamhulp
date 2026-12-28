@@ -736,3 +736,19 @@ test('aftellen bij een meerling: naar de gemiddelde week, met de uitgerekende da
   await expect(page.locator('#view')).toContainText('nog 130 dagen');
   expect(errors).toEqual([]);
 });
+
+test('drieling vóór 20 weken: het gemiddelde van één baby, in tekst en grafiek', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 143, set: { zwAantal: '3' }, log: [zw('echo', 0, 333, { kind: 0 }), zw('echo', 0, 304, { kind: 1 })] }));   // 19 weken en 4 dagen
+  const groei = kaart(page, 'Groei'), g = page.locator('.echograf');
+  await expect(groei).toContainText('Gemiddeld bij 19 weken, bij één baby');
+  await expect(groei).toContainText('324 gram bij een drieling en 331 gram bij één baby');
+  const begin = sel => g.locator(sel).evaluate(el => Number(el.getAttribute('d').match(/^M([\d.]+)/)[1]));
+  const stip = Number(await g.locator('.g-dot').first().getAttribute('cx'));
+  expect(await begin('.g-een')).toBeLessThan(stip);
+  expect(await begin('.g-mid')).toBeGreaterThan(stip);   // de eigen lijn begint bij 20 weken
+  await g.locator('.g-dot').first().click({ force: true });   // de stippen liggen bijna op elkaar
+  await expect(g.locator('.g-read')).toContainText('Gemiddeld bij 19 weken, bij één baby: 270 gram');
+  await page.evaluate(d => { S.set.uitgerekend = d; S.log = []; render(); }, datum(200));
+  await expect(groei).toContainText('Vanaf 14 weken zie je hier');
+  expect(errors).toEqual([]);
+});
