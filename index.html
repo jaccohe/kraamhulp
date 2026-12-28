@@ -3442,8 +3442,6 @@ function echoGroei(b, E) {
     if (x >= xa) links.push([x, lo / 1000, mid / 1000, hi / 1000]);
   }
   for (let x = 0; x <= xb; x++) { const l = lmsAt(ref.tab, x / 365.25); if (l) rechts.push([x, ...[-1.2816, 0, 1.2816].map(z => refVal(ref, l, z))]); }   // P10, P50, P90
-  // Drieling: vóór de eerste week met eigen cijfers het gemiddelde van één baby
-  const een = rij.length && rij[0][0] > EFW[0][0] ? EFW.filter(r => r[0] <= rij[0][0]).map(r => [r[0] * 7 - G, r[2] / 1000, r[1] / 1000, r[3] / 1000]).filter(([x]) => x >= xa && x <= 0) : [];
   const top = Math.max(...pts.map(p => p.y), ...links.map(r => r[3]), ...rechts.map(r => r[3])) * 1.04;
   const sx = x => +(pl + (x - xa) / (xb - xa) * (W - pl - pr)).toFixed(3), sy = y => +(pt + (1 - y / top) * (H - pt - pb)).toFixed(3);
   const lijn = a => a.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x)},${sy(y)}`).join('');
@@ -3453,7 +3451,6 @@ function echoGroei(b, E) {
   for (let w = Math.ceil((G + xa) / 28) * 4; w * 7 - G < -8; w += 4) tik(w * 7 - G, w);
   for (let w = 4; w * 7 <= xb; w += 4) tik(w * 7, w);
   for (const r of [links, rechts]) if (r.length > 1) g += `<path class="g-band1" d="${lijn(r.map(q => [q[0], q[1]]))}${lijn(r.map(q => [q[0], q[3]]).reverse()).replace('M', 'L')}Z"/><path class="g-mid" d="${lijn(r.map(q => [q[0], q[2]]))}"/>`;
-  if (een.length > 1) g += `<path class="g-band2" d="${lijn(een.map(r => [r[0], r[2]]))}${lijn(een.map(r => [r[0], r[3]]).reverse()).replace('M', 'L')}Z"/><path class="g-een" d="${lijn(een)}"/>`;
   g += `<line class="g-geb" x1="${sx(0)}" x2="${sx(0)}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${sx(0)}" y="${pt - 5}" text-anchor="middle">geboorte</text>
     <text data-vast="" class="g-lbl" x="${pl}" y="${H - 8}">weken zwanger</text><text data-vast="" class="g-lbl" x="${W - pr}" y="${H - 8}" text-anchor="end">weken oud</text><text data-vast="" class="g-lbl" x="2" y="${pt - 5}">kg</text>`;
   const eerste = wegingen[0], brug = eerste ? [...E.pts, eerste] : E.pts;
@@ -3474,7 +3471,7 @@ function echoGroei(b, E) {
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
   return h('div', { class:'echogroei' }, read, box, h('div', { class:'legend' }, h('span', {}, h('i', { class:'l-open' }), 'Echo (geschat)'), h('span', {}, h('i', { class:'l-baby' }), 'Gewogen'),
-      h('span', {}, h('i', {}), 'Gemiddeld'), een.length > 1 ? h('span', {}, h('i', { class:'l-een' }), 'Gemiddeld (één baby)') : null, h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')),
+      h('span', {}, h('i', {}), 'Gemiddeld'), h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')),
     h('div', { class:'ginfo' }, h('p', {}, h('b', {}, 'Wat zie je? '), 'Links van de geboorte staan de schattingen van de echo’s, rechts de wegingen. Een echo weegt niet en kan 15 tot 20% afwijken.'),
       h('p', {}, h('b', {}, `Trekt ${b.naam || 'je baby'} bij? `), bijtrekken(b, E, wegingen).join(' ')),
       h('p', { class:'muted' }, `De lijnen links en rechts komen uit verschillende onderzoeken. Daarom ${rechts.length && rechts[0][0] ? 'zit er een gat en een kleine sprong tussen' : 'zit er een kleine sprong tussen'}. Een hulpmiddel, geen medisch oordeel.`,
@@ -4373,15 +4370,16 @@ const EFW = Array.from({ length:27 }, (_, i) => {
 // tabel S1. P10 en P90 zijn omgerekend uit de P5, P50 en P95 daar (lognormaal, zoals in dat model).
 const EFW_EIGEN = [[14,79,91,104],[15,101,114,131],[16,126,143,163],[17,156,177,201],[18,192,218,249],[19,234,267,304],[20,284,324,368],[21,342,390,444],[22,408,466,532],[23,482,552,631],[24,566,649,744],[25,660,758,871],[26,763,879,1012],[27,876,1011,1166],[28,998,1154,1334],[29,1127,1307,1514],[30,1265,1469,1706],[31,1407,1639,1909],[32,1554,1815,2120],[33,1701,1995,2338],[34,1848,2175,2560],[35,1991,2354,2784],[36,2128,2529,3006],[37,2255,2696,3224],[38,2369,2853,3435]];
 const EFW_GEDEELD = [[14,74,87,102],[15,94,110,128],[16,118,137,159],[17,147,170,197],[18,180,209,243],[19,221,256,296],[20,267,310,360],[21,321,374,434],[22,383,446,520],[23,453,529,617],[24,532,622,728],[25,620,727,852],[26,717,842,990],[27,822,968,1141],[28,936,1105,1305],[29,1057,1252,1482],[30,1184,1407,1671],[31,1316,1569,1871],[32,1451,1738,2080],[33,1586,1909,2297],[34,1720,2082,2519],[35,1849,2252,2745],[36,1969,2419,2973],[37,2077,2578,3199],[38,2173,2727,3422]];
-// Drieling, per baby: 188 Amerikaanse drielingen, Min SJ e.a. (2004), Am J Obstet Gynecol 191:809-814, tabel II. Alleen de even weken
-// 20 t/m 34 zijn gepubliceerd; de oneven weken zijn het midden ervan. Voor vierlingen is er geen bruikbare bron.
-const EFW_DRIE = [[20,184,324,446],[22,319,474,622],[24,472,656,825],[26,657,857,1053],[28,848,1084,1317],[30,1060,1335,1619],[32,1287,1626,1959],[34,1529,1893,2262]]
-  .flatMap((r, i, a) => a[i + 1] ? [r, r.map((v, j) => Math.round((v + a[i + 1][j]) / 2))] : [r]);
+// Drieling, per baby: echo's van 368 baby's uit 123 Amerikaanse drielingzwangerschappen, Vora NL e.a. (2006), Obstet Gynecol, maart 2006, tabel 2
+// (P10, P50, P90; 14 t/m 34 weken). De tabel springt van week tot week, want per week zijn er weinig metingen. Daarom telt elke week half mee met
+// de weken ernaast, op logschaal; de eerste en laatste week blijven gelijk. Voor vierlingen is er geen bruikbare bron.
+const EFW_DRIE = [[14,78,100,126],[15,110,134,160],[16,134,164,197],[17,182,211,242],[18,207,241,279],[19,245,285,339],[20,310,364,415],[21,378,436,493],[22,411,478,569],[23,516,572,678],[24,580,677,786],[25,649,760,891],[26,682,856,1072],[27,840,998,1155],[28,950,1143,1319],[29,1030,1305,1467],[30,1151,1368,1789],[31,1159,1537,1861],[32,1390,1709,2006],[33,1582,1866,2336],[34,1853,2077,2431]]
+  .map((r, i, a) => a[i - 1] && a[i + 1] ? r.map((v, j) => j ? Math.round((a[i - 1][j] * v * v * a[i + 1][j]) ** 0.25) : v) : r);
 // Vergelijkingscijfers bij dit aantal baby's, of null
 function zwRef(n = zwAantal(), placenta = S.set.zwPlacenta) {
   return n === 1 ? { rows:EFW, naam:'Hadlock', bron:'de curve van de Nederlandse echonorm (Hadlock)' }
     : n === 2 ? { rows:placenta === 'gedeeld' ? EFW_GEDEELD : EFW_EIGEN, naam:'tweelingen', bron:'een Brits onderzoek onder tweelingen' }
-    : n === 3 ? { rows:EFW_DRIE, naam:'drielingen', bron:'een Amerikaans onderzoek onder 188 drielingen' } : null;
+    : n === 3 ? { rows:EFW_DRIE, naam:'drielingen', bron:'een Amerikaans onderzoek met echo’s van 123 drielingen' } : null;
 }
 const VOLDRAGEN = 37 * 7;   // dagen; daarvoor bij weeën of gebroken vliezen altijd direct bellen
 const zwanger = () => !!S.set.uitgerekend && (!S.babies.length || S.babyId === 'zwanger');   // staat dit scherm voor?
@@ -4786,16 +4784,16 @@ function openEcho(e) {
     } });
 }
 const eenling = week => EFW.find(r => r[0] === week)[2];   // gemiddelde bij één baby, om een meerling mee te vergelijken
-// Afwijking van het gemiddelde op de dag van de echo (tussen twee weken in: ertussenin). Bij een meerling met de eigen cijfers,
-// en waar die nog niet beginnen met die van één baby. Alleen het verschil, zonder oordeel. Kort: voor in de lijst
+// Afwijking van het gemiddelde op de dag van de echo (tussen twee weken in: ertussenin), bij een meerling met de eigen cijfers en daarnaast
+// die van één baby. Alleen het verschil, zonder oordeel. Kort: voor in de lijst
 function echoVerschil(g, t, kort) {
   const n = zwAantal(), week = zwDagen(t) / 7, eigen = zwRef()?.rows;
   if (!eigen) return '';
   const op = rij => { const i = rij.findIndex(r => r[0] >= week), z = rij[i], a = z && z[0] > week ? rij[i - 1] : z; return a ? a === z ? z : z.map((v, j) => a[j] + (v - a[j]) * (week - a[0])) : null; };
   const grens = q => `. 8 van de 10 baby’s: ${fmtNum(q[1], 0)} tot ${fmtNum(q[3], 0)} gram`;   // P10 en P90
   const zeg = m => { const v = Math.round((g / m[2] - 1) * 100); return v ? `${Math.abs(v)}% ${v < 0 ? 'onder' : 'boven'}` : 'op'; };
-  const m = op(eigen), e = n > 1 && (m || week < eigen[0][0]) ? op(EFW) : null;
-  if (!m) return e ? `${zeg(e)} het gemiddelde van één baby${kort ? '' : ` (${fmtNum(e[2], 0)} gram)${grens(e)}`}` : '';
+  const m = op(eigen), e = n > 1 ? op(EFW) : null;
+  if (!m) return '';
   return `${zeg(m)} het gemiddelde${n > 1 ? ` van een ${MEERLING[n].toLowerCase()}` : ''}` + (kort ? '' : ` (${fmtNum(m[2], 0)} gram)${e ? `, ${zeg(e)} dat van één baby (${fmtNum(e[2], 0)} gram)` : ''}${grens(m)}`);
 }
 // Groeigrafiek van de groeiecho's, per zwangerschapsweek, vanaf de eerste echo (bij een vierling vanaf twee, want daar is geen gemiddelde). Een lijn per baby, met het gemiddelde
@@ -4809,8 +4807,7 @@ function echoGrafiek(echos) {
   const xb = Math.max(ZW_GEBOREN[n], n > 1 ? zwWeekNu() : 0, Math.ceil(Math.max(...pts.map(p => p.x))));   // een meerling komt eerder
   const xa = Math.max(4, Math.floor(Math.min(...pts.map(p => p.x - 1), xb - 12) / 2) * 2);   // minstens 12 weken, zodat ook bij één late echo de lijn te zien is
   const ref = (zwRef()?.rows || []).filter(r => r[0] >= xa && r[0] <= xb);
-  // Tot en met de laatste week met cijfers van meerlingen. Ook ervoor: bij een drieling beginnen die pas bij 20 weken
-  const een = n > 1 && ref.length ? EFW.filter(r => r[0] >= xa && r[0] <= ref[ref.length - 1][0]) : [];
+  const een = n > 1 ? EFW.filter(r => ref.some(q => q[0] === r[0])) : [];   // alleen de weken met cijfers van meerlingen
   const top = Math.max(...pts.map(p => p.y), ...ref.map(r => r[3]), ...een.map(r => r[2])) * 1.04, stap = top > 2500 ? 1000 : top > 1000 ? 500 : 250;
   const sx = x => +(pl + (x - xa) / (xb - xa) * (W - pl - pr)).toFixed(3), sy = y => +(pt + (1 - y / top) * (H - pt - pb)).toFixed(3);
   const lijn = a => a.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x)},${sy(y)}`).join('');
@@ -4819,8 +4816,6 @@ function echoGrafiek(echos) {
   for (let x = Math.ceil(xa / 4) * 4; x <= xb; x += 4) g += `<line class="g-grid" x1="${sx(x)}" x2="${sx(x)}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${sx(x)}" y="${H - pb + 13}" text-anchor="middle">${x}</text>`;
   g += `<text data-vast="" class="g-lbl" x="${W - pr}" y="${H - 2}" text-anchor="end">weken zwanger</text><text data-vast="" class="g-lbl" x="2" y="8">kg</text>`;
   if (ref.length > 1) g += `<path class="g-band1" d="${lijn(ref.map(r => [r[0], r[1]]))}${lijn(ref.map(r => [r[0], r[3]]).reverse()).replace('M', 'L')}Z"/><path class="g-mid" d="${lijn(ref.map(r => [r[0], r[2]]))}"/>`;
-  const vroeg = een.filter(r => r[0] <= ref[0][0]);   // vóór de eigen cijfers ook de grenzen van één baby, lichter
-  if (vroeg.length > 1) g += `<path class="g-band2" d="${lijn(vroeg.map(r => [r[0], r[1]]))}${lijn(vroeg.map(r => [r[0], r[3]]).reverse()).replace('M', 'L')}Z"/>`;
   if (een.length > 1) g += `<path class="g-een" d="${lijn(een.map(r => [r[0], r[2]]))}"/>`;
   const kl = k => n > 1 ? ` k${k}` : '', wie = k => n > 1 ? ` data-baby="${k}"` : '';
   for (const p of reeksen) if (p.length > 1) g += `<path class="g-baby${kl(p[0].k)}"${wie(p[0].k)} d="${lijn(p.map(q => [q.x, q.y]))}"/>`;
@@ -4849,7 +4844,7 @@ function echoGrafiek(echos) {
   svg.addEventListener('mousemove', kies);
   return h('div', { class:'echograf', style:'margin-top:14px' }, read, box, h('div', { class:'legend' },
     n > 1 ? reeksen.map((p, k) => p.length ? babyKnop(k, 'k' + k, zwWie(k)) : null) : h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'),
-    ref.length > 1 ? [h('span', {}, h('i', {}), `Gemiddeld (${zwRef().naam})`), een.length > 1 ? h('span', {}, h('i', { class:'l-een' }), 'Gemiddeld (één baby)') : null, h('span', {}, h('i', { class:'l-band' }), `8 van de 10 baby’s${vroeg.length > 1 ? ` (tot ${ref[0][0]} weken van één baby)` : ''}`)] : null));
+    ref.length > 1 ? [h('span', {}, h('i', {}), `Gemiddeld (${zwRef().naam})`), een.length > 1 ? h('span', {}, h('i', { class:'l-een' }), 'Gemiddeld (één baby)') : null, h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')] : null));
 }
 function zwGroeiCard() {
   const n = zwAantal(), week = Math.floor(zwDagen() / 7), ref = zwRef(), r = ref?.rows.find(x => x[0] === Math.min(week, ref.rows[ref.rows.length - 1][0])), echos = zwLog('echo');
@@ -4860,9 +4855,7 @@ function zwGroeiCard() {
       : r ? [h('small', { class:'muted' }, `Gemiddeld bij ${r[0]} weken${n > 1 ? ', per baby' : ''}`), h('strong', { style:'display:block;font-size:1.4rem' }, `ongeveer ${zwGewicht(r[2])}`),
           h('p', { class:'note', style:'margin-top:2px' }, `${n > 1 ? `De meeste baby’s van een ${MEERLING[n].toLowerCase()}` : 'De meeste baby’s'} wegen dan tussen ${zwGewicht(r[1])} en ${zwGewicht(r[3])}.${n > 1 ? ` Bij een zwangerschap van één baby is het gemiddelde ${zwGewicht(eenling(r[0]))}.` : ''} ${n > 1 ? 'De cijfers voor een ' + MEERLING[n].toLowerCase() + ' komen' : 'Dit is een gemiddelde'} uit ${ref.bron}${n > 1 ? ' en zijn' : ','} geen meting van jullie ${n > 1 ? 'baby’s' : 'baby'}.`
             + (week > r[0] ? ` Na ${r[0]} weken zijn er geen cijfers.` : ''))]
-      : n > 1 && week >= EFW[0][0] ? [h('small', { class:'muted' }, `Gemiddeld bij ${week} weken, bij één baby`), h('strong', { style:'display:block;font-size:1.4rem' }, `ongeveer ${zwGewicht(eenling(week))}`),
-          h('p', { class:'note', style:'margin-top:2px' }, `Voor een ${MEERLING[n].toLowerCase()} zijn er cijfers vanaf ${ref.rows[0][0]} weken. Tot dan zie je die van één baby: de meeste wegen nu tussen ${zwGewicht(EFW.find(q => q[0] === week)[1])} en ${zwGewicht(EFW.find(q => q[0] === week)[3])}. Bij ${ref.rows[0][0]} weken is het verschil in gemiddelde nog klein: ${fmtNum(ref.rows[0][2], 0)} gram bij een ${MEERLING[n].toLowerCase()} en ${fmtNum(eenling(ref.rows[0][0]), 0)} gram bij één baby.`)]
-      : h('p', { class:'muted', style:'margin:0' }, `Vanaf ${(n > 1 ? EFW : ref.rows)[0][0]} weken zie je hier hoe zwaar een baby gemiddeld is.`),
+      : h('p', { class:'muted', style:'margin:0' }, `Vanaf ${ref.rows[0][0]} weken zie je hier hoe zwaar een baby${n > 1 ? ` van een ${MEERLING[n].toLowerCase()}` : ''} gemiddeld is.`),
     echoGrafiek(echos),
     lijst.length ? h('ul', { class:'list', style:'margin-top:10px' }, lijst.map(e => h('li', { onclick:() => openEcho(e) }, h('span', { class:'ico' }, '⚖️'),
       h('div', { class:'txt' }, h('div', {}, `${n > 1 ? zwWie(e.details?.kind || 0) + ': ' : 'Groeiecho: '}geschat op ${fmtNum(e.waarde, 0)} gram`),
