@@ -62,7 +62,7 @@ test('demo laat zien dat ongebruikte knoppen naar Meer gaan en terugkomen', asyn
   const kies = naam => page.locator('#babybar button', { hasText: naam }).click();
   expect(await knoppen()).toEqual(['borst', 'fles', 'plas', 'poep', 'slaap', 'kolven', 'temp']);
   await kies('Saar');
-  expect(await knoppen()).toEqual(['fles', 'kolven', 'medicijn']);
+  expect(await knoppen()).toEqual(['fles', 'kolven', 'hapje', 'medicijn']);
   await expect(page.locator('.stats')).not.toContainText('Slaap');
   await expect(page.locator('.stats')).not.toContainText('Luiers');
   await kies('Mees');

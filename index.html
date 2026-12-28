@@ -115,6 +115,8 @@
   .weeoordeel { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; font-size:.95rem; } .weeoordeel p { margin:0 0 8px; } .weeoordeel p:last-child { margin:8px 0 0; }
   #bevaltijdlijn { margin-top:4px; }
   .tikrij { display:grid; gap:6px; margin-top:6px; } .tikrij button { min-width:0; min-height:46px; padding:0; font-size:1.05rem; } .tikrij button.aan, [data-theme] .tikrij button.aan { background:var(--accent); color:var(--card); }
+  .tikrij.woorden { grid-template-columns:repeat(3,1fr); } .tikrij.woorden button { font-size:.85rem; padding:4px; line-height:1.2; }
+  .hapjerij { cursor:pointer; } .meervelden summary { cursor:pointer; padding:8px 0; font-size:.9rem; color:var(--muted); }
   .cms { display:grid; } #bevaltijdlijn .cms button { text-align:left; padding:4px 0; font-weight:normal; font-size:.9rem; color:var(--text); min-height:36px; }
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
   .fasen i { display:block; height:8px; border-radius:4px; background:var(--accent-soft); margin-bottom:5px; } .fasen .nu i, .fasen .klaar i { background:var(--accent); } #bevaltijdlijn .fasen .gekozen { color:var(--text); font-weight:600; } .fasen .gekozen i { box-shadow:0 0 0 1.5px var(--accent); }
@@ -463,6 +465,7 @@ const TYPES = {
   plas:    { label:'Plas',    icon:'💧', eenheid:'' },
   poep:    { label:'Poep',    icon:'💩', eenheid:'' },
   slaap:   { label:'Slaap',   icon:'😴', eenheid:'min' },
+  hapje:   { label:'Hapje',   icon:'🥄', eenheid:'' },
   spugen:  { label:'Spugen',  icon:'💦', eenheid:'' },
   temp:    { label:'Temp.',   icon:'🌡️', eenheid:'°C' },
   medicijn:{ label:'Medicijn', icon:'💉', eenheid:'' },
@@ -485,7 +488,7 @@ const TYPES = {
   klacht:  { label:'Klacht',  icon:'🤒', eenheid:'' },
 };
 // Knoppen in het blok "Registreren" (de rest heeft een eigen plek)
-const QUICK = ['borst','fles','plas','poep','slaap','spugen','temp','medicijn','gewicht','lengte','hoofdomtrek','notitie'];
+const QUICK = ['borst','fles','plas','poep','slaap','hapje','spugen','temp','medicijn','gewicht','lengte','hoofdomtrek','notitie'];
 
 // Nederlandse groeireferentie 0-2 jaar: TNO, Vijfde Landelijke Groeistudie (2009).
 // Schönbeck Y, et al. PLoS ONE 2011;6(11):e27608. LMS-waarden via github.com/growthcharts/nlreferences.
@@ -1751,6 +1754,7 @@ function describe(e) {
     case 'vaccinatie':return `Vaccinatie${d.label ? ' ' + d.label : ''}${d.vaccins && d.vaccins !== d.label ? ' · ' + d.vaccins : ''}`;
     case 'mijlpaal':return `${d.icon || '⭐'} ${d.label || 'Mijlpaal'}`;
     case 'slaap':   return e.status === 'lopend' ? 'Slaapt · loopt' : `Slaap ${dur(num(w) * 6e4)}`;
+    case 'hapje':   return `Hapje ${d.wat || ''}${d.reactie ? ` · reactie: ${hapjeReactie(e)}` : ''}`;
     case 'spugen':  return 'Gespuugd' + (d.hoeveel ? ' · ' + d.hoeveel : '');
     case 'medicijn':return `${e.babyId === 'moeder' ? 'Moeder: ' : ''}${d.naam || 'Medicijn'}${d.dosis ? ' ' + d.dosis : ''}`;
     case 'herstel': return 'Herstel moeder' + [d.temp && `${fmtNum(d.temp)} °C`, d.pijn !== undefined && d.pijn !== '' && `pijn ${d.pijn}/10`,
@@ -1808,7 +1812,7 @@ function signals(id = S.babyId) {
   const spuug = mine.filter(e => e.type === 'spugen' && e.status === 'actief' && now - new Date(e.tijdstip) < 864e5);
   if (spuug.filter(e => e.details?.hoeveel === 'met kracht').length >= 2)
     out.push({ lvl:'warn', txt:'Je baby heeft het afgelopen etmaal meerdere keren met kracht gespuugd. Bespreek dit met je kraamverzorgende, verloskundige of huisarts, zeker als je baby slap is, minder plast of groen spuugt.' });
-  return [...out, ...medSignals(id)];
+  return [...out, ...hapjeSignals(id), ...medSignals(id)];
 }
 
 function babyLine() {
@@ -2232,7 +2236,7 @@ const wegingCard = e => card(null, h('div', { class:'vit' },
 const nogBegin = el => !!el.dataset.begin && el.dataset.begin === el.value.trim();
 const knopLeeft = el => el.isConnected && $('dlg').open;
 
-function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, onder }) {
+function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, onder, meer }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
@@ -2275,6 +2279,17 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
       toon();
       return h('div', { role:'group', 'aria-label':f.label }, h('span', { class:'muted', style:'font-size:.88rem' }, f.label), h('div', { class:'tikrij', style:`grid-template-columns:repeat(${f.tik.length > 7 ? 6 : f.tik.length},1fr)` }, knoppen), el);
     }
+    // tikMeer: [waarde, label]; er kunnen er meer tegelijk aan staan. De waarde is een lijst met komma's
+    if (f.tikMeer) {
+      el.type = 'hidden';
+      const knoppen = f.tikMeer.map(([v, l]) => h('button', { type:'button', class:'secondary', onclick:() => {
+        const nu = lijstje(el.value), bij = !nu.includes(v);
+        el.value = f.tikMeer.map(x => x[0]).filter(x => x === v ? bij : nu.includes(x)).join(', ');
+        f.onTik?.(v, bij); el.dispatchEvent(new Event('input')); } }, l));
+      const toon = () => knoppen.forEach((b, i) => { const aan = lijstje(el.value).includes(f.tikMeer[i][0]); b.classList.toggle('aan', aan); b.setAttribute('aria-pressed', String(aan)); });
+      el.addEventListener('input', toon); toon();
+      return h('div', { role:'group', 'aria-label':f.label }, h('span', { class:'muted', style:'font-size:.88rem' }, f.label), h('div', { class:'tikrij woorden' }, knoppen), el, f.hulp ? f.hulp(el) : null);
+    }
     const lab = f.stap ? h('div', {}, h('span', { class:'muted', style:'font-size:.88rem' }, f.label, f.om ? ` · ${f.om}` : null), h('div', { class:'stapveld' }, stapKnop(-1), el, stapKnop(1)), hint)
       : h('label', {}, f.label, el, f.list?.length ? h('datalist', { id:'dl-' + f.name }, f.list.map(x => h('option', { value:x }))) : null);
     return f.boven || f.aflezen ? h('div', {}, f.boven ? f.boven(el) : null, lab, f.aflezen ? aflezenKnop(f, el) : null) : f.hulp ? h('div', {}, lab, f.hulp(el)) : lab;
@@ -2291,7 +2306,9 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     intro ? h('p', { class:'muted' }, intro) : null,
     actions.length ? h('div', { class:'row' }, actions.map(a =>
       h('button', { type:'button', class:a.cls || '', onclick:async () => { dlg.close(); await run(a.onClick); } }, a.label))) : null,
-    rows.length ? h('div', { class:'fields' }, rows) : null,
+    rows.length ? h('div', { class:'fields' }, rows.filter((_, i) => !fields[i].inMeer),
+      // meer: velden met inMeer staan ingeklapt onder één regel
+      meer ? h('details', { class:'meervelden', open:meer.open || null }, h('summary', {}, meer.kop), h('div', { class:'fields' }, rows.filter((_, i) => fields[i].inMeer))) : null) : null,
     onder ? onder(inputs) : null,
     h('div', { class:'row' },
       onDelete ? h('button', { type:'button', class:'danger', onclick:async () => {
@@ -2480,6 +2497,8 @@ function onQuick(type, opts = {}) {
       });
     }
 
+    case 'hapje': return openHapje();
+
     case 'spugen': return openForm({
       title:'💦 Spugen',
       fields:[
@@ -2580,6 +2599,7 @@ function onQuick(type, opts = {}) {
 
 function openEdit(e) {
   if (e.type === 'weging') return wegenNa(e);
+  if (e.type === 'hapje') return openHapje(e);
   if (ZWANGER_TYPES.includes(e.type)) return { wee:openWee, vliezen:openVliezen, ontsluiting:openOntsluiting, echo:openEcho, bloeddruk:openBloeddruk, klacht:openKlacht }[e.type](e);
   const hasValue = !['plas','poep','notitie','vitamine','mijlpaal','vaccinatie','spugen','medicijn','herstel'].includes(e.type);
   const fields = [tijdField(toLocalInput(e.tijdstip))];
@@ -2613,7 +2633,7 @@ function openEdit(e) {
 
 // ================== WEERGAVEN ==================
 function entryRow(e) {
-  const warn = e.type === 'temp' && (num(e.waarde) < num(S.set.tempMin) || num(e.waarde) > num(S.set.tempMax));
+  const warn = e.type === 'temp' && (num(e.waarde) < num(S.set.tempMin) || num(e.waarde) > num(S.set.tempMax)) || (e.type === 'hapje' && !!e.details?.reactie);
   return h('li', { class:warn ? 'warn' : '', onclick:S.canEdit && e.status !== 'lopend' ? () => openEdit(e) : null },
     h('span', { class:'ico' }, TYPES[e.type]?.icon || '•'),
     h('div', { class:'txt' }, h('div', {}, describe(e)),
@@ -2742,7 +2762,7 @@ function quickMain() {
   const genoeg = recent.length >= 5 && log.some(e => new Date(e.tijdstip).getTime() < nu - 7 * 864e5);
   const dagen = k => new Set(recent.filter(e => e.type === k && new Date(e.tijdstip).getTime() < nu).map(e => new Date(e.tijdstip).toDateString())).size;
   const jong = eersteWeken(S.babyId);
-  return QUICK_ALLE.filter(k => QUICK_BASIS.includes(k)
+  return QUICK_ALLE.filter(k => k === 'hapje' ? hapjeKan() && (hapjeLeeftijd() || recent.some(e => e.type === k)) : QUICK_BASIS.includes(k)
     ? jong || !genoeg || k === 'kolven' || recent.some(e => e.type === k)
     : (jong && k === 'temp') || dagen(k) >= 3);
 }
@@ -2754,7 +2774,7 @@ function laatst(type) {
   if (type === 'slaap') return loopt ? { wat:'slaapt', t }
     : { wat:Date.now() - t - (num(e.waarde) || 0) * 6e4 < 8 * 36e5 && wordtGelogd(['slaap']) ? 'wakker' : null, t:t + (num(e.waarde) || 0) * 6e4 };
   if (loopt) return { wat:'loopt nu', t };
-  return { wat:type === 'borst' ? e.details?.kant : type === 'fles' || type === 'kolven' ? `${fmtNum(e.waarde, 0)} ml` : ['temp', 'gewicht', 'lengte', 'hoofdomtrek'].includes(type) ? `${fmtNum(e.waarde)} ${TYPES[type].eenheid}` : null, t };
+  return { wat:type === 'borst' ? e.details?.kant : type === 'hapje' ? kortWoord(lijstje(e.details?.wat)[0]) : type === 'fles' || type === 'kolven' ? `${fmtNum(e.waarde, 0)} ml` : ['temp', 'gewicht', 'lengte', 'hoofdomtrek'].includes(type) ? `${fmtNum(e.waarde)} ${TYPES[type].eenheid}` : null, t };
 }
 function quickButton(k) {
   const l = laatst(k), ms = l ? Math.max(0, Date.now() - l.t) : 0, lang = ms >= 48 * 36e5;
@@ -2770,7 +2790,7 @@ function openMore() {
   dlg.replaceChildren(h('form', { method:'dialog' },
     h('h2', {}, 'Meer registreren', multi() ? h('span', { class:'badge' }, babyName(S.babyId)) : null),
     h('div', { class:'quick', style:'grid-template-columns:repeat(3,1fr)' },
-      QUICK_ALLE.filter(k => !zichtbaar.includes(k)).map(k => h('button', { type:'button', onclick:() => pick(k) }, h('span', {}, TYPES[k].icon), TYPES[k].label))),
+      QUICK_ALLE.filter(k => !zichtbaar.includes(k) && (k !== 'hapje' || hapjeKan())).map(k => h('button', { type:'button', onclick:() => pick(k) }, h('span', {}, TYPES[k].icon), TYPES[k].label))),
     h('div', { class:'row' }, h('button', { type:'submit', class:'secondary' }, 'Sluiten'))));
   dlg.showModal();
 }
@@ -2879,7 +2899,7 @@ function viewToday() {
   const stat = (k, v, sub, graf) => h('button', { type:'button', class:'stat', title:`Grafiek ${k.toLowerCase()} per dag`, onclick:() => goGraf(graf) },
     h('small', { class:'muted' }, k, ' ›'), h('strong', {}, v), sub ? h('small', { class:'sub' }, sub) : null);
   const borstMin = sum(of('borst')), flesMl = sum(of('fles')), gewogen = sum(of('weging'));
-  const extra = [of('spugen').length ? `${of('spugen').length}× gespuugd` : null, of('medicijn').length ? `${of('medicijn').length}× medicijn` : null].filter(Boolean);
+  const extra = [of('hapje').length ? `${of('hapje').length}× hapje` : null, of('spugen').length ? `${of('spugen').length}× gespuugd` : null, of('medicijn').length ? `${of('medicijn').length}× medicijn` : null].filter(Boolean);
   let luiers = null;
   if (bb.geboortemoment) {
     const d = lifeDay(bb, Date.now());
@@ -3333,10 +3353,10 @@ function chartInfo(b, graf, ref, pts, zOf) {
 
 const GRAFIEKEN = { wgt:'Gewicht', hgt:'Lengte', hdc:'Hoofd', wfh:'Gewicht/lengte' };
 function viewGroei() {
-  const vac = aan('toonVac'), mode = S.groeiMode === 'vaccinatie' && !vac ? 'meting' : S.groeiMode;
-  const seg = h('div', { class:'seg', style:'margin-bottom:0' }, [['meting', 'Metingen'], ['mijlpaal', 'Mijlpalen'], ...(vac ? [['vaccinatie', 'Vaccinaties']] : [])].map(([k, l]) =>
+  const vac = aan('toonVac'), hap = hapjeKan(), mode = (S.groeiMode === 'vaccinatie' && !vac) || (S.groeiMode === 'hapje' && !hap) ? 'meting' : S.groeiMode;
+  const seg = h('div', { class:'seg', style:'margin-bottom:0' }, [['meting', 'Metingen'], ['mijlpaal', 'Mijlpalen'], ...(hap ? [['hapje', 'Hapjes']] : []), ...(vac ? [['vaccinatie', 'Vaccinaties']] : [])].map(([k, l]) =>
     h('button', { class:mode === k ? 'active' : '', onclick:() => { S.groeiMode = k; render(); } }, l)));
-  return [card(null, seg), ...(mode === 'mijlpaal' ? viewMijlpalen() : mode === 'vaccinatie' ? viewVaccinaties() : viewMetingen())];
+  return [card(null, seg), ...(mode === 'mijlpaal' ? viewMijlpalen() : mode === 'hapje' ? viewHapjes() : mode === 'vaccinatie' ? viewVaccinaties() : viewMetingen())];
 }
 function viewMetingen() {
   const b = baby();
@@ -3430,11 +3450,11 @@ function mijlpalenVan(b) {
     .map(e => ({ e, id:e.details?.id, icon:e.details?.icon || '⭐', label:e.details?.label || 'Mijlpaal', tijdstip:e.tijdstip, notitie:e.notitie, door:e.door }));
   return [...saved, ...autoMijlpalen(b)].sort((a, c) => new Date(c.tijdstip) - new Date(a.tijdstip));
 }
-function addMijlpaal(m) {
+function addMijlpaal(m, tijdstip) {
   openForm({
     title:`${m ? m.icon + ' ' + m.label : '⭐ Eigen mijlpaal'}`, submit:'Vastleggen',
     fields:[...(m ? [] : [{ name:'label', label:'Wat is er gebeurd?', type:'text', focus:true, placeholder:'bijv. eerste keer in bad met papa' }]),
-            tijdField(), { name:'notitie', label:'Notitie (optioneel)', type:'textarea' }],
+            tijdField(tijdstip && toLocalInput(tijdstip)), { name:'notitie', label:'Notitie (optioneel)', type:'textarea' }],
     onSubmit:async v => {
       const label = m ? m.label : v.label;
       if (!label) return invalid('Beschrijf de mijlpaal.');
@@ -3478,6 +3498,161 @@ function mijlpaalCard(b) {
   return card(null, recent.map(m => h('div', { class:'safe', style:'margin:4px 0' }, h('span', { class:'ms-ico' }, '🎉'),
     h('div', { style:'flex:1' }, h('strong', {}, `${b.naam || 'Je baby'}: ${m.label.charAt(0).toLowerCase() + m.label.slice(1)}!`), h('p', { class:'muted', style:'margin:2px 0 0' }, m.notitie || fmtDay(m.tijdstip))),
     h('button', { class:'link', style:'padding:0 4px;font-size:1.2rem;line-height:1;color:var(--muted)', 'aria-label':'Melding sluiten', title:'Sluiten', onclick:() => sluit(m) }, '✕'))));
+}
+
+// ================== HAPJES EN ALLERGENEN ==================
+// Wat de baby at, wanneer, en een eventuele reactie. details: { wat, allergenen, smaak, reactie }, lijsten met komma's zodat
+// ze ook in de Google Sheet leesbaar zijn. Alleen feiten; het advies staat ingeklapt met de bron erbij.
+// Bronnen, nagekeken op 28 december 2026: Voedingscentrum (De eerste hapjes 2026; Niet eten tot 1 jaar) en Thuisarts (allergische reactie).
+const HAPJE_BRON = 'https://webshop.voedingscentrum.nl/wp-content/uploads/2018/09/De-eerste-hapjes-2026.pdf';
+const HAPJE_112 = 'https://www.thuisarts.nl/allergie/mijn-kind-heeft-voor-eerst-ernstige-allergische-reactie';
+const lijstje = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean);
+const kortWoord = t => t && t.length > 11 ? t.slice(0, 10).trim() + '…' : t || null;
+// [id, naam, herkennen in de naam van het hapje]. Geen lookbehind: daar start de app op oudere iPhones niet mee
+const ALLERGENEN = [
+  ['pinda', 'Pinda', /pinda|sat[eé]/],
+  ['ei', 'Ei', /\bei\b|\beitje|\beieren|roerei|omelet|pannenkoek/],
+  ['melk', 'Melk', /melk|yoghurt|kwark|kaas|zuivel|\bvla\b|boter\b|pannenkoek/],
+  ['gluten', 'Gluten', /brood|boterham|pasta|macaroni|spaghetti|tarwe|couscous|bulgur|cracker|beschuit|toast|haver|spelt|gerst|rogge|griesmeel|wrap|koekje|pannenkoek/],
+  ['noten', 'Noten', /noot|noten|amandel|cashew|pistache|pecan/],
+  ['vis', 'Vis', /\bvis|zalm|kabeljauw|tonijn|koolvis|makreel|forel|haring|sardien|schelvis/],
+  ['schaaldieren', 'Schaal- en schelpdieren', /garna|krab|kreeft|mossel|oester/],
+  ['soja', 'Soja', /soja|tofu|tempe/],
+  ['sesam', 'Sesam', /sesam|tahin|hummus|humus/],
+];
+// Woorden waarin een allergeen lijkt te zitten dat er niet in zit
+function herkenAllergenen(wat) {
+  const t = String(wat || '').toLowerCase().replace(/pinda(kaas|pasta|boter|noot|noten)/g, 'pinda').replace(/kokosnoot|nootmuskaat|muskaatnoot|boternoot/g, '')
+    .replace(/(kokos|amandel|cashew|haver|rijst|soja|moeder|borst)(melk|drink|yoghurt|kwark)/g, '$1').replace(/(noten|noot|amandel|cashew|sesam|tomaten)(pasta|boter)/g, '$1');
+  return ALLERGENEN.filter(a => a[2].test(t)).map(a => a[0]);
+}
+const allergeenNaam = id => ALLERGENEN.find(a => a[0] === id)?.[1] || id;
+const allergeenNamen = e => lijstje(e.details?.allergenen).map(allergeenNaam).join(', ');
+const REACTIES = [['vlekken', 'Rode vlekken of bulten'], ['overgeven', 'Overgeven'], ['diarree', 'Diarree'],
+  ['dik', 'Dikke lippen, tong of keel'], ['benauwd', 'Benauwd, hees of hoesten'], ['suf', 'Suf, bleek of slap'], ['anders', 'Iets anders']];
+const REACTIE_112 = ['dik', 'benauwd', 'suf'];
+const ernstig = reactie => lijstje(reactie).some(x => REACTIE_112.includes(x));
+const hapjeReactie = e => lijstje(e.details?.reactie).map(x => (REACTIES.find(r => r[0] === x)?.[1] || x).toLowerCase()).join('; ');
+const TEKST_112 = 'Bel direct 112 en blijf bij je kind.';
+const TEKST_REACTIE = 'Komen de klachten plotseling, of wordt je kind benauwd, hees, suf of slap? Bel 112. Komen ze langzaam en zijn ze niet zo erg? Bel je huisarts of huisartsenpost. Geef dit hapje niet opnieuw voordat je dat hebt overlegd.';
+
+const hapjesVan = (id = S.babyId) => forBaby(id).filter(e => e.type === 'hapje' && e.status === 'actief');
+// Vanaf 4 maanden te kiezen, of eerder als er al een hapje staat; van 4 tot 8 maanden altijd een knop op Vandaag, daarna zolang je het bijhoudt
+const naMaanden = (b, n) => !!b.geboortemoment && Date.now() >= opMaand(b.geboortemoment, n).getTime();
+const hapjeKan = (b = baby()) => !!b.babyId && (!b.geboortemoment || naMaanden(b, 4) || hapjesVan(b.babyId).length > 0);
+const hapjeLeeftijd = (b = baby()) => naMaanden(b, 4) && !naMaanden(b, 8);
+const HAPJES_BASIS = ['Wortel', 'Bloemkool', 'Broccoli', 'Sperziebonen', 'Pompoen', 'Courgette', 'Zoete aardappel', 'Avocado', 'Banaan', 'Peer', 'Appel', 'Pindakaas', 'Ei', 'Brood', 'Yoghurt', 'Zalm'];
+// Per hapje: hoe vaak, eerste en laatste keer; het nieuwste bovenaan
+function hapjesPerSoort(list) {
+  const m = new Map();
+  for (const e of list) for (const naam of new Set(lijstje(e.details?.wat).map(x => x.toLowerCase()))) {
+    if (!m.has(naam)) m.set(naam, { naam:naam.charAt(0).toUpperCase() + naam.slice(1), lijst:[] });
+    m.get(naam).lijst.push(e);
+  }
+  return [...m.values()];
+}
+function hapjeSignals(id) {
+  const e = hapjesVan(id).find(x => x.details?.reactie && Date.now() - new Date(x.tijdstip) < 864e5);
+  if (!e) return [];
+  const kop = `Reactie na ${e.details.wat} (${ago(e.tijdstip)}): ${hapjeReactie(e)}. `;
+  return [ernstig(e.details.reactie) ? { lvl:'danger', txt:`${kop}Zijn de klachten er nog? ${TEKST_112}` } : { lvl:'warn', txt:kop + TEKST_REACTIE }];
+}
+function openHapje(e) {
+  const d = e?.details || {}, b = S.babies.find(x => x.babyId === (e?.babyId || S.babyId)) || {}, eerder = hapjesVan(b.babyId).filter(x => x.id !== e?.id);
+  // Wat iemand zelf aan- of uitzet, blijft zo; de rest volgt de naam van het hapje
+  const hand = new Set(e ? ALLERGENEN.map(a => a[0]) : []);
+  // Meldingen staan direct onder het veld waar ze over gaan, zodat 112 niet onder aan het formulier wegvalt
+  const meerKop = h('span', {}), bijWat = h('div', { role:'status' }), bijReactie = h('div', { role:'status' });
+  const meld = (el, out) => { const nieuw = out.map(([lvl, txt]) => h('div', { class:`signal ${lvl}`, style:'margin:8px 0 0' }, txt));
+    if (el.textContent !== nieuw.map(x => x.textContent).join('')) el.replaceChildren(...nieuw); };
+  const kijk = inputs => {
+    const wat = lijstje(inputs.wat.value).map(x => x.toLowerCase()), al = lijstje(inputs.allergenen.value), reactie = inputs.reactie.value;
+    const t = new Date(fromLocalInput(inputs.tijdstip.value)), out = [];
+    meerKop.textContent = `Reactie of allergenen${al.length ? ` (${al.map(a => allergeenNaam(a).toLowerCase()).join(', ')})` : ''}`;
+    meld(bijReactie, !reactie || Date.now() - t >= 864e5 ? [] : [ernstig(reactie) ? ['danger', TEKST_112] : ['warn', TEKST_REACTIE]]);
+    const vorige = eerder.find(x => x.details?.reactie && (lijstje(x.details.wat).some(w => wat.includes(w.toLowerCase())) || lijstje(x.details.allergenen).some(a => al.includes(a))));
+    if (vorige) out.push(['warn', `Let op: op ${shortD(vorige.tijdstip)} was er een reactie na ${vorige.details.wat} (${hapjeReactie(vorige)}).`]);
+    if (/honing(?!meloen)/.test(wat.join()) && !naMaanden(b, 12)) out.push(['warn', 'Het Voedingscentrum raadt honing af tot 1 jaar. Er kan een bacterie in zitten waar baby’s erg ziek van worden.']);
+    meld(bijWat, out);
+  };
+  let velden;
+  const bij = () => kijk(velden);
+  velden = openForm({
+    title:e ? '🥄 Hapje bewerken' : '🥄 Hapje', intro:e ? `Ingevoerd door ${e.door || 'onbekend'}` : null,
+    fields:[
+      { name:'wat', label:'Wat? Meer dingen? Zet er een komma tussen', type:'text', focus:!e, hulp:() => bijWat, value:d.wat || '', placeholder:'bijv. wortel, pindakaas',
+        list:[...new Set([...hapjesPerSoort(eerder).map(x => x.naam), ...HAPJES_BASIS])],
+        onInput:(v, inputs) => {
+          const herkend = herkenAllergenen(v), nu = lijstje(inputs.allergenen.value);
+          inputs.allergenen.value = ALLERGENEN.map(a => a[0]).filter(a => (hand.has(a) ? nu : herkend).includes(a)).join(', ');
+          inputs.allergenen.dispatchEvent(new Event('input'));
+        } },
+      { name:'smaak', label:'Hoe vond je baby het? (optioneel)', tik:['Lekker', 'Ging wel', 'Niet lekker'], value:d.smaak || '' },
+      { ...tijdField(e ? toLocalInput(e.tijdstip) : undefined), onInput:bij },
+      { name:'notitie', label:'Notitie (optioneel)', type:'text', value:e?.notitie || '' },
+      { name:'reactie', inMeer:true, label:'Reactie gezien?', tikMeer:REACTIES, hulp:() => bijReactie, value:d.reactie || '', onInput:bij },
+      { name:'allergenen', inMeer:true, label:'Allergenen, herkend aan de naam. Kijk zelf mee', tikMeer:ALLERGENEN.map(a => [a[0], a[1].replace('schelpdieren', 'schelp\u00addieren')]), value:d.allergenen || '', onTik:a => hand.add(a), onInput:bij },
+    ],
+    meer:{ kop:meerKop, open:!!e },
+    onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
+    onSubmit:async v => {
+      const wat = lijstje(v.wat).join(', ');
+      if (!wat) return invalid('Vul in wat je baby at.');
+      const details = { wat };
+      for (const k of ['allergenen', 'smaak', 'reactie']) if (v[k]) details[k] = v[k];
+      const tijdstip = fromLocalInput(v.tijdstip);
+      if (e) {
+        const changes = {};
+        if (toLocalInput(tijdstip) !== toLocalInput(e.tijdstip)) changes.tijdstip = tijdstip;
+        if (['wat', 'allergenen', 'smaak', 'reactie'].some(k => (details[k] || '') !== (d[k] || ''))) changes.details = details;
+        if (v.notitie !== (e.notitie || '')) changes.notitie = v.notitie;
+        await editEntry(e, changes);
+        if (Object.keys(changes).length) toast('Wijziging opgeslagen');
+        return;
+      }
+      const m = !eerder.length && !forBaby().some(x => x.type === 'mijlpaal' && x.details?.id === 'hapje') && MIJLPALEN.find(x => x.id === 'hapje');
+      await addEntry('hapje', { details, notitie:v.notitie, tijdstip });
+      toast(`🥄 Hapje opgeslagen${multi() ? ' voor ' + babyName(S.babyId) : ''}`, m ? { label:'Ook als mijlpaal', onClick:() => addMijlpaal(m, tijdstip) }
+        : { label:'Alle hapjes', onClick:() => { S.groeiMode = 'hapje'; goTo('groei'); } });
+    },
+  });
+  kijk(velden);
+}
+function openHapjeLijst(naam, list) {
+  const dlg = $('dlg');
+  dlg.replaceChildren(h('form', { method:'dialog' }, h('h2', {}, `🥄 ${naam}`, multi() ? h('span', { class:'badge' }, babyName(S.babyId)) : null), perDag(list),
+    h('div', { class:'row' }, h('button', { type:'submit', class:'secondary' }, 'Sluiten'))));
+  if (!dlg.open) dlg.showModal();
+}
+function viewHapjes() {
+  const b = baby(), list = hapjesVan(), soorten = hapjesPerSoort(list), alles = S.hapjesAlles, extern = (url, t) => h('a', { href:url, target:'_blank', rel:'noopener' }, t);
+  const dag = t => new Date(t).toLocaleDateString('nl-NL', { day:'numeric', month:'short' });
+  const keren = l => `${l.length}× · ${l.length > 1 ? `eerst ${dag(l[l.length - 1].tijdstip)}, laatst ${dag(l[0].tijdstip)}` : dag(l[0].tijdstip)}`;
+  const metAllergeen = id => list.filter(e => lijstje(e.details?.allergenen).includes(id)), nogNiet = ALLERGENEN.filter(a => !metAllergeen(a[0]).length).map(a => a[1].toLowerCase());
+  const kunst = forBaby().some(e => e.type === 'fles' && e.details?.soort === 'kunstvoeding');
+  const rij = (naam, l) => {
+    const reactie = l.find(e => e.details?.reactie), smaak = l.find(e => e.details?.smaak)?.details.smaak, tekst = [h('div', {}, h('strong', {}, naam), h('small', { class:'muted', style:'display:block' }, keren(l))),
+      reactie ? h('span', { class:'badge', style:'background:var(--warn-bg);flex:none' }, '⚠️ Reactie') : smaak ? h('small', { class:'muted', style:'flex:none' }, smaak) : null];
+    return h('div', { class:'vit hapjerij', role:'button', tabindex:'0', onclick:() => openHapjeLijst(naam, l), onkeydown:ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openHapjeLijst(naam, l); } } }, tekst);
+  };
+  return [
+    card(multi() ? `Hapjes · ${b.naam}` : 'Hapjes',
+      S.canEdit ? h('button', { style:'width:100%;margin-bottom:10px', onclick:() => openHapje() }, '🥄 Hapje toevoegen') : null,
+      soorten.length ? [h('p', { style:'margin:0 0 4px' }, `${soorten.length} ${soorten.length === 1 ? 'soort' : 'verschillende soorten'} geprobeerd`), (alles ? soorten : soorten.slice(0, 8)).map(x => rij(x.naam, x.lijst)),
+        soorten.length > 8 ? h('button', { class:'link', onclick:() => { S.hapjesAlles = !alles; render(); } }, alles ? 'Minder tonen' : `Alle ${soorten.length} tonen`) : null]
+        : h('p', { class:'muted' }, 'Nog geen hapjes. Schrijf op wat je baby proefde, dan zie je hier wat er al geweest is.')),
+    fold('Allergenen en reacties', false,
+      ALLERGENEN.map(([id, naam]) => [naam, metAllergeen(id)]).filter(x => x[1].length).map(([naam, l]) => rij(naam, l)),
+      nogNiet.length ? h('p', { class:'note' }, `Nog niet geregistreerd: ${nogNiet.join(', ')}.`, nogNiet.includes('melk') && kunst ? ' Melk zit wel in de meeste kunstvoeding.' : '') : null,
+      h('h3', { style:'text-transform:none' }, 'Pinda en ei'), h('ul', { class:'tips' },
+        h('li', {}, 'Het advies is om pinda en ei vóór 8 maanden te geven, en daarna elke week. Dat verkleint de kans op een voedselallergie.'),
+        h('li', {}, 'Heeft je baby ernstig eczeem of al een voedselallergie? Dan is het advies vóór 6 maanden, maar overleg eerst met je arts.'),
+        h('li', {}, 'Geef pindakaas zonder stukjes, en ei dat helemaal gaar is.')),
+      h('p', { class:'note' }, 'Hoeveel je geeft staat in ', extern(HAPJE_BRON, 'De eerste hapjes, Voedingscentrum'), '.'),
+      h('h3', { style:'text-transform:none' }, 'Een allergische reactie herkennen'),
+      h('p', {}, 'De klachten komen meestal binnen een paar minuten, en bijna altijd binnen 2 uur: rode vlekken of bulten, overgeven, diarree, benauwd of piepend ademen, hoesten, een hese stem, een dikke tong of keel, bleek en suf worden.'),
+      h('p', {}, TEKST_REACTIE), h('p', { class:'note' }, 'Bron: ', extern(HAPJE_112, 'Thuisarts'), '. Een reactie in de lijst betekent niet dat je baby allergisch is; dat stelt een arts vast.')),
+  ];
 }
 
 // ================== VACCINATIES (RIJKSVACCINATIEPROGRAMMA) ==================
@@ -3701,6 +3876,7 @@ function handoverLines(d) {
     if (x.lastB) L.push(`🤱 Laatste kant: ${x.lastB.details.kant} → volgende keer ${x.lastB.details.kant === 'links' ? 'rechts' : 'links'}`);
     L.push(`💧 ${st.plas} plasluier${st.plas === 1 ? '' : 's'} · 💩 ${st.poep} poepluier${st.poep === 1 ? '' : 's'}`);
     if (st.slaapMin) L.push(`😴 ${dur(st.slaapMin * 6e4)} geslapen`);
+    for (const e of x.act.filter(e => e.type === 'hapje')) L.push(`🥄 ${fmtTime(e.tijdstip)} ${describe(e)}`);
     if (st.spugen) L.push(`💦 ${st.spugen}× gespuugd`);
     for (const e of x.act.filter(e => e.type === 'medicijn')) L.push(`💉 ${fmtTime(e.tijdstip)} ${describe(e)}`);
     if (x.temp) L.push(`🌡️ Temperatuur ${fmtNum(x.temp.waarde)} °C om ${fmtTime(x.temp.tijdstip)}`);
@@ -3834,6 +4010,8 @@ function printReport(days, wie) {
     html += '<h2>Voedingen</h2>' + table(['Moment', 'Voeding', 'Door'], inPer.filter(e => e.type === 'borst' || e.type === 'fles' || (e.type === 'weging' && e.details?.na)).map(e => [esc(dt(e.tijdstip)), esc(describe(e)), esc(e.door)]));
     const meds = inPer.filter(e => e.type === 'medicijn');
     if (meds.length) html += '<h2>Medicijnen</h2>' + table(['Moment', 'Medicijn', 'Door'], meds.map(e => [esc(dt(e.tijdstip)), esc(describe(e)), esc(e.door)]));
+    const hap = inPer.filter(e => e.type === 'hapje');
+    if (hap.length) html += '<h2>Hapjes</h2>' + table(['Moment', 'Hapje', 'Allergenen', 'Reactie'], hap.map(e => [esc(dt(e.tijdstip)), esc(e.details?.wat || ''), esc(allergeenNamen(e) || '–'), esc(hapjeReactie(e) || '–')]));
     const spuug = inPer.filter(e => e.type === 'spugen');
     if (spuug.length) html += '<h2>Spugen</h2>' + table(['Moment', 'Hoeveel', 'Notitie'], spuug.map(e => [esc(dt(e.tijdstip)), esc(e.details?.hoeveel || ''), esc(e.notitie || '')]));
     const ms = mijlpalenVan(b).filter(m => new Date(m.tijdstip).getTime() >= from);

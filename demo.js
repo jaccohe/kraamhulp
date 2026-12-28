@@ -127,6 +127,12 @@ function demoGegevens() {
     if (m) zet(op(profielen[b].oud - d, u, 30), babies[b].babyId, 'mijlpaal', '', { id:m.id, label:m.label, icon:m.icon }, { notitie });
   }
 
+  // Eerste hapjes van Saar, met pinda en ei. [dagen geleden, uur, wat, allergenen, smaak, notitie]
+  for (const [n, u, wat, allergenen, smaak, notitie = ''] of [
+    [6, 12, 'Wortel', '', 'Ging wel', 'Vooral op de slab'], [5, 12, 'Wortel', '', 'Lekker'], [4, 12, 'Bloemkool', '', 'Niet lekker', 'Trok een vies gezicht'],
+    [3, 9, 'Banaan, pindakaas', 'pinda', 'Lekker', 'Een klein beetje, zonder stukjes'], [2, 12, 'Broccoli', '', 'Ging wel'], [1, 12, 'Wortel, ei', 'ei', 'Lekker', 'Goed gaar gekookt'],
+  ]) zet(op(n, u, 35), 'demo-c', 'hapje', '', { wat, ...(allergenen ? { allergenen } : {}), smaak }, { notitie });
+
   // Vaccinaties: wat volgens het schema al is geweest, een paar dagen na het begin van de periode en altijd overdag
   babies.forEach((b, nr) => {
     for (const m of vacMomenten(b)) {
