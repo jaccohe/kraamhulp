@@ -282,3 +282,10 @@ test('snelkoppeling Demo op het app-icoon opent de demo en laat het eigen logboe
   await expect(page.locator('#banner')).toBeHidden();
   expect(await eigen()).toBe(eerst);
 });
+
+test('groei met echo’s: de sprong bij een te vroege geboorte wordt uitgelegd', async ({ page }) => {
+  await openApp(page, {}); await page.goto('/?demo');
+  await naarTab(page, 'groei');
+  await page.getByRole('button', { name: 'Met echo’s' }).click();
+  await expect(page.locator('.echogroei')).toContainText('Die is bij een te vroeg geboren baby groter');
+});
