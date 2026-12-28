@@ -289,5 +289,6 @@ test('groei met echo’s: de sprong bij een te vroege geboorte wordt uitgelegd',
   await page.getByRole('button', { name: 'Met echo’s' }).click();
   await expect(page.locator('.echogroei')).toContainText('Die is bij een te vroeg geboren baby groter');
   await expect(page.locator('.echogroei .g-open')).toHaveCount(8);
-  await expect(page.locator('.echogroei')).toContainText('bij de laatste 12% onder het gemiddelde');
+  await expect(page.locator('.echogroei')).toContainText('groeicurve van de WHO voor meisjes');
+  await expect(page.locator('.echogroei')).toContainText('bij de laatste 8% onder het gemiddelde');
 });

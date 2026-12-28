@@ -317,10 +317,10 @@ test('groeigrafiek van de groeiecho’s: vanaf de eerste echo, met gemiddelde bi
   await page.evaluate(l => { S.set.zwAantal = '3'; S.log = l.sort(byTimeDesc); render(); }, [echo(6, 1300, 0), echo(6, 1290, 1), echo(6, 1280, 2), echo(2, 1900, 0), echo(2, 1890, 1), echo(2, 1880, 2)]);
   await expect(g.locator('.g-baby')).toHaveCount(3);
   await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
-  await expect(g.locator('.legend')).toContainText('Gemiddeld (drielingen)');
+  await expect(g.locator('.legend')).toContainText('Gemiddelde drieling');
   // ter vergelijking de lijn van één baby, in dezelfde weken
   await expect(g.locator('.g-een')).toHaveCount(1);
-  await expect(g.locator('.legend')).toContainText('Gemiddeld (één baby)');
+  await expect(g.locator('.legend')).toContainText('Gemiddelde van één baby');
   await g.locator('.g-dot').last().click({ force:true });   // de stippen van deze echo liggen op elkaar; elke stip hoort bij week 34
   await expect(g.locator('.readout')).toContainText('9% onder het gemiddelde van een drieling (2.077 gram), 20% onder dat van één baby (2.377 gram)');
   const y = await g.locator('.g-naam').evaluateAll(l => l.map(t => +t.getAttribute('y')).sort((a, b) => a - b));
@@ -368,7 +368,7 @@ test('verwachte lijn past bij het aantal baby’s', async ({ page }) => {
   // één baby: P50 gelijk aan de gepubliceerde tabel van Hadlock
   expect(await page.evaluate(() => [20, 28, 36, 40].map(w => EFW.find(r => r[0] === w)[2]))).toEqual([331, 1210, 2813, 3619]);
   // alle reeksen lopen op, met P10 < P50 < P90
-  expect(await page.evaluate(() => [EFW, EFW_EIGEN, EFW_GEDEELD, EFW_DRIE, EFW_DRIE_EIGEN, EFW_DRIE_GEDEELD].every(t => t.every((r, i) => r[1] < r[2] && r[2] < r[3] && (!i || (r[0] === t[i - 1][0] + 1 && r[2] > t[i - 1][2])))))).toBe(true);
+  expect(await page.evaluate(() => [EFW, EFW_WHO.v, EFW_WHO.m, EFW_EIGEN, EFW_GEDEELD, EFW_DRIE, EFW_DRIE_EIGEN, EFW_DRIE_GEDEELD].every(t => t.every((r, i) => r[1] < r[2] && r[2] < r[3] && (!i || (r[0] === t[i - 1][0] + 1 && r[2] > t[i - 1][2])))))).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -764,8 +764,8 @@ test('tikken op een baby in de grafiek maakt de andere vager, nog eens tikken ni
   const vaag = () => g.evaluate(el => [...new Set([...el.querySelectorAll('.vaag')].map(x => x.dataset.baby))].sort().join());
   await stip.click({ force: true });
   expect(await vaag()).toBe('1,2');
-  // lijn, twee stippen, naam en legenda van baby B en C
-  await expect(g.locator('.vaag')).toHaveCount(10);
+  // lijn, eigen lijn, twee stippen, naam en legenda van baby B en C
+  await expect(g.locator('.vaag')).toHaveCount(12);
   await expect(g.locator('.g-read')).toContainText('Baby A');
   await stip.click({ force: true });
   expect(await vaag()).toBe('');
@@ -799,8 +799,65 @@ test('drieling: de lijn past zich aan of er een placenta wordt gedeeld', async (
   await expect(page.locator('#view')).not.toContainText('Weet je of er baby’s een placenta delen?');
   await kies('Twee of drie baby’s delen een placenta');
   expect(await p50()).toEqual([291, 364, 2051]);
-  await expect(groei.locator('.legend')).toContainText('Gemiddeld (drielingen, gedeelde placenta)');
+  await expect(groei.locator('.legend')).toContainText('Gemiddelde drieling, gedeelde placenta');
   await expect(groei).toContainText('aangepast voor een gedeelde placenta met een tweede onderzoek');
   await expect(page.locator('#view')).toContainText('Vaak elke 2 weken, omdat er baby’s een placenta delen');
+  expect(errors).toEqual([]);
+});
+
+test('één baby met bekend geslacht: lijn van de WHO, met Hadlock gestippeld; een meelezer ziet dat niet', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 28, set: { zwGeslacht: 'v' }, log: [zw('echo', 7 * 1440, 2400, { kind: 0 })] }));   // echo bij 35 weken
+  const groei = kaart(page, 'Groei'), legenda = groei.locator('.legend');
+  // tabel 14 en 15; volgens de tekst van het artikel is een meisje bij 37 weken 84 gram lichter
+  expect(await page.evaluate(() => ['v', 'm'].map(g => EFW_WHO[g].find(r => r[0] === 37)))).toEqual([[37, 2493, 2917, 3357], [37, 2591, 3001, 3432]]);
+  await expect(groei).toContainText('groeicurve van de WHO voor meisjes');
+  await expect(legenda).toContainText('Gemiddeld meisje');
+  // Hadlock staat uit tot je erop tikt
+  await expect(groei.locator('.g-een')).toBeHidden();
+  await groei.locator('.g-dot').click();
+  await expect(groei.locator('.readout')).not.toContainText('Hadlock');
+  await legenda.getByRole('button', { name: /Hadlock/ }).click();
+  await expect(groei.locator('.g-een')).not.toHaveClass(/uit/);
+  await groei.locator('.g-dot').click();
+  await expect(groei.locator('.readout')).toContainText('3% onder het gemiddelde (2.481 gram), 8% onder dat van Hadlock (2.595 gram)');
+  await page.evaluate(() => { S.set.zwGeslacht = 'm'; render(); });
+  await expect(legenda).toContainText('Gemiddelde jongen');
+  await page.evaluate(() => { S.canEdit = false; render(); });
+  await expect(page.locator('#view')).not.toContainText(/jongen|WHO/);
+  expect(await page.evaluate(() => zwRef().naam)).toBe('Gemiddelde baby');
+  await page.evaluate(() => { S.canEdit = true; S.set.zwGeslacht = ''; render(); });
+  await expect(legenda).toContainText('Gemiddelde baby');
+  await expect(groei.locator('.g-een')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('plek en eigen lijn: volgt, afbuigen pas na twee echo’s, en langzaam achterblijven valt op', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 28, set: { zwGeslacht: 'v' } }));
+  // stand bij een reeks plekken (SD) om de 3 weken vanaf week 20
+  const stand = (zs, stap = 3) => page.evaluate(([zs, stap]) => { const rij = EFW_WHO.v;
+    return eigenLijn(zs.map((z, i) => ({ x: 20 + i * stap, y: gewichtOp(rijOp(rij, 20 + i * stap), z) })), rij).stand; }, [zs, stap]);
+  expect(await stand([0.3])).toBe('wacht');
+  expect(await stand([0.3, -1], 1)).toBe('wacht');   // te kort na elkaar
+  expect(await stand([-1.5, -1.4, -1.6])).toBe('volgt');   // klein, maar op de eigen lijn
+  expect(await stand([0, -0.8])).toBe('lager');
+  expect(await stand([0, -0.8, 0.1])).toBe('volgt');
+  expect(await stand([0, -0.8, 0.8])).toBe('hoger');
+  expect(await stand([0, -0.8, -0.8])).toBe('omlaag');
+  expect(await stand([0, 0.8, 0.8])).toBe('omhoog');
+  expect(await stand([0, -0.2, -0.4, -0.6, -0.8])).toBe('omlaag');   // de lijn schuift niet mee
+  expect(await stand([-1.6, -2.2, -2.3])).toBe('omlaag');   // ook onder P10
+  expect(await page.evaluate(() => { const r = [30, 1296, 1489, 1699]; return [plekVan(r, 1296), plekVan(r, 1699), gewichtOp(r, plekVan(r, 1400))].map(v => +v.toFixed(2)); })).toEqual([-1.28, 1.28, 1400]);
+  // op het scherm bij een drieling: per baby, en de eigen lijn pas na een tik
+  const echo = (weken, g, kind) => zw('echo', weken * 7 * 1440, g, { kind });
+  await page.evaluate(l => { Object.assign(S.set, { zwAantal: '3', zwGeslacht: '' }); S.log = l.sort(byTimeDesc); render(); },
+    [echo(14, 540, 0), echo(10, 1000, 0), echo(6, 1500, 0), echo(14, 560, 1), echo(10, 880, 1), echo(6, 1250, 1), echo(6, 1300, 2)]);
+  const groei = kaart(page, 'Groei');
+  await expect(groei.locator('.plek b')).toHaveText(['Baby A', 'Baby B', 'Baby C']);
+  await expect(groei.locator('.plek dd').nth(1)).toHaveText('→ volgt de eigen lijn');
+  await expect(groei.locator('.plek dd').nth(3)).toContainText('↘ buigt omlaag');
+  await expect(groei.locator('.plek dd').nth(5)).toContainText('vanaf twee echo’s');
+  await expect(groei.locator('.g-eigen:visible')).toHaveCount(0);
+  await groei.locator('.legend button', { hasText: 'Baby B' }).click();
+  expect(await groei.locator('.g-eigen').evaluateAll(l => l.filter(e => getComputedStyle(e).display !== 'none').map(e => e.dataset.baby))).toEqual(['1']);
   expect(errors).toEqual([]);
 });
