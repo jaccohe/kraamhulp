@@ -308,7 +308,7 @@ test('groeigrafiek van de groeiecho’s: vanaf de eerste echo, met gemiddelde bi
   expect(Math.abs(punt[1] - dot[1])).toBeLessThan(2);
   await g.locator('.g-dot').last().click();
   await expect(g.locator('.readout')).toContainText('2.380 gram');
-  await expect(g.locator('.readout')).toContainText('Gemiddeld bij 34 weken: ongeveer 2,4 kg');
+  await expect(g.locator('.readout')).toContainText('Op het gemiddelde (2.377 gram)');
   // een echo in de lijst is aan te passen, ook een oudere
   await kaart(page, 'Groei').locator('li').last().click();
   await expect(page.getByLabel('Geschat gewicht (gram)')).toHaveValue('1450');
@@ -322,7 +322,7 @@ test('groeigrafiek van de groeiecho’s: vanaf de eerste echo, met gemiddelde bi
   await expect(g.locator('.g-een')).toHaveCount(1);
   await expect(g.locator('.legend')).toContainText('Gemiddeld (één baby)');
   await g.locator('.g-dot').last().click({ force:true });   // de stippen van deze echo liggen op elkaar; elke stip hoort bij week 34
-  await expect(g.locator('.readout')).toContainText('Gemiddeld bij 34 weken: 1,9 kg, bij één baby 2,4 kg');
+  await expect(g.locator('.readout')).toContainText('Op het gemiddelde van een drieling (1.893 gram), 20% onder dat van één baby (2.377 gram)');
   const y = await g.locator('.g-naam').evaluateAll(l => l.map(t => +t.getAttribute('y')).sort((a, b) => a - b));
   expect(y.length).toBe(3);
   for (let i = 1; i < 3; i++) expect(y[i] - y[i - 1]).toBeGreaterThanOrEqual(11.9);
@@ -747,7 +747,12 @@ test('drieling vóór 20 weken: het gemiddelde van één baby, in tekst en grafi
   expect(await begin('.g-een')).toBeLessThan(stip);
   expect(await begin('.g-mid')).toBeGreaterThan(stip);   // de eigen lijn begint bij 20 weken
   await g.locator('.g-dot').first().click({ force: true });   // de stippen liggen bijna op elkaar
-  await expect(g.locator('.g-read')).toContainText('Gemiddeld bij 19 weken, bij één baby: 270 gram');
+  await expect(g.locator('.g-read')).toContainText('9% boven het gemiddelde van één baby (306 gram)');
+  await expect(groei.locator('ul.list small')).toContainText(['9% boven het gemiddelde van één baby', '1% onder het gemiddelde van één baby']);
+  // vanaf 20 weken met de eigen cijfers, precies op de dag; na de laatste week niets; bij één baby zonder extra tekst
+  const uit = await page.evaluate(d => { S.set.uitgerekend = d; const nu = Date.now(), t = w => nu - w * 6048e5;
+    const a = [echoVerschil(985, nu), echoVerschil(300, t(20))]; S.set.zwAantal = '1'; a.push(echoVerschil(1210, nu)); S.set.zwAantal = '4'; a.push(echoVerschil(1210, nu)); S.set.zwAantal = '3'; return a; }, datum(84));
+  expect(uit).toEqual(['9% onder het gemiddelde van een drieling (1.084 gram), 19% onder dat van één baby (1.210 gram)', '', 'op het gemiddelde (1.210 gram)', '']);
   await page.evaluate(d => { S.set.uitgerekend = d; S.log = []; render(); }, datum(200));
   await expect(groei).toContainText('Vanaf 14 weken zie je hier');
   expect(errors).toEqual([]);

@@ -184,3 +184,22 @@ test('namen in de groeigrafiek van een drieling blijven naast hun stip', async (
   expect(await svg.locator('.g-naam:not([visibility="hidden"])').count()).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('ver inzoomen haalt stippen van 304 en 310 gram uit elkaar, met dagen op de as', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 5 }));
+  await page.evaluate(() => {
+    const d = new Date(Date.now() + 143 * 864e5), t = new Date().toISOString();   // 19 weken en 4 dagen
+    S.babies = []; S.set = { uitgerekend: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, zwAantal: '3' };
+    S.log = [333, 304, 310].map((g, kind) => ({ id: 'e' + kind, type: 'echo', babyId: 'zwanger', tijdstip: t, aangemaakt: t, waarde: String(g), details: { kind }, status: 'actief' }));
+    render();
+  });
+  const svg = page.locator('.echograf svg');
+  await svg.evaluate(el => { el.scrollIntoView({ block: 'center' }); const [x, y] = ['cx', 'cy'].map(a => +el.querySelectorAll('.g-dot')[2].getAttribute(a)); zoomZet(el, { k: 99, x: 150 - 40 * x, y: 110 - 40 * y }); });
+  expect((await zoom(svg)).k).toBe(40);
+  const ys = await svg.evaluate(el => [...el.querySelectorAll('.g-dot')].map(d => +d.getAttribute('cy')));
+  expect(ys[1] - ys[2]).toBeGreaterThan(12);
+  expect((ys[1] - ys[0]) / (ys[1] - ys[2])).toBeCloseTo(29 / 6, 1);   // de verhouding klopt nog
+  await expect(svg.locator('.z-as', { hasText: /^19\+4$/ })).toHaveCount(1);
+  await expect(svg.locator('.z-as', { hasText: /^0,3\d?$/ }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
