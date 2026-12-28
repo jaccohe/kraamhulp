@@ -19,7 +19,7 @@ test('demoknop op de startpagina opent drie baby’s met ruim 30 dagen gegevens'
   await expect(page.locator('.naardemo')).toBeVisible();
   expect(await page.evaluate(() => typeof demoGegevens)).toBe('undefined');   // pas ophalen na een tik
   await page.locator('.naardemo').click();
-  await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
+  await expect(page.locator('#demosituatie option:checked')).toHaveText('Drie baby’s en zwanger');
   await expect(page.locator('#dlg')).toBeHidden();   // geen vraag vooraf, ook niet om een naam
   await expect(page.locator('#babybar button')).toHaveText(['Fien', 'Mees', 'Saar', '🤰 Zwanger']);
   expect(verzoeken.some(u => u.includes('/demo.js'))).toBe(true);
@@ -276,7 +276,7 @@ test('snelkoppeling Demo op het app-icoon opent de demo en laat het eigen logboe
   const eigen = async () => (await opslag(page)).replace(/\\"t\\":\d+/, '');
   const eerst = await eigen();
   await page.goto('/' + shortcuts[plek].url.slice(2));
-  await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
+  await expect(page.locator('#demosituatie option:checked')).toHaveText('Drie baby’s en zwanger');
   await expect(page.locator('#babybar button').first()).toHaveText('Fien');
   await page.getByRole('button', { name: 'Stop demo' }).click();
   await expect(page.locator('#banner')).toBeHidden();
@@ -290,4 +290,52 @@ test('groei met echo’s: de sprong bij een te vroege geboorte wordt uitgelegd',
   await expect(page.locator('.echogroei')).toContainText('Die is bij een te vroeg geboren baby groter');
   await expect(page.locator('.echogroei .g-open')).toHaveCount(8);
   await expect(page.locator('.echogroei')).toContainText('bij de laatste 12% onder het gemiddelde');
+});
+
+test('gezinssituatie kiezen in de demobalk: de keuze wordt onthouden, de rest van het apparaat blijft gelijk', async ({ page }) => {
+  const errors = await openApp(page, seedLog());
+  const voor = await opslag(page), urls = buiten(page);
+  await page.goto('/index.html?demo=zwanger');
+  const keuze = page.getByLabel('Gezinssituatie in de demo'), namen = () => page.evaluate(() => S.babies.map(b => b.naam)), balk = page.locator('#babybar button:visible');
+  await expect(keuze).toHaveValue('alles');
+  expect(await opslag(page)).toBe(voor);   // zonder keuze wordt er niets bewaard
+  // zwanger van een drieling: alleen de zwangerschap, met groeiecho's per baby en zonder waarschuwingen
+  await keuze.selectOption('Zwanger van een drieling');
+  await expect(page.locator('#babyline')).toHaveText('31 weken en 4 dagen zwanger');
+  await expect(balk).toHaveCount(0);
+  await expect(page.locator('.echograf .g-baby')).toHaveCount(3);
+  await expect(page.locator('.echograf .g-dot')).toHaveCount(18);
+  await expect(page.locator('#view .signal.danger')).toHaveCount(0);
+  // onthouden: ook na opnieuw openen, en alleen de keuze zelf staat op het apparaat
+  await page.goto('/index.html?demo');
+  await expect(keuze).toHaveValue('zwanger3');
+  await expect(page.locator('#babyline')).toHaveText('31 weken en 4 dagen zwanger');
+  expect(await page.evaluate(() => { const k = window.localStorage.getItem('kh.demo'); window.localStorage.removeItem('kh.demo'); return k; })).toBe('zwanger3');
+  expect(await opslag(page)).toBe(voor);
+  // oefenen: de echo's van de tweeling, niet die van de drieling, en daarna terug in dezelfde situatie
+  await page.getByRole('button', { name: 'Oefen de bevalling' }).click();
+  await expect(keuze).toBeHidden();
+  await page.locator('#oefen').getByRole('button', { name: 'Tweeling' }).click();
+  expect(await page.evaluate(() => zwLog('echo').length)).toBe(8);
+  await page.locator('#oefen').getByRole('button', { name: 'Stoppen' }).click();
+  await expect(keuze).toHaveValue('zwanger3');
+  // de andere situaties
+  await keuze.selectOption('Zwanger van één baby');
+  await expect(page.locator('#babyline')).toHaveText('29 weken en 5 dagen zwanger');
+  await expect(page.locator('.echograf .g-dot')).toHaveCount(3);
+  await keuze.selectOption('Zwanger van een tweeling');
+  await expect(page.locator('.echograf .g-baby')).toHaveCount(2);
+  for (const [naam, babys] of [['Eén baby', ['Fien']], ['Tweeling geboren', ['Fien', 'Mees']], ['Drieling geboren', ['Fien', 'Mees', 'Saar']]]) {
+    await keuze.selectOption(naam);
+    await expect(page.locator('#babyline')).toContainText('Fien');
+    expect(await namen()).toEqual(babys);
+    await expect(balk).toHaveText(babys.length > 1 ? babys : []);
+    await expect(page.locator('#view .signal')).toHaveCount(0);
+    expect(await page.evaluate(() => S.babies.every(b => b.geboortemoment.slice(0, 10) === S.babies[0].geboortemoment.slice(0, 10) && echosVan(b).pts.length === 8
+      && new Set(S.log.filter(e => e.babyId === b.babyId).map(e => new Date(e.tijdstip).toDateString())).size >= 30))).toBe(true);
+  }
+  await keuze.selectOption('Drie baby’s en zwanger');
+  await expect(balk).toHaveText(['Fien', 'Mees', 'Saar', '🤰 Zwanger']);
+  expect(urls).toEqual([]);
+  expect(errors).toEqual([]);
 });
