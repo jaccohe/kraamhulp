@@ -45,7 +45,7 @@ The app itself is in Dutch.
 - **Works offline**: entries are saved on the device and sent to Google Sheets automatically when there is a connection again
 - **Installable web app** with its own home screen icon; it opens offline and updates itself
 - **Night mode**: only red light on black, with big buttons; on demand (🌙 at the top) or automatically between 22:00 and 7:00
-- **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts, Plasluier or Fles
+- **Shortcuts on the app icon** (Android): long-press the icon for Borst links, Borst rechts or Demo; phones that show more than three also list Plasluier and Fles (Chrome on Android [shows three](https://web.dev/articles/app-shortcuts))
 - **Milestones**: first bath, umbilical cord off, first smile and your own; "back on birth weight" and ages are detected automatically
 - **First foods and allergens (Hapjes)**: what the baby ate, when, whether they liked it and any reaction, with an overview per food and per allergen on the **Groei** tab, see [First foods](#first-foods)
 - **Vaccinations** (optional, off by default): the Dutch national schedule per baby on the **Groei** tab, to tick off with a date

@@ -264,3 +264,21 @@ test(`oefenbevalling: zelf tikken van de eerste wee tot de terugblik (${keuze})`
   expect(urls).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('snelkoppeling Demo op het app-icoon opent de demo en laat het eigen logboek met rust', async ({ page }) => {
+  const { shortcuts } = await (await page.request.get('/manifest.webmanifest')).json();
+  const plek = shortcuts.findIndex(x => x.short_name === 'Demo');
+  expect(plek).toBeGreaterThanOrEqual(0);
+  expect(plek).toBeLessThan(3);   // Chrome op Android toont er maar drie
+  for (const s of shortcuts) expect((await page.request.get('/' + s.icons[0].src)).ok()).toBe(true);
+  await openApp(page, seedLog());
+  // zonder het tijdstip waarop de app het eigen logboek voor het laatst bewaarde: dat verandert bij elke start
+  const eigen = async () => (await opslag(page)).replace(/\\"t\\":\d+/, '');
+  const eerst = await eigen();
+  await page.goto('/' + shortcuts[plek].url.slice(2));
+  await expect(page.locator('#banner')).toContainText('voorbeeldgegevens');
+  await expect(page.locator('#babybar button').first()).toHaveText('Fien');
+  await page.getByRole('button', { name: 'Stop demo' }).click();
+  await expect(page.locator('#banner')).toBeHidden();
+  expect(await eigen()).toBe(eerst);
+});
