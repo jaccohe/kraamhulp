@@ -3503,8 +3503,9 @@ function mijlpaalCard(b) {
 // ================== HAPJES EN ALLERGENEN ==================
 // Wat de baby at, wanneer, en een eventuele reactie. details: { wat, allergenen, smaak, reactie }, lijsten met komma's zodat
 // ze ook in de Google Sheet leesbaar zijn. Alleen feiten; het advies staat ingeklapt met de bron erbij.
-// Bronnen, nagekeken op 28 december 2026: Voedingscentrum (De eerste hapjes 2026; Niet eten tot 1 jaar) en Thuisarts (allergische reactie).
-const HAPJE_BRON = 'https://webshop.voedingscentrum.nl/wp-content/uploads/2018/09/De-eerste-hapjes-2026.pdf';
+// Bronnen, nagekeken op 28 december 2026: Voedingscentrum (allergie bij je kindje; wat kun je beter niet geven) en Thuisarts (allergische reactie).
+// Een gewone pagina, geen pdf: het adres van de folder verandert bij elke nieuwe druk
+const HAPJE_BRON = 'https://www.voedingscentrum.nl/nl/zwanger-en-kind/eerste-hapjes/allergie-of-voedselintolerantie-bij-mijn-kindje.aspx';
 const HAPJE_112 = 'https://www.thuisarts.nl/allergie/mijn-kind-heeft-voor-eerst-ernstige-allergische-reactie';
 const lijstje = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean);
 const kortWoord = t => t && t.length > 11 ? t.slice(0, 10).trim() + '…' : t || null;
@@ -3648,7 +3649,7 @@ function viewHapjes() {
         h('li', {}, 'Het advies is om pinda en ei vóór 8 maanden te geven, en daarna elke week. Dat verkleint de kans op een voedselallergie.'),
         h('li', {}, 'Heeft je baby ernstig eczeem of al een voedselallergie? Dan is het advies vóór 6 maanden, maar overleg eerst met je arts.'),
         h('li', {}, 'Geef pindakaas zonder stukjes, en ei dat helemaal gaar is.')),
-      h('p', { class:'note' }, 'Hoeveel je geeft staat in ', extern(HAPJE_BRON, 'De eerste hapjes, Voedingscentrum'), '.'),
+      h('p', { class:'note' }, 'Hoeveel je geeft staat bij het ', extern(HAPJE_BRON, 'Voedingscentrum'), '.'),
       h('h3', { style:'text-transform:none' }, 'Een allergische reactie herkennen'),
       h('p', {}, 'De klachten komen meestal binnen een paar minuten, en bijna altijd binnen 2 uur: rode vlekken of bulten, overgeven, diarree, benauwd of piepend ademen, hoesten, een hese stem, een dikke tong of keel, bleek en suf worden.'),
       h('p', {}, TEKST_REACTIE), h('p', { class:'note' }, 'Bron: ', extern(HAPJE_112, 'Thuisarts'), '. Een reactie in de lijst betekent niet dat je baby allergisch is; dat stelt een arts vast.')),
