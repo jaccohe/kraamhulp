@@ -745,14 +745,17 @@ test('drieling vóór 20 weken: het gemiddelde van één baby, in tekst en grafi
   const begin = sel => g.locator(sel).evaluate(el => Number(el.getAttribute('d').match(/^M([\d.]+)/)[1]));
   const stip = Number(await g.locator('.g-dot').first().getAttribute('cx'));
   expect(await begin('.g-een')).toBeLessThan(stip);
+  await expect(g.locator('.g-band2')).toHaveCount(1);   // met de grenzen van één baby
+  expect(await begin('.g-band2')).toBeLessThan(stip);
+  await expect(groei).toContainText('de meeste wegen nu tussen 230 gram en 320 gram');
   expect(await begin('.g-mid')).toBeGreaterThan(stip);   // de eigen lijn begint bij 20 weken
   await g.locator('.g-dot').first().click({ force: true });   // de stippen liggen bijna op elkaar
-  await expect(g.locator('.g-read')).toContainText('9% boven het gemiddelde van één baby (306 gram)');
+  await expect(g.locator('.g-read')).toContainText('9% boven het gemiddelde van één baby (306 gram). 8 van de 10 baby’s: 256 tot 356 gram');
   await expect(groei.locator('ul.list small')).toContainText(['9% boven het gemiddelde van één baby', '1% onder het gemiddelde van één baby']);
   // vanaf 20 weken met de eigen cijfers, precies op de dag; na de laatste week niets; bij één baby zonder extra tekst
   const uit = await page.evaluate(d => { S.set.uitgerekend = d; const nu = Date.now(), t = w => nu - w * 6048e5;
     const a = [echoVerschil(985, nu), echoVerschil(300, t(20))]; S.set.zwAantal = '1'; a.push(echoVerschil(1210, nu)); S.set.zwAantal = '4'; a.push(echoVerschil(1210, nu)); S.set.zwAantal = '3'; return a; }, datum(84));
-  expect(uit).toEqual(['9% onder het gemiddelde van een drieling (1.084 gram), 19% onder dat van één baby (1.210 gram)', '', 'op het gemiddelde (1.210 gram)', '']);
+  expect(uit).toEqual(['9% onder het gemiddelde van een drieling (1.084 gram), 19% onder dat van één baby (1.210 gram). 8 van de 10 baby’s: 848 tot 1.317 gram', '', 'op het gemiddelde (1.210 gram). 8 van de 10 baby’s: 1.013 tot 1.407 gram', '']);
   await page.evaluate(d => { S.set.uitgerekend = d; S.log = []; render(); }, datum(200));
   await expect(groei).toContainText('Vanaf 14 weken zie je hier');
   expect(errors).toEqual([]);
