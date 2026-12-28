@@ -163,3 +163,24 @@ test('elke grafiek in de demo laat zich inzoomen zonder kapotte coördinaten', a
   expect(gezien.size).toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });
+
+test('namen in de groeigrafiek van een drieling blijven naast hun stip', async ({ page }) => {
+  const errors = await openApp(page, seedLog({ dagenOud: 5 }));
+  await page.evaluate(() => {
+    const d = new Date(Date.now() + 143 * 864e5), t = new Date().toISOString();   // 19 weken en 4 dagen
+    S.babies = []; S.set = { uitgerekend: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, zwAantal: '3' };
+    S.log = [333, 304].map((g, kind) => ({ id: 'e' + kind, type: 'echo', babyId: 'zwanger', tijdstip: t, aangemaakt: t, waarde: String(g), details: { kind }, status: 'actief' }));
+    render();
+  });
+  const svg = page.locator('.echograf svg');
+  await svg.evaluate(el => { el.scrollIntoView({ block: 'center' }); const [x, y] = ['cx', 'cy'].map(a => +el.querySelector('.g-dot').getAttribute(a)); zoomZet(el, { k: 6, x: 120 - 6 * x, y: 100 - 6 * y }); });
+  const uit = await svg.evaluate(el => { const a = (e, n) => +e.getAttribute(n), dots = [...el.querySelectorAll('.g-dot')], n = [...el.querySelectorAll('.g-naam')].sort((p, q) => a(p, 'y') - a(q, 'y'));
+    return n.map((t, i) => ({ zicht: t.getAttribute('visibility'), dx: a(t, 'x') - a(dots[i], 'cx'), dy: a(t, 'y') - a(dots[i], 'cy'), naam: t.textContent, y: a(t, 'y') })); });
+  expect(uit.map(u => u.naam)).toEqual(['Baby A', 'Baby B']);
+  for (const u of uit) { expect(u.zicht).toBeNull(); expect(u.dx).toBeCloseTo(8, 1); expect(Math.abs(u.dy)).toBeLessThan(12); }
+  expect(uit[1].y - uit[0].y).toBeGreaterThanOrEqual(11.9);
+  // stip uit beeld: naam ook
+  await svg.evaluate(el => zoomZet(el, { k: 6, x: -9999, y: 0 }));
+  expect(await svg.locator('.g-naam:not([visibility="hidden"])').count()).toBe(0);
+  expect(errors).toEqual([]);
+});

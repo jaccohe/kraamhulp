@@ -1916,7 +1916,7 @@ function schuifIn(transform, opacity) {
 //   data-vak="links boven rechts onder"   het vlak binnen de assen
 //   data-x="tijd van tot" | "klok van tot" (zonder dagen) | "getal van tot" | "dag aantal naam"   voor fijnere tekst onder de as
 //   data-hoog="onder boven"   zoomt ook in de hoogte, met deze waarden op de as; zonder dit alleen in de breedte
-// en op een onderdeel: data-m (midden van een teken dat even breed blijft), data-vast (blijft staan) en data-dag (hoeveelste dag).
+// en op een onderdeel: data-m (midden van een teken dat even breed blijft), data-stip (plek van de stip waar een naam bij hoort), data-vast (blijft staan) en data-dag (hoeveelste dag).
 const ZOOM_MAX = 8;
 let zoomGebaar = null, zoomTik = null, zoomNr = 0;
 const zoomBezig = () => !!zoomGebaar?.svg.isConnected;
@@ -1934,6 +1934,7 @@ function zoomZet(svg, z) {
 function zoomTeken(svg, z) {
   const [l, t, r, b] = zoomVak(svg), hoog = 'hoog' in svg.dataset, { k, x:zx, y:zy } = z || { k:1, x:0, y:0 };
   const X = v => k * v + zx, Y = v => hoog ? k * v + zy : v, buitenX = v => v < l - 0.5 || v > r + 0.5, buitenY = v => hoog && (v < t - 0.5 || v > b + 0.5), f = v => +v.toFixed(2);
+  const namen = [];
   svg.zoom = z;
   svg.classList.toggle('zoomt', !!z);
   svg.querySelectorAll('.z-as').forEach(el => el.remove());
@@ -1953,10 +1954,14 @@ function zoomTeken(svg, z) {
       } else if (soort === 'circle') { n.cx = X(v('cx')); n.cy = Y(v('cy')); weg = buitenX(n.cx) || buitenY(n.cy); }
       else if (soort === 'text') {
         const links = v('x') <= l && el.getAttribute('text-anchor') === 'end', as = v('y') > b, dag = el.dataset.dag;
-        if (links) { n.y = Y(v('y') - 3) + 3; weg = hoog; }
+        if (el.dataset.stip) {   // naam naast een stip: op vaste afstand mee
+          const [px, py] = el.dataset.stip.split(' ').map(Number);
+          n.x = X(px) + 8; n.y = Y(py) + 4; weg = buitenX(X(px)) || buitenY(Y(py));
+          if (!weg) namen.push([el, n.y]);
+        } else if (links) { n.y = Y(v('y') - 3) + 3; weg = hoog; }
         else {
           n.x = X(v('x')); if (!as && v('y') >= t) n.y = Y(v('y'));
-          weg = buitenX(n.x - (el.classList.contains('g-naam') ? 8 : 0)) || (n.y != null && buitenY(n.y - 4)) || (as && dag == null && !!svg.dataset.x);
+          weg = buitenX(n.x) || (n.y != null && buitenY(n.y - 4)) || (as && dag == null && !!svg.dataset.x);
           if (dag != null) {   // hoe verder ingezoomd, hoe meer dagen er een naam krijgen
             const aantal = Number(svg.dataset.x.split(' ')[1]);
             weg = buitenX(n.x) || (aantal - 1 - dag) % Math.max(1, Math.ceil(aantal / 8 / k - 0.2)) !== 0;
@@ -1977,6 +1982,10 @@ function zoomTeken(svg, z) {
     }
     for (const a in o) { const w = n[a] ?? o[a]; if (w == null) el.removeAttribute(a); else el.setAttribute(a, typeof w === 'number' ? f(w) : w); }
   }
+  // namen die elkaar raken uit elkaar, en niet onder de as
+  namen.sort((p, q) => p[1] - q[1]).forEach((p, i) => { if (i) p[1] = Math.max(p[1], namen[i - 1][1] + 12); });
+  const over = namen.length ? Math.max(0, namen[namen.length - 1][1] - b) : 0;
+  for (const [el, y] of namen) el.setAttribute('y', f(y - over));
   if (z) svg.insertAdjacentHTML('afterbegin', zoomAssen(svg, X, Y));
   const box = svg.parentNode, knop = box.querySelector('.zoomuit');
   if (!z) knop?.remove();
@@ -4775,11 +4784,11 @@ function echoGrafiek(echos) {
   for (const p of reeksen) if (p.length > 1) g += `<path class="g-baby${kl(p[0].k)}" d="${lijn(p.map(q => [q.x, q.y]))}"/>`;
   for (const p of pts) g += `<circle class="g-dot${kl(p.k)}" cx="${sx(p.x)}" cy="${sy(p.y)}" r="4"/>`;
   if (n > 1) {   // naam achter de laatste stip, uit elkaar geschoven als de gewichten dicht bij elkaar liggen
-    const eind = reeksen.filter(p => p.length).map(p => p[p.length - 1]).map(p => ({ x:sx(p.x) + 8, y:sy(p.y) + 4, k:p.k })).sort((a, b) => a.y - b.y);
+    const eind = reeksen.filter(p => p.length).map(p => p[p.length - 1]).map(p => ({ x:sx(p.x) + 8, y:sy(p.y) + 4, stip:`${sx(p.x)} ${sy(p.y)}`, k:p.k })).sort((a, b) => a.y - b.y);
     eind.forEach((p, i) => { if (i) p.y = Math.max(p.y, eind[i - 1].y + 12); });
     const over = eind[eind.length - 1].y - (H - pb);
     if (over > 0) for (const p of eind) p.y -= over;
-    for (const p of eind) g += `<text class="g-naam" x="${p.x}" y="${p.y}">${esc((n > 1 && zwEigenNaam(p.k) ? 'ABCD'[p.k] + ' ' + zwEigenNaam(p.k) : zwNaam(p.k)).slice(0, 8))}</text>`;
+    for (const p of eind) g += `<text class="g-naam" data-stip="${p.stip}" x="${p.x}" y="${p.y}">${esc((n > 1 && zwEigenNaam(p.k) ? 'ABCD'[p.k] + ' ' + zwEigenNaam(p.k) : zwNaam(p.k)).slice(0, 8))}</text>`;
   }
   const box = h('div', { class:'chart' });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" data-vak="${pl} ${pt} ${W - pr} ${H - pb}" data-hoog="0 ${top / 1000}" data-x="getal ${xa} ${xb}" role="img" aria-label="Geschat gewicht per zwangerschapsweek">${g}</svg>`;
