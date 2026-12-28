@@ -116,7 +116,7 @@
   #bevaltijdlijn { margin-top:4px; }
   .tikrij { display:grid; gap:6px; margin-top:6px; } .tikrij button { min-width:0; min-height:46px; padding:0; font-size:1.05rem; } .tikrij button.aan, [data-theme] .tikrij button.aan { background:var(--accent); color:var(--card); }
   .tikrij.woorden { grid-template-columns:repeat(3,1fr); } .tikrij.woorden button { font-size:.85rem; padding:4px; line-height:1.2; }
-  .hapjerij { cursor:pointer; }
+  .hapjerij { cursor:pointer; } .meervelden summary { cursor:pointer; padding:8px 0; font-size:.9rem; color:var(--muted); }
   .cms { display:grid; } #bevaltijdlijn .cms button { text-align:left; padding:4px 0; font-weight:normal; font-size:.9rem; color:var(--text); min-height:36px; }
   .fasen { display:grid; grid-template-columns:2fr 3fr 1.6fr 1.6fr; gap:3px; margin-bottom:8px; } #bevaltijdlijn .fasen button { background:none; border:0; border-radius:0; padding:6px 0; text-align:left; font-size:.75rem; font-weight:normal; color:var(--muted); min-width:0; }
   .fasen i { display:block; height:8px; border-radius:4px; background:var(--accent-soft); margin-bottom:5px; } .fasen .nu i, .fasen .klaar i { background:var(--accent); } #bevaltijdlijn .fasen .gekozen { color:var(--text); font-weight:600; } .fasen .gekozen i { box-shadow:0 0 0 1.5px var(--accent); }
@@ -2236,7 +2236,7 @@ const wegingCard = e => card(null, h('div', { class:'vit' },
 const nogBegin = el => !!el.dataset.begin && el.dataset.begin === el.value.trim();
 const knopLeeft = el => el.isConnected && $('dlg').open;
 
-function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, onder }) {
+function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, actions = [], onDelete, noBaby = false, klaar = false, onder, meer }) {
   fields = fields.filter(Boolean);
   const dlg = $('dlg'), inputs = {};
   const rows = fields.map(f => {
@@ -2306,7 +2306,9 @@ function openForm({ title, intro, fields = [], submit = 'Opslaan', onSubmit, act
     intro ? h('p', { class:'muted' }, intro) : null,
     actions.length ? h('div', { class:'row' }, actions.map(a =>
       h('button', { type:'button', class:a.cls || '', onclick:async () => { dlg.close(); await run(a.onClick); } }, a.label))) : null,
-    rows.length ? h('div', { class:'fields' }, rows) : null,
+    rows.length ? h('div', { class:'fields' }, rows.filter((_, i) => !fields[i].inMeer),
+      // meer: velden met inMeer staan ingeklapt onder één regel
+      meer ? h('details', { class:'meervelden', open:meer.open || null }, h('summary', {}, meer.kop), h('div', { class:'fields' }, rows.filter((_, i) => fields[i].inMeer))) : null) : null,
     onder ? onder(inputs) : null,
     h('div', { class:'row' },
       onDelete ? h('button', { type:'button', class:'danger', onclick:async () => {
@@ -3560,12 +3562,13 @@ function openHapje(e) {
   // Wat iemand zelf aan- of uitzet, blijft zo; de rest volgt de naam van het hapje
   const hand = new Set(e ? ALLERGENEN.map(a => a[0]) : []);
   // Meldingen staan direct onder het veld waar ze over gaan, zodat 112 niet onder aan het formulier wegvalt
-  const bijWat = h('div', { role:'status' }), bijReactie = h('div', { role:'status' });
+  const meerKop = h('span', {}), bijWat = h('div', { role:'status' }), bijReactie = h('div', { role:'status' });
   const meld = (el, out) => { const nieuw = out.map(([lvl, txt]) => h('div', { class:`signal ${lvl}`, style:'margin:8px 0 0' }, txt));
     if (el.textContent !== nieuw.map(x => x.textContent).join('')) el.replaceChildren(...nieuw); };
   const kijk = inputs => {
     const wat = lijstje(inputs.wat.value).map(x => x.toLowerCase()), al = lijstje(inputs.allergenen.value), reactie = inputs.reactie.value;
     const t = new Date(fromLocalInput(inputs.tijdstip.value)), out = [];
+    meerKop.textContent = `Reactie of allergenen${al.length ? ` (${al.map(a => allergeenNaam(a).toLowerCase()).join(', ')})` : ''}`;
     meld(bijReactie, !reactie || Date.now() - t >= 864e5 ? [] : [ernstig(reactie) ? ['danger', TEKST_112] : ['warn', TEKST_REACTIE]]);
     const vorige = eerder.find(x => x.details?.reactie && (lijstje(x.details.wat).some(w => wat.includes(w.toLowerCase())) || lijstje(x.details.allergenen).some(a => al.includes(a))));
     if (vorige) out.push(['warn', `Let op: op ${shortD(vorige.tijdstip)} was er een reactie na ${vorige.details.wat} (${hapjeReactie(vorige)}).`]);
@@ -3584,12 +3587,13 @@ function openHapje(e) {
           inputs.allergenen.value = ALLERGENEN.map(a => a[0]).filter(a => (hand.has(a) ? nu : herkend).includes(a)).join(', ');
           inputs.allergenen.dispatchEvent(new Event('input'));
         } },
-      { name:'allergenen', label:'Zit er een allergeen in? De app herkent er een paar, kijk zelf mee', tikMeer:ALLERGENEN.map(a => [a[0], a[1].replace('schelpdieren', 'schelp\u00addieren')]), value:d.allergenen || '', onTik:a => hand.add(a), onInput:bij },
       { name:'smaak', label:'Hoe vond je baby het? (optioneel)', tik:['Lekker', 'Ging wel', 'Niet lekker'], value:d.smaak || '' },
-      { name:'reactie', label:'Reactie gezien? Kan ook later, tik dan op het hapje in de lijst', tikMeer:REACTIES, hulp:() => bijReactie, value:d.reactie || '', onInput:bij },
       { ...tijdField(e ? toLocalInput(e.tijdstip) : undefined), onInput:bij },
       { name:'notitie', label:'Notitie (optioneel)', type:'text', value:e?.notitie || '' },
+      { name:'reactie', inMeer:true, label:'Reactie gezien?', tikMeer:REACTIES, hulp:() => bijReactie, value:d.reactie || '', onInput:bij },
+      { name:'allergenen', inMeer:true, label:'Allergenen, herkend aan de naam. Kijk zelf mee', tikMeer:ALLERGENEN.map(a => [a[0], a[1].replace('schelpdieren', 'schelp\u00addieren')]), value:d.allergenen || '', onTik:a => hand.add(a), onInput:bij },
     ],
+    meer:{ kop:meerKop, open:!!e },
     onDelete:e ? () => editEntry(e, { status:'verwijderd' }) : null,
     onSubmit:async v => {
       const wat = lijstje(v.wat).join(', ');
@@ -3624,10 +3628,12 @@ function viewHapjes() {
   const b = baby(), list = hapjesVan(), soorten = hapjesPerSoort(list), alles = S.hapjesAlles, extern = (url, t) => h('a', { href:url, target:'_blank', rel:'noopener' }, t);
   const dag = t => new Date(t).toLocaleDateString('nl-NL', { day:'numeric', month:'short' });
   const keren = l => `${l.length}× · ${l.length > 1 ? `eerst ${dag(l[l.length - 1].tijdstip)}, laatst ${dag(l[0].tijdstip)}` : dag(l[0].tijdstip)}`;
-  const rij = (naam, l, leeg) => {
-    const reactie = l.find(e => e.details?.reactie), smaak = l.find(e => e.details?.smaak)?.details.smaak, tekst = [h('div', {}, h('strong', {}, naam), h('small', { class:'muted', style:'display:block' }, l.length ? keren(l) : leeg)),
-      reactie ? h('span', { class:'badge', style:'background:var(--warn-bg);flex:none' }, '⚠️ Reactie') : l.length && smaak ? h('small', { class:'muted', style:'flex:none' }, smaak) : null];
-    return l.length ? h('div', { class:'vit hapjerij', role:'button', tabindex:'0', onclick:() => openHapjeLijst(naam, l), onkeydown:ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openHapjeLijst(naam, l); } } }, tekst) : h('div', { class:'vit' }, tekst);
+  const metAllergeen = id => list.filter(e => lijstje(e.details?.allergenen).includes(id)), nogNiet = ALLERGENEN.filter(a => !metAllergeen(a[0]).length).map(a => a[1].toLowerCase());
+  const kunst = forBaby().some(e => e.type === 'fles' && e.details?.soort === 'kunstvoeding');
+  const rij = (naam, l) => {
+    const reactie = l.find(e => e.details?.reactie), smaak = l.find(e => e.details?.smaak)?.details.smaak, tekst = [h('div', {}, h('strong', {}, naam), h('small', { class:'muted', style:'display:block' }, keren(l))),
+      reactie ? h('span', { class:'badge', style:'background:var(--warn-bg);flex:none' }, '⚠️ Reactie') : smaak ? h('small', { class:'muted', style:'flex:none' }, smaak) : null];
+    return h('div', { class:'vit hapjerij', role:'button', tabindex:'0', onclick:() => openHapjeLijst(naam, l), onkeydown:ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openHapjeLijst(naam, l); } } }, tekst);
   };
   return [
     card(multi() ? `Hapjes · ${b.naam}` : 'Hapjes',
@@ -3635,15 +3641,16 @@ function viewHapjes() {
       soorten.length ? [h('p', { style:'margin:0 0 4px' }, `${soorten.length} ${soorten.length === 1 ? 'soort' : 'verschillende soorten'} geprobeerd`), (alles ? soorten : soorten.slice(0, 8)).map(x => rij(x.naam, x.lijst)),
         soorten.length > 8 ? h('button', { class:'link', onclick:() => { S.hapjesAlles = !alles; render(); } }, alles ? 'Minder tonen' : `Alle ${soorten.length} tonen`) : null]
         : h('p', { class:'muted' }, 'Nog geen hapjes. Schrijf op wat je baby proefde, dan zie je hier wat er al geweest is.')),
-    card('Allergenen', ALLERGENEN.map(([id, naam]) => rij(naam, list.filter(e => lijstje(e.details?.allergenen).includes(id)),
-      id === 'melk' && forBaby().some(e => e.type === 'fles' && e.details?.soort === 'kunstvoeding') ? 'Nog niet als hapje, zit wel in de meeste kunstvoeding' : 'Nog niet geregistreerd'))),
-    fold('Wanneer geef je pinda en ei?', false, h('ul', { class:'tips' },
-      h('li', {}, 'Begin tussen 4 en 6 maanden met kleine oefenhapjes.'),
-      h('li', {}, 'Geef pinda en ei vóór 8 maanden. Dat verkleint de kans op een voedselallergie. Blijf het daarna elke week geven.'),
-      h('li', {}, 'Heeft je baby ernstig eczeem of al een voedselallergie? Dan is het advies vóór 6 maanden, maar overleg eerst met je arts.'),
-      h('li', {}, 'Geef pindakaas zonder stukjes, en ei dat helemaal gaar is.')),
-      h('p', { class:'note' }, 'Hoeveel je geeft staat in de folder: ', extern(HAPJE_BRON, 'De eerste hapjes, Voedingscentrum'), '. Vragen stel je aan het consultatiebureau.')),
-    fold('Hoe herken je een allergische reactie?', false, h('p', {}, 'De klachten komen meestal binnen een paar minuten, en bijna altijd binnen 2 uur: rode vlekken of bulten, overgeven, diarree, benauwd of piepend ademen, hoesten, een hese stem, een dikke tong of keel, bleek en suf worden.'),
+    fold('Allergenen en reacties', false,
+      ALLERGENEN.map(([id, naam]) => [naam, metAllergeen(id)]).filter(x => x[1].length).map(([naam, l]) => rij(naam, l)),
+      nogNiet.length ? h('p', { class:'note' }, `Nog niet geregistreerd: ${nogNiet.join(', ')}.`, nogNiet.includes('melk') && kunst ? ' Melk zit wel in de meeste kunstvoeding.' : '') : null,
+      h('h3', { style:'text-transform:none' }, 'Pinda en ei'), h('ul', { class:'tips' },
+        h('li', {}, 'Het advies is om pinda en ei vóór 8 maanden te geven, en daarna elke week. Dat verkleint de kans op een voedselallergie.'),
+        h('li', {}, 'Heeft je baby ernstig eczeem of al een voedselallergie? Dan is het advies vóór 6 maanden, maar overleg eerst met je arts.'),
+        h('li', {}, 'Geef pindakaas zonder stukjes, en ei dat helemaal gaar is.')),
+      h('p', { class:'note' }, 'Hoeveel je geeft staat in ', extern(HAPJE_BRON, 'De eerste hapjes, Voedingscentrum'), '.'),
+      h('h3', { style:'text-transform:none' }, 'Een allergische reactie herkennen'),
+      h('p', {}, 'De klachten komen meestal binnen een paar minuten, en bijna altijd binnen 2 uur: rode vlekken of bulten, overgeven, diarree, benauwd of piepend ademen, hoesten, een hese stem, een dikke tong of keel, bleek en suf worden.'),
       h('p', {}, TEKST_REACTIE), h('p', { class:'note' }, 'Bron: ', extern(HAPJE_112, 'Thuisarts'), '. Een reactie in de lijst betekent niet dat je baby allergisch is; dat stelt een arts vast.')),
   ];
 }

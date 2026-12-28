@@ -7,6 +7,7 @@ const hapje = (id, dagen, details) => { const t = new Date(Date.now() - dagen * 
   return { id, tijdstip: t, babyId: 'b1', type: 'hapje', waarde: '', eenheid: '', details, notitie: '', door: 'Testouder', aangemaakt: t, status: 'actief' }; };
 const knop = page => page.locator('.quick button[data-q="hapje"]');
 const chip = (page, naam) => dlg(page).getByRole('button', { name: naam, exact: true });
+const meer = page => dlg(page).locator('.meervelden summary').click();
 const opslaan = page => dlg(page).getByRole('button', { name: 'Opslaan' }).click();
 const naarHapjes = async page => { await page.locator('#nav [data-view="groei"]').click(); await page.getByRole('button', { name: 'Hapjes', exact: true }).click(); };
 const kaart = (page, titel) => page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${titel}$`) }) });
@@ -17,6 +18,9 @@ test('hapje registreren: allergeen herkend, mijlpaal aangeboden en overzicht bij
   await opslaan(page);
   await expect(page.locator('#toast')).toContainText('Vul in wat je baby at');
   await dlg(page).getByLabel(/^Wat\?/).fill('Banaan, pindakaas');
+  await expect(chip(page, 'Pinda')).toBeHidden();   // allergenen staan op de achtergrond
+  await expect(dlg(page).locator('.meervelden summary')).toContainText('(pinda)');
+  await meer(page);
   await expect(chip(page, 'Pinda')).toHaveAttribute('aria-pressed', 'true');
   await expect(chip(page, 'Melk')).toHaveAttribute('aria-pressed', 'false');
   await dlg(page).getByRole('button', { name: /: Lekker$/ }).click();
@@ -29,8 +33,10 @@ test('hapje registreren: allergeen herkend, mijlpaal aangeboden en overzicht bij
   await dlg(page).getByRole('button', { name: 'Vastleggen' }).click();
   await naarHapjes(page);
   await expect(kaart(page, 'Hapjes')).toContainText('2 verschillende soorten');
-  await expect(kaart(page, 'Allergenen').locator('.vit', { hasText: 'Pinda' })).toContainText('1×');
-  await expect(kaart(page, 'Allergenen').locator('.vit', { hasText: 'Ei' })).toContainText('Nog niet geregistreerd');
+  await expect(kaart(page, 'Allergenen en reacties').locator('.vit')).toBeHidden();
+  await kaart(page, 'Allergenen en reacties').locator('summary').click();
+  await expect(kaart(page, 'Allergenen en reacties').locator('.vit')).toContainText('Pinda1×');
+  await expect(kaart(page, 'Allergenen en reacties')).toContainText('Nog niet geregistreerd: ei, melk');
   expect(errors).toEqual([]);
 });
 
@@ -46,7 +52,7 @@ test('een reactie achteraf toevoegen geeft uitleg, een signaal en later een heri
   await chip(page, 'Benauwd, hees of hoesten').click();
   await opslaan(page);
   await expect(dlg(page)).toBeHidden();
-  await expect(kaart(page, 'Allergenen').locator('.vit', { hasText: 'Ei' })).toContainText('Reactie');
+  await expect(kaart(page, 'Hapjes').locator('.vit', { hasText: 'Roerei' })).toContainText('Reactie');
   await page.locator('#nav [data-view="vandaag"]').click();
   await page.locator('.sigline', { hasText: 'aandachtspunt' }).click();
   await expect(dlg(page)).toContainText('Reactie na Roerei');
@@ -61,6 +67,7 @@ test('zelf gekozen allergenen blijven staan als je verder typt', async ({ page }
   await openApp(page, seedLog({ dagenOud: 160 }));
   await knop(page).click();
   const wat = dlg(page).getByLabel(/^Wat\?/);
+  await meer(page);
   await wat.fill('yoghurt');
   await chip(page, 'Melk').click();   // uit
   await chip(page, 'Soja').click();   // aan
@@ -102,6 +109,7 @@ test('hapjes staan in de overdracht en op het afdrukoverzicht, en alles past op 
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole('button', { name: /Hapje toevoegen/ }).click();
+  await meer(page);
   expect(await dlg(page).locator('.tikrij button').evaluateAll(l => l.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent))).toEqual([]);
   expect(errors).toEqual([]);
 });
