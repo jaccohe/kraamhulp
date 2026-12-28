@@ -27,6 +27,7 @@ The app itself is in Dutch.
 - **Vitamins**: tick off vitamin D and K each day, with a reminder in the evening
 - **Handover**: a summary of everything since a chosen moment (e.g. since your own last entry), to share with your partner via WhatsApp or similar
 - **Charts** of feedings, breast minutes, bottle ml and diapers per day (7, 14 or 30 days)
+- **Zoom in on any chart**: pinch with two fingers or double-tap a spot, then drag with one finger. The axes stay in place and get finer labels; **Hele grafiek** or another double-tap shows the whole chart again. While zoomed in, dragging the chart doesn't switch babies
 - **Bottle calculator**: in the bottle form, **Hoeveel per fles?** works out the ml per bottle from the last weight, the ml per kilo you agreed with your maternity nurse and the number of feedings per day. The app never suggests an ml per kilo itself; what you enter is kept per baby and shared through the log
 - **Next feeding** estimate, based on the last feeding and the interval you set
 - **Notifications** on the device when the next feeding is due and when vitamins haven't been ticked off by 19:00 (only in the installed app; no server, so they arrive while the app is open or still running in the background)
