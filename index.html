@@ -212,6 +212,8 @@
   @keyframes veegnaam { 0% { opacity:0; } 12%, 70% { opacity:1; } 100% { opacity:0; } }
   #banner { background:var(--warn-bg); padding:10px 16px; text-align:center; }
   #banner.demo { width:100%; display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding:4px 4px 4px 12px; border-radius:12px; font-size:.85rem; }
+  #demosituatie { flex:1; min-width:0; margin-left:10px; text-align:left; }
+  #demosituatie select { width:100%; margin:0; padding:6px 8px; font-size:.85rem; }
   #banner.demo[hidden] { display:none; }
   #banner button { margin-left:8px; padding:6px 10px; }
   .badge { font-size:.75rem; background:var(--accent-soft); color:var(--text); padding:3px 8px; border-radius:20px; font-weight:normal; }
@@ -5530,21 +5532,14 @@ function stopDemo() { location.assign(location.pathname); }
 function startDemo() {
   const b = $('banner');
   b.classList.add('demo');
-  b.replaceChildren(h('span', {}, h('strong', {}, 'Demo'), ' met voorbeeldgegevens'), h('button', { onclick:stopDemo }, 'Stop demo'));
+  b.replaceChildren(h('strong', {}, 'Demo'), h('span', { id:'demosituatie' }, 'met voorbeeldgegevens'), h('button', { onclick:stopDemo }, 'Stop demo'));
   document.querySelector('header').append(b);   // zo blijft de balk bij het scrollen in beeld
   b.hidden = false;
   $('view').replaceChildren(card(null, h('p', { class:'muted' }, 'Demo laden…')));
   const el = h('script', { src:'demo.js?v=' + APP_VERSION });
   el.onerror = () => $('view').replaceChildren(card(null, h('p', {}, 'De demo kon niet worden geladen. Controleer je internetverbinding.'),
     h('button', { onclick:() => location.reload() }, 'Opnieuw proberen')));
-  el.onload = () => {
-    const d = demoGegevens(), zw = demoZwanger(), open = new URLSearchParams(location.search).get('demo');
-    localStorage.setItem('kh.naam', d.naam);
-    Object.assign(S, { sheetId:'demo', sheetName:'Demo', log:[...d.log, ...zw.log].sort(byTimeDesc), babies:d.babies, babyRows:d.babies.length,
-      babyId:['zwanger', 'oefenen'].includes(open) ? 'zwanger' : d.babies[0].babyId, set:{ ...d.set, ...zw.set }, uitleg:{ ...d.uitleg, ...zw.uitleg }, loaded:true });
-    render();
-    if (open === 'oefenen') oefenBevalling();
-  };
+  el.onload = () => demoOpenen();   // vult ook de keuze van de gezinssituatie in de balk
   document.head.append(el);
 }
 if (DEMO) startDemo();
