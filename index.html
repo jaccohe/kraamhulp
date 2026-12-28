@@ -3428,7 +3428,7 @@ function bijtrekken(b, E, wegingen) {
   return uit;
 }
 // Eén grafiek van de eerste echo tot 3 maanden na de geboorte. x = dagen vanaf de geboorte. Links de lijnen van vóór de geboorte,
-// rechts die van erna: verschillende onderzoeken, dus bij de geboorte zit er een kleine sprong tussen.
+// rechts die van erna: verschillende onderzoeken, dus bij de geboorte zit er een sprong tussen. Bij te vroeg geboren baby's is die het grootst.
 function echoGroei(b, E) {
   const wegingen = growthPoints(b, 'wgt').map(p => ({ ...p, leeftijd:p.x, x:p.x * 365.25 })).filter(p => p.x <= 91), pts = [...E.pts, ...wegingen];
   const W = 340, H = 240, pl = 34, pr = 10, pt = 16, pb = 38, G = E.geboren, xa = Math.min(-14, E.pts[0].x - 7), xb = Math.min(91, Math.max(28, ...wegingen.map(p => p.x + 7)));
@@ -3474,7 +3474,7 @@ function echoGroei(b, E) {
       h('span', {}, h('i', {}), 'Gemiddeld'), h('span', {}, h('i', { class:'l-band' }), '8 van de 10 baby’s')),
     h('div', { class:'ginfo' }, h('p', {}, h('b', {}, 'Wat zie je? '), 'Links van de geboorte staan de schattingen van de echo’s, rechts de wegingen. Een echo weegt niet en kan 15 tot 20% afwijken.'),
       h('p', {}, h('b', {}, `Trekt ${b.naam || 'je baby'} bij? `), bijtrekken(b, E, wegingen).join(' ')),
-      h('p', { class:'muted' }, `De lijnen links en rechts komen uit verschillende onderzoeken. Daarom ${rechts.length && rechts[0][0] ? 'zit er een gat en een kleine sprong tussen' : 'zit er een kleine sprong tussen'}. Een hulpmiddel, geen medisch oordeel.`,
+      h('p', { class:'muted' }, `De lijnen links en rechts komen uit verschillende onderzoeken. Daarom ${rechts.length && rechts[0][0] ? 'zit er een gat en een sprong tussen' : 'zit er een sprong tussen'}. ${ref.prem ? 'Die is bij een te vroeg geboren baby groter: zij zijn gemiddeld lichter dan baby’s die dan nog in de buik zitten. ' : ''}Een hulpmiddel, geen medisch oordeel.`,
         E.ref ? ` Vóór de geboorte: ${E.ref.bron}. Daarna: ` : ' Na de geboorte: ', bronText('wgt', ref))));
 }
 function growthCard(b, kind, range, E) {
