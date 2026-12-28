@@ -4583,15 +4583,16 @@ function openEcho(e) {
     } });
 }
 const eenling = week => EFW.find(r => r[0] === week)[2];   // gemiddelde bij één baby, om een meerling mee te vergelijken
-// Groeigrafiek van de groeiecho's, per zwangerschapsweek: vanaf twee echo's van dezelfde baby. Een lijn per baby, met het gemiddelde
+// Groeigrafiek van de groeiecho's, per zwangerschapsweek, vanaf de eerste echo (bij een vierling vanaf twee, want daar is geen gemiddelde). Een lijn per baby, met het gemiddelde
 // en de P10-P90 van zwRef() erachter (niet bij een vierling). Bij een meerling ook, gestippeld, het gemiddelde van één baby. Bewust zonder oordeel.
 function echoGrafiek(echos) {
   const n = zwAantal();
   const reeksen = Array.from({ length:n }, (_, k) => echos.filter(e => (e.details?.kind || 0) === k)
     .map(e => ({ k, x:zwDagen(e.tijdstip) / 7, y:num(e.waarde), t:e.tijdstip })).sort((a, b) => a.x - b.x));
-  if (!reeksen.some(p => p.length > 1)) return null;
+  if (!echos.length || (!zwRef() && !reeksen.some(p => p.length > 1))) return null;
   const pts = reeksen.flat(), W = 340, H = 230, pl = 34, pr = n > 1 ? 58 : 10, pt = 14, pb = 26;
-  const xa = Math.max(4, Math.floor((Math.min(...pts.map(p => p.x)) - 1) / 2) * 2), xb = Math.max(ZW_GEBOREN[n], n > 1 ? zwWeekNu() : 0, Math.ceil(Math.max(...pts.map(p => p.x))));   // een meerling komt eerder
+  const xb = Math.max(ZW_GEBOREN[n], n > 1 ? zwWeekNu() : 0, Math.ceil(Math.max(...pts.map(p => p.x))));   // een meerling komt eerder
+  const xa = Math.max(4, Math.floor(Math.min(...pts.map(p => p.x - 1), xb - 12) / 2) * 2);   // minstens 12 weken, zodat ook bij één late echo de lijn te zien is
   const ref = (zwRef()?.rows || []).filter(r => r[0] >= xa && r[0] <= xb);
   const een = n > 1 ? EFW.filter(r => ref.some(q => q[0] === r[0])) : [];   // alleen de weken met cijfers van meerlingen
   const top = Math.max(...pts.map(p => p.y), ...ref.map(r => r[3]), ...een.map(r => r[2])) * 1.04, stap = top > 2500 ? 1000 : top > 1000 ? 500 : 250;

@@ -285,13 +285,19 @@ test('drieling: echo per baby, eigen gemiddelde, en in één keer geboren', asyn
   expect(errors).toEqual([]);
 });
 
-test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met gemiddelde bij één baby', async ({ page }) => {
+test('groeigrafiek van de groeiecho’s: vanaf de eerste echo, met gemiddelde bij één baby', async ({ page }) => {
   const echo = (weekGeleden, g, kind = 0) => zw('echo', weekGeleden * 7 * 1440, g, { kind });
   const errors = await openApp(page, opslag({ over: 28, log: [echo(2, 2380)] }));   // 36 weken
   const g = page.locator('.echograf');
   await expect(kaart(page, 'Groei')).toContainText('geschat op 2.380 gram');
+  // één echo: een stip bij de gemiddelde lijn, nog geen verloop, en minstens 12 weken in beeld
+  await expect(g.locator('.g-dot')).toHaveCount(1);
+  await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
+  await expect(g.locator('.g-baby')).toHaveCount(0);
+  await expect(g.locator('.g-lbl', { hasText: /^28$/ })).toHaveCount(1);
+  await page.evaluate(() => { S.log = []; render(); });
   await expect(g).toHaveCount(0);
-  await page.evaluate(e => { S.log.push(e); S.log.sort(byTimeDesc); render(); }, echo(6, 1450));
+  await page.evaluate(l => { S.log = l.sort(byTimeDesc); render(); }, [echo(2, 2380), echo(6, 1450)]);
   await expect(g.locator('.g-dot')).toHaveCount(2);
   await expect(g.locator('.g-mid, .g-band1')).toHaveCount(2);
   await expect(g.locator('.g-een')).toHaveCount(0);
@@ -320,6 +326,9 @@ test('groeigrafiek van de groeiecho’s: vanaf twee echo’s, met gemiddelde bij
   const y = await g.locator('.g-naam').evaluateAll(l => l.map(t => +t.getAttribute('y')).sort((a, b) => a - b));
   expect(y.length).toBe(3);
   for (let i = 1; i < 3; i++) expect(y[i] - y[i - 1]).toBeGreaterThanOrEqual(11.9);
+  // vierling: geen gemiddelde, dus pas een grafiek als er een verloop is
+  await page.evaluate(l => { S.set.zwAantal = '4'; S.log = l; render(); }, [echo(2, 1500, 0), echo(2, 1490, 1)]);
+  await expect(g).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
