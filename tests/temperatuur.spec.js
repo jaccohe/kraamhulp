@@ -124,6 +124,7 @@ test('Grafieken: temperatuur van alle baby’s op één tijdlijn, met wie wannee
   // Tim eerst, daarna Noor
   await expect(kaart.locator('.line').filter({ hasText: 'hoogste' })).toHaveText([/^Tim: .*38,8 °C$/, /^Noor: .* tot .*38,4 °C$/]);
   await kaart.locator('.g-dot.k1').last().click();
+  expect(await kaart.locator('.g-dot.vaag').evaluateAll(l => l.every(d => d.classList.contains('k0')) && l.length)).toBe(3);   // de andere baby vager
   await expect(kaart.locator('.readout')).toContainText('Tim 38,8 °C · koorts');
   await kaart.getByRole('button', { name: 'Alles' }).click();
   await expect(kaart.locator('.g-dot')).toHaveCount(6);

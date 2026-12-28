@@ -760,3 +760,28 @@ test('drieling vóór 20 weken: het gemiddelde van één baby, in tekst en grafi
   await expect(groei).toContainText('Vanaf 14 weken zie je hier');
   expect(errors).toEqual([]);
 });
+
+test('tikken op een baby in de grafiek maakt de andere vager, nog eens tikken niet meer', async ({ page }) => {
+  const log = [[333, 304, 310], [180, 150, 170]].flatMap((g, i) => g.map((v, kind) => zw('echo', i * 21 * 1440, v, { kind })));
+  const errors = await openApp(page, opslag({ over: 143, set: { zwAantal: '3' }, log }));
+  const g = page.locator('.echograf'), stip = g.locator('.g-dot.k0').last();
+  await g.evaluate(el => el.scrollIntoView({ block: 'center' }));   // de stippen liggen bijna op elkaar, vandaar force
+  const vaag = () => g.evaluate(el => [...new Set([...el.querySelectorAll('.vaag')].map(x => x.dataset.baby))].sort().join());
+  await stip.click({ force: true });
+  expect(await vaag()).toBe('1,2');
+  // lijn, twee stippen, naam en legenda van baby B en C
+  await expect(g.locator('.vaag')).toHaveCount(10);
+  await expect(g.locator('.g-read')).toContainText('Baby A');
+  await stip.click({ force: true });
+  expect(await vaag()).toBe('');
+  // ook via de naam onder de grafiek
+  const knop = g.getByRole('button', { name: 'Baby B' });
+  await knop.click();
+  expect(await vaag()).toBe('0,2');
+  await expect(knop).toHaveAttribute('aria-pressed', 'true');
+  await g.getByRole('button', { name: 'Baby C' }).click();
+  expect(await vaag()).toBe('0,1');
+  await g.getByRole('button', { name: 'Baby C' }).click();
+  expect(await vaag()).toBe('');
+  expect(errors).toEqual([]);
+});

@@ -242,6 +242,9 @@
   .legend i.l-een { border-top:2px dashed var(--muted); }
   .legend i.l-band { border:0; height:10px; border-radius:2px; background:var(--accent-soft); }
   .readout.g-read { min-height:2.8em; margin-top:8px; }
+  /* Grafiek met een lijn per baby: tik op een baby en de andere worden vager */
+  .chart [data-baby], .legend [data-baby] { transition:opacity .15s; } .chart .vaag { opacity:.2; } .legend .vaag { opacity:.45; }
+  .legend button { padding:4px 0; margin:-4px 0; background:none; border:0; border-radius:0; font:inherit; color:inherit; }
   .g-read + .chart svg { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .chart .g-lbl { fill:var(--muted); font-size:10px; font-family:system-ui,-apple-system,sans-serif; }
   .ginfo { margin-top:12px; padding:12px; border-radius:12px; background:var(--bg); font-size:.86rem; line-height:1.45; }
@@ -2179,6 +2182,22 @@ function tempVerloop(moeder = false) {
 // Grafiek met de tijd op de liggende as, tot nu. pts: [{ t, y }], oplopend in tijd, met k = welke lijn als er meer zijn; gat: na zoveel tijd zonder meting
 // loopt de lijn niet door; ticks: [[waarde, tekst]]; lijn: stippellijnen;
 // zeg(p) = wat er boven de grafiek komt als je op een meting tikt
+// Eén baby naar voren halen in een grafiek met een lijn per baby (data-baby, ook op de namen en in de legenda); null: allemaal weer gelijk
+function toonBaby(el, k) {
+  const kaart = el.closest('section');
+  if (k == null) delete kaart.dataset.voor; else kaart.dataset.voor = k;
+  kaart.querySelectorAll('[data-baby]').forEach(x => {
+    x.classList.toggle('vaag', k != null && x.dataset.baby !== String(k));
+    if (x.tagName === 'BUTTON') x.setAttribute('aria-pressed', String(k != null && x.dataset.baby === String(k)));
+  });
+}
+const babyKnop = (k, cls, naam) => h('button', { type:'button', 'data-baby':k, 'aria-pressed':'false', onclick:ev => { const b = ev.currentTarget; toonBaby(b, b.closest('section').dataset.voor === String(k) ? null : k); } }, h('i', { class:cls }), naam);
+// Tik op een stip: die baby naar voren; nog eens op dezelfde stip: allemaal weer gelijk
+function tikBaby(svg, i, k) {
+  const weer = svg.gekozen === i && svg.closest('section').dataset.voor === String(k);
+  svg.gekozen = i;
+  toonBaby(svg, weer ? null : k);
+}
 function tijdGrafiek({ pts, ya, yb, ticks, band, lijn = [], pl = 34, naam, zeg, gat = Infinity }) {
   const nu = Date.now(), UUR = 36e5, W = 340, H = 180, pr = 14, pt = 14, pb = 22;
   const xa = Math.min(pts[0].t - (nu - pts[0].t) * 0.04, nu - 3 * UUR);
@@ -2193,9 +2212,9 @@ function tijdGrafiek({ pts, ya, yb, ticks, band, lijn = [], pl = 34, naam, zeg, 
     g += `<line class="g-grid" x1="${X}" x2="${X}" y1="${pt}" y2="${H - pb}"/><text class="g-lbl" x="${X}" y="${H - pb + 13}" text-anchor="middle">${l}</text>`;
   }
   for (const y of lijn) g += `<line class="g-een" x1="${pl}" x2="${W - pr}" y1="${sy(y)}" y2="${sy(y)}"/>`;
-  const lijnen = [...new Set(pts.map(p => p.k))], kl = k => k == null ? '' : ` k${k % 4}`, straal = pts.length > 40 ? 3 : 4;
-  for (const k of lijnen) g += `<path class="g-baby${kl(k)}" d="${pts.filter(p => p.k === k).map((p, i, l) => `${i && p.t - l[i - 1].t <= gat ? 'L' : 'M'}${sx(p.t)},${sy(p.y)}`).join('')}"/>`;
-  g += pts.map(p => `<circle class="g-dot${kl(p.k)}" cx="${sx(p.t)}" cy="${sy(p.y)}" r="${straal}"/>`).join('');
+  const lijnen = [...new Set(pts.map(p => p.k))], kl = k => k == null ? '' : ` k${k % 4}`, wie = k => k == null ? '' : ` data-baby="${k}"`, straal = pts.length > 40 ? 3 : 4;
+  for (const k of lijnen) g += `<path class="g-baby${kl(k)}"${wie(k)} d="${pts.filter(p => p.k === k).map((p, i, l) => `${i && p.t - l[i - 1].t <= gat ? 'L' : 'M'}${sx(p.t)},${sy(p.y)}`).join('')}"/>`;
+  g += pts.map(p => `<circle class="g-dot${kl(p.k)}"${wie(p.k)} cx="${sx(p.t)}" cy="${sy(p.y)}" r="${straal}"/>`).join('');
   const box = h('div', { class:'chart' }), read = h('div', { class:'readout g-read', style:'min-height:1.3em' }, h('span', { class:'muted' }, 'Tik op een stip om de meting te bekijken.'));
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" data-vak="${pl} ${pt} ${W - pr} ${H - pb}" data-x="tijd ${xa} ${nu}" role="img" aria-label="${naam}, ${pts.length} metingen">${g}</svg>`;
   const svg = box.firstChild, dots = [...box.querySelectorAll('.g-dot')];
@@ -2205,12 +2224,13 @@ function tijdGrafiek({ pts, ya, yb, ticks, band, lijn = [], pl = 34, naam, zeg, 
     const ver = pts.map(p => Math.hypot(sx(p.t) - x, lijnen.length > 1 ? sy(p.y) - y : 0)), i = ver.indexOf(Math.min(...ver)), p = pts[i];
     dots.forEach((el, j) => { el.classList.toggle('g-sel', j === i); el.setAttribute('r', j === i ? 6 : straal); });
     read.replaceChildren(...zeg(p), ` · ${new Date(p.t) >= todayStart() ? 'vandaag ' : ''}${dagTxt(p.t)}`);
+    if (ev.type === 'click' && lijnen.length > 1) tikBaby(svg, i, p.k);
   };
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
   return [read, box];
 }
-const legenda = (...delen) => h('div', { class:'legend' }, delen.filter(Boolean).map(([cls, l]) => h('span', {}, h('i', { class:cls }), l)));
+const legenda = (...delen) => h('div', { class:'legend' }, delen.filter(Boolean).map(([cls, l, k]) => k != null ? babyKnop(k, cls, l) : h('span', {}, h('i', { class:cls }), l)));
 // Kaart van zo'n grafiek die vanzelf verschijnt. waarde: de laatste meting, t: wanneer, rest: wat er nog achter komt
 const volgCard = (id, titel, knop, { waarde, t, rest = [] }, ...inhoud) => h('section', { class:'card', id },
   cardHead(titel, S.canEdit && knop ? h('button', { class:'link', onclick:knop }, '+ Meting') : null),
@@ -2252,7 +2272,7 @@ function tempAlleCard() {
   const dag = t => new Date(t).toLocaleDateString('nl-NL', { day:'numeric', month:'short' });
   return card('🌡️ Temperatuur' + (meer ? ' van alle baby’s' : ''),
     h('div', { class:'seg' }, TEMP_PERIODES.map(([d, l]) => h('button', { class:d === dagen ? 'active' : '', onclick:() => { S.tempDagen = d; render(); } }, l))),
-    pts.length ? tempLijn(pts, min, max, meer ? S.babies.map((b, k) => pts.some(p => p.k === k) ? ['k' + k % 4, b.naam || 'Baby'] : null) : []) : h('p', { class:'muted' }, 'Geen metingen in deze periode.'),
+    pts.length ? tempLijn(pts, min, max, meer ? S.babies.map((b, k) => pts.some(p => p.k === k) ? ['k' + k % 4, b.naam || 'Baby', pts.some(p => p.k !== k) ? k : null] : null) : []) : h('p', { class:'muted' }, 'Geen metingen in deze periode.'),
     keren.length ? [h('p', { class:'line', style:'margin-top:10px' }, h('strong', {}, 'Verhoging')), keren.slice(-8).map(v => h('p', { class:'line' },
       `${meer ? v.naam + ': ' : ''}${dag(v.van)}${dag(v.tot) === dag(v.van) ? '' : ' tot ' + dag(v.tot)}, hoogste ${fmtNum(v.top, 2)} °C`))]
       : pts.length ? h('p', { class:'note' }, 'Geen verhoging in deze periode.') : null);
@@ -4802,15 +4822,15 @@ function echoGrafiek(echos) {
   const vroeg = een.filter(r => r[0] <= ref[0][0]);   // vóór de eigen cijfers ook de grenzen van één baby, lichter
   if (vroeg.length > 1) g += `<path class="g-band2" d="${lijn(vroeg.map(r => [r[0], r[1]]))}${lijn(vroeg.map(r => [r[0], r[3]]).reverse()).replace('M', 'L')}Z"/>`;
   if (een.length > 1) g += `<path class="g-een" d="${lijn(een.map(r => [r[0], r[2]]))}"/>`;
-  const kl = k => n > 1 ? ` k${k}` : '';
-  for (const p of reeksen) if (p.length > 1) g += `<path class="g-baby${kl(p[0].k)}" d="${lijn(p.map(q => [q.x, q.y]))}"/>`;
-  for (const p of pts) g += `<circle class="g-dot${kl(p.k)}" cx="${sx(p.x)}" cy="${sy(p.y)}" r="4"/>`;
+  const kl = k => n > 1 ? ` k${k}` : '', wie = k => n > 1 ? ` data-baby="${k}"` : '';
+  for (const p of reeksen) if (p.length > 1) g += `<path class="g-baby${kl(p[0].k)}"${wie(p[0].k)} d="${lijn(p.map(q => [q.x, q.y]))}"/>`;
+  for (const p of pts) g += `<circle class="g-dot${kl(p.k)}"${wie(p.k)} cx="${sx(p.x)}" cy="${sy(p.y)}" r="4"/>`;
   if (n > 1) {   // naam achter de laatste stip, uit elkaar geschoven als de gewichten dicht bij elkaar liggen
     const eind = reeksen.filter(p => p.length).map(p => p[p.length - 1]).map(p => ({ x:sx(p.x) + 8, y:sy(p.y) + 4, stip:`${sx(p.x)} ${sy(p.y)}`, k:p.k })).sort((a, b) => a.y - b.y);
     eind.forEach((p, i) => { if (i) p.y = Math.max(p.y, eind[i - 1].y + 12); });
     const over = eind[eind.length - 1].y - (H - pb);
     if (over > 0) for (const p of eind) p.y -= over;
-    for (const p of eind) g += `<text class="g-naam" data-stip="${p.stip}" x="${p.x}" y="${p.y}">${esc((n > 1 && zwEigenNaam(p.k) ? 'ABCD'[p.k] + ' ' + zwEigenNaam(p.k) : zwNaam(p.k)).slice(0, 8))}</text>`;
+    for (const p of eind) g += `<text class="g-naam"${wie(p.k)} data-stip="${p.stip}" x="${p.x}" y="${p.y}">${esc((n > 1 && zwEigenNaam(p.k) ? 'ABCD'[p.k] + ' ' + zwEigenNaam(p.k) : zwNaam(p.k)).slice(0, 8))}</text>`;
   }
   const box = h('div', { class:'chart' });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" data-vak="${pl} ${pt} ${W - pr} ${H - pb}" data-hoog="0 ${top / 1000}" data-x="week ${xa} ${xb}" role="img" aria-label="Geschat gewicht per zwangerschapsweek">${g}</svg>`;
@@ -4823,11 +4843,12 @@ function echoGrafiek(echos) {
     svg.append(dots[i]);
     read.replaceChildren(h('strong', {}, `${n > 1 ? zwWie(p.k) + ': ' : ''}${fmtNum(p.y, 0)} gram`), ` · ${fmtShort(p.t)} · ${zwDuur(zwDagen(p.t))}`,
       af ? h('br') : '', af ? h('span', { class:'muted' }, af[0].toUpperCase() + af.slice(1)) : '');
+    if (ev.type === 'click' && reeksen.filter(q => q.length).length > 1) tikBaby(svg, i, p.k);
   };
   svg.addEventListener('click', kies);
   svg.addEventListener('mousemove', kies);
   return h('div', { class:'echograf', style:'margin-top:14px' }, read, box, h('div', { class:'legend' },
-    n > 1 ? reeksen.map((p, k) => p.length ? h('span', {}, h('i', { class:'k' + k }), zwWie(k)) : null) : h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'),
+    n > 1 ? reeksen.map((p, k) => p.length ? babyKnop(k, 'k' + k, zwWie(k)) : null) : h('span', {}, h('i', { class:'l-baby' }), 'Groeiecho’s'),
     ref.length > 1 ? [h('span', {}, h('i', {}), `Gemiddeld (${zwRef().naam})`), een.length > 1 ? h('span', {}, h('i', { class:'l-een' }), 'Gemiddeld (één baby)') : null, h('span', {}, h('i', { class:'l-band' }), `8 van de 10 baby’s${vroeg.length > 1 ? ` (tot ${ref[0][0]} weken van één baby)` : ''}`)] : null));
 }
 function zwGroeiCard() {
