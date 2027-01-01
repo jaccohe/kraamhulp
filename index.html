@@ -4775,11 +4775,17 @@ function zwBalk() {
 // --- Feitje of tip van de dag ---
 // [soort, van week, t/m week (42 = tot het eind), tekst, bron, alleen bij 1 = één baby of 2 = een meerling]. Soort: b = feitje over de baby, j = feitje over je
 // eigen lijf, t = tip. Elke tekst heeft een bron. Een meelezer ziet alleen b. {één|meer}: tekst bij één baby en bij een meerling. De bronnen staan in README.md (Before the birth).
-// Bewust niet: wat kan geruststellen als je minder beweging voelt (zoals hoeveel een baby slaapt), doodgeboorte (wens van Jacco) en alles wat klinkt als een norm voor de groei.
+// Bewust niet: wat kan geruststellen als je minder beweging voelt (zoals hoeveel een baby slaapt) en alles wat zorgen kan geven of klinkt als een norm voor de groei.
 const ZW_DAGELIJKS = [
   ['b', 4, 7, 'De weken tellen vanaf de eerste dag van je laatste menstruatie. In week 1 en 2 was je dus nog helemaal niet zwanger.', 'medline'],
   ['b', 4, 5, 'Rond week 4 {nestelt je baby zich|nestelen je baby’s zich} in de wand van de baarmoeder.', 'medline'],
   ['b', 4, 7, 'De ruggengraat begint al heel vroeg te groeien, vaak nog voordat je weet dat je zwanger bent.', 'nhsinform'],
+  ['b', 4, 6, 'Bij het innestelen was {je baby|elke baby} nog maar zo groot als de punt aan het eind van deze zin.', 'nhsinform'],
+  ['b', 4, 7, 'Je lichaam maakt nu een heel nieuw orgaan: de placenta.', 'nhsinform'],
+  ['b', 4, 7, 'De navelstreng wordt nu gevormd.', 'pregnancybook-3'],
+  ['b', 6, 9, 'Het hartje gaat in deze weken kloppen.', 'medline'],
+  ['b', 8, 9, 'In week 8 {is je baby|zijn je baby’s} ongeveer zo groot als een rozijn.', 'nhsinform'],
+  ['b', 8, 10, 'Het gezichtje krijgt nu vorm.', 'pregnancybook-3'],
   ['b', 5, 6, 'In week 5 {is je baby|zijn je baby’s} ongeveer zo groot als een appelpit.', 'nhsinform'],
   ['b', 5, 7, 'In week 5 beginnen de belangrijkste organen zich te vormen.', 'medline'],
   ['b', 6, 8, 'In week 6 en 7 beginnen de hersenen, de ogen en de oren te groeien.', 'medline'],
@@ -4800,7 +4806,7 @@ const ZW_DAGELIJKS = [
   ['b', 15, 18, '{Je baby kan|Je baby’s kunnen} nu duimen.', 'nhsinform'],
   ['b', 15, 18, 'De huid is nu nog bijna doorzichtig.', 'medline'],
   ['b', 15, 19, '{Je baby kan|Je baby’s kunnen} alle gewrichten al bewegen.', 'nhsinform'],
-  ['b', 15, 22, 'Zo hard als in deze weken {groeit je baby|groeien je baby’s} daarna nooit meer.', 'pregnancybook-3', 1],
+  ['b', 15, 22, 'Groeispurt! Zo snel als in deze weken {groeit je baby|groeien je baby’s} daarna nooit meer.', 'pregnancybook-3', 1],
   ['b', 19, 24, '{Je baby kan|Je baby’s kunnen} nu slikken.', 'medline'],
   ['b', 17, 24, 'Op de huid groeit nu heel dun donshaar. Het meeste is voor de geboorte weer weg.', 'nhsinform'],
   ['b', 20, 23, 'Onder de melktanden beginnen nu de blijvende tanden al te groeien.', 'nhsinform'],
@@ -4810,7 +4816,6 @@ const ZW_DAGELIJKS = [
   ['b', 22, 26, 'Het hartje is nu soms al te horen met een gewone stethoscoop.', 'medline', 1],
   ['b', 22, 29, '{Je baby hoort|Je baby’s horen} nu ook geluiden van buiten, zoals stemmen en muziek.', 'nhsinform'],
   ['b', 25, 32, '{Je baby oefent|Je baby’s oefenen} al met ademen, met vruchtwater in plaats van lucht.', 'nhsinform'],
-  ['b', 26, 31, 'Van een hard geluid {kan je baby|kunnen je baby’s} nu schrikken.', 'medline'],
   ['b', 27, 31, 'De hersenen groeien nu heel snel.', 'medline'],
   ['b', 27, 33, 'Schijnt er fel licht op je buik? Dan {kan je baby|kunnen je baby’s} zich ernaartoe draaien.', 'nhsinform'],
   ['b', 27, 34, '{Je baby begint|Je baby’s beginnen} nu dingen te onthouden.', 'nhsinform'],
@@ -4823,42 +4828,42 @@ const ZW_DAGELIJKS = [
   ['b', 14, 42, 'Bij vijf tweelingen is gekeken naar hun bewegingen in de buik. Met 18 weken ging bijna een derde daarvan richting de ander.', 'castiello', 2],
   ['b', 30, 42, 'Pasgeboren baby’s huilen met een accent. Franse baby’s gaan vaker omhoog in toon, Duitse vaker omlaag.', 'mampe'],
   ['b', 30, 42, 'In de laatste tien weken luistert een baby al mee. Vlak na de geboorte herkent die de klanken van de taal van de moeder.', 'moon'],
-  ['b', 28, 38, 'In een onderzoek keken baby’s in de buik vaker vrolijk als hun moeder wortel had gegeten, en vaker sip na boerenkool.', 'ustun'],
+  ['b', 28, 38, 'In een onderzoek keken baby’s in de buik vaker vrolijk als hun moeder wortel had gegeten.', 'ustun'],
   ['b', 32, 42, 'Een pasgeboren baby ziet scherp tot zo’n 20 tot 25 cm. Precies ver genoeg om jou te zien tijdens het vasthouden.', 'chop'],
   ['b', 34, 42, 'Al in de eerste dagen heeft een baby de geur van de eigen moeder het liefst.', 'chop'],
   ['b', 33, 42, 'Een pasgeboren baby houdt meer van zoet dan van zuur of bitter.', 'chop'],
   ['b', 31, 42, 'Een pasgeboren baby heeft 275 tot 300 botten, een volwassene 206. Een deel groeit later aan elkaar.', 'cleveland-botten'],
-  ['b', 36, 42, 'De allereerste poep van een baby heeft geen geur.', 'cleveland-poep'],
-  ['b', 34, 42, 'Ongeveer 1 op de 20 baby’s wordt precies op de uitgerekende datum geboren.', 'khambalia', 1],
+  ['b', 36, 42, 'De allereerste poep van een baby heeft geen geur. Dat begint dus goed met die luiers.', 'cleveland-poep'],
+  ['b', 34, 42, 'Ongeveer 1 op de 20 baby’s komt precies op de uitgerekende datum. De rest kiest zelf een mooie dag.', 'khambalia', 1],
   ['j', 8, 22, 'Je hart klopt nu sneller dan anders. In rust kan het van zo’n 70 naar 90 slagen per minuut gaan.', 'msd'],
-  ['j', 16, 30, 'Je hart pompt nu 30 tot 50 procent meer bloed rond dan voor je zwangerschap.', 'msd'],
-  ['j', 16, 26, 'Je nieren werken nu 30 tot 50 procent harder dan voor je zwangerschap.', 'msd'],
+  ['j', 16, 30, 'Wat een kracht: je hart pompt nu 30 tot 50 procent meer bloed rond dan voor je zwangerschap.', 'msd'],
+  ['j', 16, 26, 'Knap werk: je nieren werken nu 30 tot 50 procent harder dan voor je zwangerschap.', 'msd'],
   ['j', 14, 30, 'Je lichaam verbruikt in de zwangerschap zo’n 20 procent meer zuurstof.', 'msd'],
   ['j', 24, 42, 'Je borstkas wordt wijder: aan het eind is de omtrek zo’n 10 cm groter.', 'msd'],
   ['j', 28, 40, 'Aan het eind van de zwangerschap zit er ruim anderhalve liter meer vocht in je bloed.', 'msd', 1],
   ['j', 26, 38, 'Bij een tweeling heb je aan het eind bijna 60 procent meer bloed dan voor je zwangerschap.', 'msd', 2],
-  // Een tip staat er alleen in als onderzoek laat zien dat het in deze weken iets uitmaakt, en zegt dan ook wat (wens van Jacco). Een algemeen advies van een
-  // instantie is niet genoeg. Is het bewijs zwak of alleen een verband, dan staat dat erbij. Daarom niet: groente, vitamine D, misselijkheid, kuitkramp, kattenbak.
-  ['t', 4, 9, 'Slik elke dag 400 microgram foliumzuur, tot week 10. Foliumzuur rond de bevruchting en in de eerste weken verkleint de kans op een open ruggetje met ongeveer 70 procent.', 'foliumzuur'],
-  ['t', 4, 24, 'Eet vlees goed gaar en laat rauwe worst staan. In een Europees onderzoek kwam 30 tot 63 procent van de toxoplasmose bij zwangeren door vlees dat niet goed gaar of alleen gedroogd was.', 'toxoplasmose'],
-  ['t', 5, 30, 'Ga je tuinieren? Draag handschoenen. In een Europees onderzoek kwam 6 tot 17 procent van de toxoplasmose bij zwangeren door contact met aarde.', 'toxoplasmose'],
-  ['t', 4, 28, 'Eet weinig drop en neem liever geen zoethoutthee. Kinderen van moeders die er in de zwangerschap veel van aten, scoorden later lager op denktests. Of het echt door de drop kwam, is niet zeker.', 'zoethout'],
-  ['t', 6, 34, 'Drink niet te veel koffie. Elke kop extra per dag hangt samen met 13 procent meer kans op een laag geboortegewicht. Het is een verband, geen bewijs dat het door de koffie komt.', 'cafeine'],
-  ['t', 10, 34, 'Beweeg 150 minuten per week, zoals stevig wandelen of zwemmen. Dat verkleint de kans op zwangerschapsdiabetes en hoge bloeddruk met ongeveer 40 procent. Heb je klachten, overleg dan eerst.', 'bewegen', 1],
-  ['t', 12, 34, 'Train nu je bekkenbodem. Vrouwen die dat deden, hadden aan het eind van de zwangerschap ongeveer 60 procent minder kans op urineverlies.', 'bekkenbodem'],
-  ['t', 12, 30, 'Eet vette vis, zoals gare zalm. Daar zit omega 3 in. Extra omega 3 vanaf 12 weken, vooral uit supplementen, gaf in 70 onderzoeken 11 procent minder kans op vroeggeboorte.', 'omega3', 1],
-  ['t', 16, 26, 'Eet of drink je weinig zuivel? Vraag {BEL} naar calcium vanaf 20 weken. Krijg je te weinig binnen, dan verkleint 1 gram per dag de kans op zwangerschapsvergiftiging met ruim 60 procent.', 'calcium'],
-  ['t', 18, 38, 'Last van je onderrug? Blijf oefeningen doen. In zes onderzoeken gaf dat minder pijn, al is het bewijs nog niet sterk.', 'rugpijn'],
-  ['t', 22, 34, 'Heb je de kinkhoestprik al? Die kan vanaf 22 weken en voorkomt bij baby’s tot 3 maanden ongeveer 9 van de 10 keer kinkhoest.', 'kinkhoest'],
-  ['t', 22, 38, 'Het is griepseizoen: je kunt nu de griepprik halen. Baby’s belanden daardoor ongeveer 70 procent minder vaak met griep in het ziekenhuis.', 'griep'],
-  ['t', 30, 42, 'Vraag iemand die je vertrouwt om er de hele bevalling bij te blijven. In 27 onderzoeken duurden bevallingen dan korter en waren er minder keizersneden, al is het bewijs niet sterk.', 'steun'],
-  ['t', 34, 42, 'Lees steeds hetzelfde verhaaltje voor. Pasgeboren baby’s hadden een voorkeur voor het verhaal dat hun moeder in de laatste zes weken had voorgelezen.', 'voorlezen'],
-  ['t', 35, 41, 'Wordt dit je eerste vaginale bevalling? Masseer vanaf nu een of twee keer per week je perineum. Dat gaf 16 procent minder kans op een knip.', 'perineum', 1],
+  ['b', 21, 33, 'Leg je hand eens op je buik. Op de echo bewogen baby’s dan vaker hun armen en hoofd.', 'marx'],
+  // Een tip staat er alleen in als onderzoek laat zien dat het in deze weken helpt. Een algemeen advies van een instantie is niet genoeg (wens van Jacco).
+  // De toon is altijd positief: wat het oplevert, zonder risico's, percentages van iets naars of verboden. Is het bewijs beperkt, dan staat er 'kan'.
+  // Kan het niet positief zonder onjuist te worden, dan hoort het hier niet (zoals rauw vlees, drop en koffie).
+  ['t', 4, 9, 'Foliumzuur helpt {je baby|je baby’s} in deze eerste weken aan een gezonde ruggengraat. Elke dag 400 microgram, tot week 10.', 'foliumzuur'],
+  ['t', 4, 42, 'Zet je lievelingsmuziek op en ga er even lekker bij zitten. Muziek luisteren kan je in de zwangerschap net wat rustiger maken.', 'muziek'],
+  ['t', 10, 34, 'Lekker wandelen of zwemmen? Zo’n 150 minuten bewegen per week is goed voor je bloeddruk, je bloedsuiker en je humeur.', 'bewegen', 1],
+  ['t', 12, 38, 'Zin om te ontspannen? Probeer eens zwangerschapsyoga. Vrouwen die dat deden, voelden zich vaak rustiger en vrolijker.', 'yoga'],
+  ['t', 12, 34, 'Train nu je bekkenbodem, daar heb je straks plezier van. Vrouwen die dat deden, hielden aan het eind van de zwangerschap hun plas makkelijker op.', 'bekkenbodem'],
+  ['t', 12, 30, 'Zin in gare zalm? Daar zit veel omega 3 in. Met extra omega 3, vooral uit supplementen, bleven baby’s in onderzoek vaker lekker lang zitten.', 'omega3', 1],
+  ['t', 16, 26, 'Genoeg calcium helpt je bloeddruk mooi op peil te blijven. Eet of drink je weinig zuivel? Vraag {BEL} dan naar extra calcium vanaf 20 weken.', 'calcium'],
+  ['t', 18, 38, 'Geef je rug wat aandacht. Oefeningen voor je rug kunnen in de zwangerschap heerlijk helpen.', 'rugpijn'],
+  ['t', 22, 34, 'Met de kinkhoestprik geef je {je baby|je baby’s} alvast bescherming mee voor de eerste maanden. Die kan vanaf 22 weken en werkt heel goed.', 'kinkhoest'],
+  ['t', 22, 38, 'Het is griepseizoen. Met de griepprik geef je ook {je baby|je baby’s} bescherming mee voor de eerste maanden.', 'griep'],
+  ['t', 24, 42, 'Zing eens een slaapliedje voor je buik. In een onderzoek voelden moeders die dat deden drie maanden na de geboorte een sterkere band met hun baby.', 'slaapliedjes'],
+  ['t', 30, 42, 'Wie wil je bij de bevalling naast je hebben? Met iemand die er steeds bij blijft, gaat het vaak wat vlotter en kijken vrouwen er fijner op terug.', 'steun'],
+  ['t', 34, 42, 'Kies een verhaaltje en lees het vaak voor. Pasgeboren baby’s luisterden het liefst naar het verhaal dat ze in de buik al hadden gehoord.', 'voorlezen'],
 ];
 // Dagen die zelf het nieuws zijn: [dag van de zwangerschap, tekst, alleen bij 1 = één baby]
-const ZW_MIJLPAAL = [[91, 'Vandaag begint je tweede trimester.'], [140, 'Je bent vandaag precies op de helft: 20 weken.', 1], [180, 'Nog precies 100 dagen tot de uitgerekende datum.', 1], [196, 'Vandaag begint je derde trimester.']];
+const ZW_MIJLPAAL = [[91, 'Vandaag begint je tweede trimester. Op naar de volgende etappe!'], [140, 'Je bent vandaag precies op de helft: 20 weken. Hoera!', 1], [180, 'Nog precies 100 dagen tot de uitgerekende datum. Het aftellen kan beginnen!', 1], [196, 'Vandaag begint je derde trimester. Jullie zijn al een heel eind!']];
 // Wat hoort bij dag d: om de dag een feitje en een tip uit wat bij die week past. Altijd wat het langst niet is geweest, en daarvan wat het eerst voorbij is.
-// Is een feitje of tip korter dan drie weken geleden geweest, dan liever iets van de andere soort; binnen twee weken komt niets terug. Is er dan niets over, dan is er die dag geen kaart.
+// Is het korter dan drie weken geleden geweest, dan liever iets van de andere soort. Een meelezer krijgt geen tips, en dus soms een dag niets.
 // Zo staat op elk toestel hetzelfde zonder iets te bewaren.
 const griepTijd = dag => { const x = new Date(S.set.uitgerekend + 'T12:00'); x.setDate(x.getDate() + dag - 280); const md = (x.getMonth() + 1) * 100 + x.getDate(); return md >= 1015 || md <= 301; };   // 15 oktober t/m 1 maart
 function zwVanDeDag(d, n = zwAantal(), lezer = !S.canEdit) {
@@ -4871,7 +4876,7 @@ function zwVanDeDag(d, n = zwAantal(), lezer = !S.canEdit) {
       .sort((a, b) => a.laatst - b.laatst || a.r[2] - b.r[2] || a.i * 37 % 101 - b.i * 37 % 101);
     const eerst = tip => past.find(({ r }) => (r[0] === 't') === tip), [a, b] = [eerst(dag % 2 === 1), eerst(dag % 2 === 0)];
     keus = !a || (b && dag - a.laatst < 21 && b.laatst < a.laatst) ? b : a;
-    if (keus && dag - keus.laatst < 14) keus = null;
+    if (keus && lezer && dag - keus.laatst < 10) keus = null;   // een meelezer krijgt dan die dag niets
     if (keus) keus.laatst = dag;
   }
   if (!keus) return null;

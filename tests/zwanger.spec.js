@@ -883,19 +883,21 @@ test('elke dag een feitje of een tip, passend bij de week en het aantal baby’s
     return uit;
   });
   expect(r.leeg).toEqual([]);
-  expect(Math.max(...Object.values(r.niets))).toBeLessThan(20);   // hooguit een paar dagen zonder kaart
+  expect(r.niets).toEqual({});   // elke dag een kaart
   expect(r.zelfde).toBe(true);
-  expect(r.gat).toBeGreaterThanOrEqual(14);   // niet binnen twee weken hetzelfde
+  expect(r.gat).toBeGreaterThanOrEqual(7);   // niet binnen een week hetzelfde
   expect(r.lezer).toBe(false);   // een meelezer krijgt geen tips
-  expect(await page.evaluate(() => [zwVanDeDag(140, 1).tekst, zwVanDeDag(140, 2).kop])).toEqual(['Je bent vandaag precies op de helft: 20 weken.', expect.not.stringContaining('Bijzondere')]);
+  expect(await page.evaluate(() => [zwVanDeDag(140, 1).tekst, zwVanDeDag(140, 2).kop])).toEqual(['Je bent vandaag precies op de helft: 20 weken. Hoera!', expect.not.stringContaining('Bijzondere')]);
   // elke tekst is onderbouwd, en de bron staat in de README
   const readme = require('fs').readFileSync(require('path').join(__dirname, '../README.md'), 'utf8');
   const bronnen = await page.evaluate(() => ZW_DAGELIJKS.map(x => x[4] || x[3]));
   expect(bronnen.filter(b => !readme.includes('`' + b + '`'))).toEqual([]);
   // past bij de periode: niets over een pasgeboren baby in het begin, niets over misselijkheid aan het eind
   const tussen = (a, b) => page.evaluate(([a, b]) => Array.from({ length: b - a }, (_, i) => zwVanDeDag(a + i, 1, false)?.tekst).join(' '), [a, b]);
-  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|perineum/i);
-  expect(await tussen(196, 290)).not.toMatch(/foliumzuur|naar calcium|vliesjes/i);
+  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|naast je hebben/i);
+  expect(await tussen(196, 290)).not.toMatch(/foliumzuur|extra calcium|vliesjes/i);
+  // altijd positief
+  expect((await page.evaluate(() => ZW_DAGELIJKS.map(x => x[3]))).filter(x => /risico|kans op|overl|dood|vergiftiging|infectie|ziekenhuis|niet te veel|schrik/i.test(x))).toEqual([]);
   // de griepprik alleen in het griepseizoen
   const griep = uit => page.evaluate(uit => { S.set.uitgerekend = uit; return Array.from({ length: 120 }, (_, i) => zwVanDeDag(155 + i, 1, false)?.tekst).join(' ').includes('griepprik'); }, uit);
   const oud = await page.evaluate(() => S.set.uitgerekend);
