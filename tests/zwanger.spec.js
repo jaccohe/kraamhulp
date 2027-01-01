@@ -861,3 +861,38 @@ test('plek en eigen lijn: volgt, afbuigen pas na twee echo’s, en langzaam acht
   expect(await groei.locator('.g-eigen').evaluateAll(l => l.filter(e => getComputedStyle(e).display !== 'none').map(e => e.dataset.baby))).toEqual(['1']);
   expect(errors).toEqual([]);
 });
+
+test('elke dag een feitje of een tip, passend bij de week en het aantal baby’s', async ({ page }) => {
+  const errors = await openApp(page, opslag({ over: 280 - 60 }));
+  await zonderGoogle(page);
+  await expect(page.locator('#zwdag h2')).toHaveText(/^(✨ Leuk feitje|💡 Tip van de dag)$/);
+  const r = await page.evaluate(() => {
+    const uit = { leeg: [], gat: 99, zelfde: zwVanDeDag(100).tekst === zwVanDeDag(100).tekst };
+    for (const n of [1, 2, 3, 4]) for (const lezer of [false, true]) {
+      const laatst = {};
+      for (let d = 0; d <= 300; d++) {
+        const v = zwVanDeDag(d, n, lezer);
+        if (!v && lezer) continue;   // liever niets dan steeds hetzelfde
+        const tekst = v?.tekst;
+        if (!tekst || /[{}|]|undefined/.test(tekst) || (n > 1 && /\bje baby\b(?!’)/i.test(tekst))) uit.leeg.push([n, d, tekst]);
+        if (d >= 28 && laatst[tekst] != null) uit.gat = Math.min(uit.gat, d - laatst[tekst]);
+        if (d >= 28) laatst[tekst] = d;
+      }
+    }
+    uit.lezer = Array.from({ length: 300 }, (_, d) => zwVanDeDag(d, 1, true)?.kop || '').some(k => k.includes('Tip'));
+    return uit;
+  });
+  expect(r.leeg).toEqual([]);
+  expect(r.zelfde).toBe(true);
+  expect(r.gat).toBeGreaterThanOrEqual(14);   // niet binnen twee weken hetzelfde
+  expect(r.lezer).toBe(false);   // een meelezer krijgt geen tips
+  expect(await page.evaluate(() => [zwVanDeDag(140, 1).tekst, zwVanDeDag(140, 2).kop])).toEqual(['Je bent vandaag precies op de helft: 20 weken.', expect.not.stringContaining('Bijzondere')]);
+  // past bij de periode: niets over een pasgeboren baby in het begin, niets over misselijkheid aan het eind
+  const tussen = (a, b) => page.evaluate(([a, b]) => Array.from({ length: b - a }, (_, i) => zwVanDeDag(a + i, 1, false).tekst).join(' '), [a, b]);
+  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|autostoeltje|op je zij/i);
+  expect(await tussen(196, 290)).not.toMatch(/misselijk|foliumzuur|vliesjes/i);
+  // tijdens de bevalling staat het er niet
+  await page.evaluate(() => { S.log.push({ id: 'v', type: 'vliezen', babyId: 'zwanger', status: 'actief', tijdstip: new Date().toISOString(), details: { kleur: 'helder' } }); render(); });
+  await expect(page.locator('#zwdag')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
