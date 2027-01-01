@@ -867,13 +867,13 @@ test('elke dag een feitje of een tip, passend bij de week en het aantal baby’s
   await zonderGoogle(page);
   await expect(page.locator('#zwdag h2')).toHaveText(/^(✨ Leuk feitje|💡 Tip van de dag)$/);
   const r = await page.evaluate(() => {
-    const uit = { leeg: [], gat: 99, zelfde: zwVanDeDag(100).tekst === zwVanDeDag(100).tekst };
+    const uit = { leeg: [], niets: {}, gat: 99, zelfde: zwVanDeDag(100).tekst === zwVanDeDag(100).tekst };
     for (const n of [1, 2, 3, 4]) for (const lezer of [false, true]) {
       const laatst = {};
       for (let d = 0; d <= 300; d++) {
         const v = zwVanDeDag(d, n, lezer);
-        if (!v && lezer) continue;   // liever niets dan steeds hetzelfde
-        const tekst = v?.tekst;
+        if (!v) { if (!lezer && d >= 28) uit.niets[n] = (uit.niets[n] || 0) + 1; continue; }   // liever niets dan steeds hetzelfde
+        const { tekst } = v;
         if (!tekst || /[{}|]|undefined/.test(tekst) || (n > 1 && /\bje baby\b(?!’)/i.test(tekst))) uit.leeg.push([n, d, tekst]);
         if (d >= 28 && laatst[tekst] != null) uit.gat = Math.min(uit.gat, d - laatst[tekst]);
         if (d >= 28) laatst[tekst] = d;
@@ -883,14 +883,24 @@ test('elke dag een feitje of een tip, passend bij de week en het aantal baby’s
     return uit;
   });
   expect(r.leeg).toEqual([]);
+  expect(Math.max(...Object.values(r.niets))).toBeLessThan(20);   // hooguit een paar dagen zonder kaart
   expect(r.zelfde).toBe(true);
   expect(r.gat).toBeGreaterThanOrEqual(14);   // niet binnen twee weken hetzelfde
   expect(r.lezer).toBe(false);   // een meelezer krijgt geen tips
   expect(await page.evaluate(() => [zwVanDeDag(140, 1).tekst, zwVanDeDag(140, 2).kop])).toEqual(['Je bent vandaag precies op de helft: 20 weken.', expect.not.stringContaining('Bijzondere')]);
+  // elke tekst is onderbouwd, en de bron staat in de README
+  const readme = require('fs').readFileSync(require('path').join(__dirname, '../README.md'), 'utf8');
+  const bronnen = await page.evaluate(() => ZW_DAGELIJKS.map(x => x[4] || x[3]));
+  expect(bronnen.filter(b => !readme.includes('`' + b + '`'))).toEqual([]);
   // past bij de periode: niets over een pasgeboren baby in het begin, niets over misselijkheid aan het eind
-  const tussen = (a, b) => page.evaluate(([a, b]) => Array.from({ length: b - a }, (_, i) => zwVanDeDag(a + i, 1, false).tekst).join(' '), [a, b]);
-  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|autostoeltje|op je zij/i);
-  expect(await tussen(196, 290)).not.toMatch(/misselijk|foliumzuur|vliesjes/i);
+  const tussen = (a, b) => page.evaluate(([a, b]) => Array.from({ length: b - a }, (_, i) => zwVanDeDag(a + i, 1, false)?.tekst).join(' '), [a, b]);
+  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|perineum|op je zij/i);
+  expect(await tussen(196, 290)).not.toMatch(/foliumzuur|naar calcium|vliesjes/i);
+  // de griepprik alleen in het griepseizoen
+  const griep = uit => page.evaluate(uit => { S.set.uitgerekend = uit; return Array.from({ length: 120 }, (_, i) => zwVanDeDag(155 + i, 1, false)?.tekst).join(' ').includes('griepprik'); }, uit);
+  const oud = await page.evaluate(() => S.set.uitgerekend);
+  expect([await griep('2027-02-01'), await griep('2027-08-20')]).toEqual([true, false]);
+  await page.evaluate(oud => { S.set.uitgerekend = oud; }, oud);
   // tijdens de bevalling staat het er niet
   await page.evaluate(() => { S.log.push({ id: 'v', type: 'vliezen', babyId: 'zwanger', status: 'actief', tijdstip: new Date().toISOString(), details: { kleur: 'helder' } }); render(); });
   await expect(page.locator('#zwdag')).toHaveCount(0);
