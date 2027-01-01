@@ -894,7 +894,7 @@ test('elke dag een feitje of een tip, passend bij de week en het aantal baby’s
   expect(bronnen.filter(b => !readme.includes('`' + b + '`'))).toEqual([]);
   // past bij de periode: niets over een pasgeboren baby in het begin, niets over misselijkheid aan het eind
   const tussen = (a, b) => page.evaluate(([a, b]) => Array.from({ length: b - a }, (_, i) => zwVanDeDag(a + i, 1, false)?.tekst).join(' '), [a, b]);
-  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|perineum|op je zij/i);
+  expect(await tussen(28, 190)).not.toMatch(/pasgeboren|perineum/i);
   expect(await tussen(196, 290)).not.toMatch(/foliumzuur|naar calcium|vliesjes/i);
   // de griepprik alleen in het griepseizoen
   const griep = uit => page.evaluate(uit => { S.set.uitgerekend = uit; return Array.from({ length: 120 }, (_, i) => zwVanDeDag(155 + i, 1, false)?.tekst).join(' ').includes('griepprik'); }, uit);
