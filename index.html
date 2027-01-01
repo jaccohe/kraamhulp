@@ -4772,6 +4772,121 @@ function zwBalk() {
     h('div', { class:'zwnamen' }, [13, 15, max - 28].map((b, i) => h('small', { style:`flex:${b}`, class:zwTrim(nu) === i ? 'nu' : '' }, i === 2 && max < 40 ? '3e' : `${i + 1}e trimester`)), eind ? h('small', { style:`flex:${eind}` }, 'Bevalling') : null),
     groot, terug, naar);
 }
+// --- Feitje of tip van de dag ---
+// [soort, van week, t/m week (42 = tot het eind), tekst, bron, alleen bij 1 = één baby of 2 = een meerling]. Soort: b = feitje over de baby, j = feitje over je
+// eigen lijf, t = tip. Elke tekst heeft een bron. Een meelezer ziet alleen b. {één|meer}: tekst bij één baby en bij een meerling. De bronnen staan in README.md (Before the birth).
+// Bewust niet: wat kan geruststellen als je minder beweging voelt (zoals hoeveel een baby slaapt) en alles wat zorgen kan geven of klinkt als een norm voor de groei.
+const ZW_DAGELIJKS = [
+  ['b', 4, 7, 'De weken tellen vanaf de eerste dag van je laatste menstruatie. In week 1 en 2 was je dus nog helemaal niet zwanger.', 'medline'],
+  ['b', 4, 5, 'Rond week 4 {nestelt je baby zich|nestelen je baby’s zich} in de wand van de baarmoeder.', 'medline'],
+  ['b', 4, 7, 'De ruggengraat begint al heel vroeg te groeien, vaak nog voordat je weet dat je zwanger bent.', 'nhsinform'],
+  ['b', 4, 6, 'Bij het innestelen was {je baby|elke baby} nog maar zo groot als de punt aan het eind van deze zin.', 'nhsinform'],
+  ['b', 4, 7, 'Je lichaam maakt nu een heel nieuw orgaan: de placenta.', 'nhsinform'],
+  ['b', 4, 7, 'De navelstreng wordt nu gevormd.', 'pregnancybook-3'],
+  ['b', 6, 9, 'Het hartje gaat in deze weken kloppen.', 'medline'],
+  ['b', 8, 9, 'In week 8 {is je baby|zijn je baby’s} ongeveer zo groot als een rozijn.', 'nhsinform'],
+  ['b', 8, 10, 'Het gezichtje krijgt nu vorm.', 'pregnancybook-3'],
+  ['b', 5, 6, 'In week 5 {is je baby|zijn je baby’s} ongeveer zo groot als een appelpit.', 'nhsinform'],
+  ['b', 5, 7, 'In week 5 beginnen de belangrijkste organen zich te vormen.', 'medline'],
+  ['b', 6, 8, 'In week 6 en 7 beginnen de hersenen, de ogen en de oren te groeien.', 'medline'],
+  ['b', 8, 10, 'Vanaf week 8 beginnen de longen te groeien.', 'medline'],
+  ['b', 9, 11, 'De teentjes zijn nu te zien.', 'medline'],
+  ['b', 10, 12, 'Tot nu toe heette {je baby een embryo. Vanaf ongeveer week 10 is het een foetus|elke baby een embryo. Vanaf ongeveer week 10 heet het een foetus}.', 'medline'],
+  ['b', 12, 15, 'Er groeien nu nageltjes.', 'medline'],
+  ['b', 13, 16, 'De oren hebben nu hun vorm.', 'nhsinform'],
+  ['b', 6, 8, 'Armen en benen beginnen als kleine knopjes. Die zijn er rond week 7.', 'nhsinform'],
+  ['b', 8, 10, 'Rond week 8 zitten er nog vliesjes tussen de vingers en de tenen.', 'nhsinform'],
+  ['b', 9, 14, '{Je baby beweegt|Je baby’s bewegen} al. Voelen kun je dat meestal pas tussen week 16 en 22.', 'devries'],
+  ['b', 9, 12, 'De oogleden zijn er al, maar blijven dicht tot ongeveer week 26.', 'nhsinform'],
+  ['b', 10, 12, '{Je baby kan|Je baby’s kunnen} de ellebogen al buigen.', 'nhsinform'],
+  ['b', 15, 21, 'Gapen, hikken en zich uitrekken: met 15 weken is dat bij baby’s in de buik allemaal al gezien op de echo.', 'devries'],
+  ['b', 11, 14, '{Je baby kan|Je baby’s kunnen} al een vuistje maken.', 'medline'],
+  ['b', 12, 15, 'Rond week 12 ontstaan er 20 tandknopjes. Daar groeien later de melktanden uit.', 'nhsinform'],
+  ['b', 13, 20, 'In deze maanden krijgt {je baby|elke baby} eigen vingerafdrukken, die niemand anders heeft.', 'nhsinform'],
+  ['b', 15, 18, '{Je baby kan|Je baby’s kunnen} nu duimen.', 'nhsinform'],
+  ['b', 15, 18, 'De huid is nu nog bijna doorzichtig.', 'medline'],
+  ['b', 15, 19, '{Je baby kan|Je baby’s kunnen} alle gewrichten al bewegen.', 'nhsinform'],
+  ['b', 15, 22, 'Groeispurt! Zo snel als in deze weken {groeit je baby|groeien je baby’s} daarna nooit meer.', 'pregnancybook-3', 1],
+  ['b', 19, 24, '{Je baby kan|Je baby’s kunnen} nu slikken.', 'medline'],
+  ['b', 17, 24, 'Op de huid groeit nu heel dun donshaar. Het meeste is voor de geboorte weer weg.', 'nhsinform'],
+  ['b', 20, 23, 'Onder de melktanden beginnen nu de blijvende tanden al te groeien.', 'nhsinform'],
+  ['b', 20, 24, '{Je baby kan|Je baby’s kunnen} nu iets vastpakken.', 'nhsinform'],
+  ['b', 20, 27, 'Op de huid zit een wit, vettig laagje: huidsmeer. Dat beschermt tegen al dat vruchtwater.', 'nhsinform'],
+  ['b', 21, 25, 'De wenkbrauwen en wimpers groeien.', 'nhsinform'],
+  ['b', 22, 26, 'Het hartje is nu soms al te horen met een gewone stethoscoop.', 'medline', 1],
+  ['b', 22, 29, '{Je baby hoort|Je baby’s horen} nu ook geluiden van buiten, zoals stemmen en muziek.', 'nhsinform'],
+  ['b', 25, 32, '{Je baby oefent|Je baby’s oefenen} al met ademen, met vruchtwater in plaats van lucht.', 'nhsinform'],
+  ['b', 27, 31, 'De hersenen groeien nu heel snel.', 'medline'],
+  ['b', 27, 33, 'Schijnt er fel licht op je buik? Dan {kan je baby|kunnen je baby’s} zich ernaartoe draaien.', 'nhsinform'],
+  ['b', 27, 34, '{Je baby begint|Je baby’s beginnen} nu dingen te onthouden.', 'nhsinform'],
+  ['b', 29, 35, 'Voel je kleine, regelmatige schokjes? Dat kan de hik zijn.', 'nhsinform'],
+  ['b', 31, 35, 'Misschien {droomt je baby|dromen je baby’s} nu al.', 'nhsinform'],
+  ['b', 31, 36, 'De botjes zijn af, maar nog lekker zacht.', 'medline'],
+  ['b', 31, 37, '{Je baby legt|Je baby’s leggen} nu een voorraadje ijzer en calcium aan.', 'medline'],
+  ['b', 32, 42, 'Hoort een baby de stem van de moeder, dan verandert de hartslag. Bij 32 weken doet bijna de helft dat, aan het eind ruim 8 op de 10.', 'kisilevsky'],
+  ['b', 38, 42, 'De nagels komen nu tot aan de vingertoppen.', 'medline'],
+  ['b', 14, 42, 'Bij vijf tweelingen is gekeken naar hun bewegingen in de buik. Met 18 weken ging bijna een derde daarvan richting de ander.', 'castiello', 2],
+  ['b', 30, 42, 'Pasgeboren baby’s huilen met een accent. Franse baby’s gaan vaker omhoog in toon, Duitse vaker omlaag.', 'mampe'],
+  ['b', 30, 42, 'In de laatste tien weken luistert een baby al mee. Vlak na de geboorte herkent die de klanken van de taal van de moeder.', 'moon'],
+  ['b', 28, 38, 'In een onderzoek keken baby’s in de buik vaker vrolijk als hun moeder wortel had gegeten.', 'ustun'],
+  ['b', 32, 42, 'Een pasgeboren baby ziet scherp tot zo’n 20 tot 25 cm. Precies ver genoeg om jou te zien tijdens het vasthouden.', 'chop'],
+  ['b', 34, 42, 'Al in de eerste dagen heeft een baby de geur van de eigen moeder het liefst.', 'chop'],
+  ['b', 33, 42, 'Een pasgeboren baby houdt meer van zoet dan van zuur of bitter.', 'chop'],
+  ['b', 31, 42, 'Een pasgeboren baby heeft 275 tot 300 botten, een volwassene 206. Een deel groeit later aan elkaar.', 'cleveland-botten'],
+  ['b', 36, 42, 'De allereerste poep van een baby heeft geen geur. Dat begint dus goed met die luiers.', 'cleveland-poep'],
+  ['b', 34, 42, 'Ongeveer 1 op de 20 baby’s komt precies op de uitgerekende datum. De rest kiest zelf een mooie dag.', 'khambalia', 1],
+  ['j', 8, 22, 'Je hart klopt nu sneller dan anders. In rust kan het van zo’n 70 naar 90 slagen per minuut gaan.', 'msd'],
+  ['j', 16, 30, 'Wat een kracht: je hart pompt nu 30 tot 50 procent meer bloed rond dan voor je zwangerschap.', 'msd'],
+  ['j', 16, 26, 'Knap werk: je nieren werken nu 30 tot 50 procent harder dan voor je zwangerschap.', 'msd'],
+  ['j', 14, 30, 'Je lichaam verbruikt in de zwangerschap zo’n 20 procent meer zuurstof.', 'msd'],
+  ['j', 24, 42, 'Je borstkas wordt wijder: aan het eind is de omtrek zo’n 10 cm groter.', 'msd'],
+  ['j', 28, 40, 'Aan het eind van de zwangerschap zit er ruim anderhalve liter meer vocht in je bloed.', 'msd', 1],
+  ['j', 26, 38, 'Bij een tweeling heb je aan het eind bijna 60 procent meer bloed dan voor je zwangerschap.', 'msd', 2],
+  ['b', 21, 33, 'Leg je hand eens op je buik. Op de echo bewogen baby’s dan vaker hun armen en hoofd.', 'marx'],
+  // Een tip staat er alleen in als onderzoek laat zien dat het in deze weken helpt. Een algemeen advies van een instantie is niet genoeg (wens van Jacco).
+  // De toon is altijd positief: wat het oplevert, zonder risico's, percentages van iets naars of verboden. Is het bewijs beperkt, dan staat er 'kan'.
+  // Kan het niet positief zonder onjuist te worden, dan hoort het hier niet (zoals rauw vlees, drop en koffie).
+  ['t', 4, 9, 'Foliumzuur helpt {je baby|je baby’s} in deze eerste weken aan een gezonde ruggengraat. Elke dag 400 microgram, tot week 10.', 'foliumzuur'],
+  ['t', 4, 42, 'Zet je lievelingsmuziek op en ga er even lekker bij zitten. Muziek luisteren kan je in de zwangerschap net wat rustiger maken.', 'muziek'],
+  ['t', 10, 34, 'Lekker wandelen of zwemmen? Zo’n 150 minuten bewegen per week is goed voor je bloeddruk, je bloedsuiker en je humeur.', 'bewegen', 1],
+  ['t', 12, 38, 'Zin om te ontspannen? Probeer eens zwangerschapsyoga. Vrouwen die dat deden, voelden zich vaak rustiger en vrolijker.', 'yoga'],
+  ['t', 12, 34, 'Train nu je bekkenbodem, daar heb je straks plezier van. Vrouwen die dat deden, hielden aan het eind van de zwangerschap hun plas makkelijker op.', 'bekkenbodem'],
+  ['t', 12, 30, 'Zin in gare zalm? Daar zit veel omega 3 in. Met extra omega 3, vooral uit supplementen, bleven baby’s in onderzoek vaker lekker lang zitten.', 'omega3', 1],
+  ['t', 16, 26, 'Genoeg calcium helpt je bloeddruk mooi op peil te blijven. Eet of drink je weinig zuivel? Vraag {BEL} dan naar extra calcium vanaf 20 weken.', 'calcium'],
+  ['t', 18, 38, 'Geef je rug wat aandacht. Oefeningen voor je rug kunnen in de zwangerschap heerlijk helpen.', 'rugpijn'],
+  ['t', 22, 34, 'Met de kinkhoestprik geef je {je baby|je baby’s} alvast bescherming mee voor de eerste maanden. Die kan vanaf 22 weken en werkt heel goed.', 'kinkhoest'],
+  ['t', 22, 38, 'Het is griepseizoen. Met de griepprik geef je ook {je baby|je baby’s} bescherming mee voor de eerste maanden.', 'griep'],
+  ['t', 24, 42, 'Zing eens een slaapliedje voor je buik. In een onderzoek voelden moeders die dat deden drie maanden na de geboorte een sterkere band met hun baby.', 'slaapliedjes'],
+  ['t', 30, 42, 'Wie wil je bij de bevalling naast je hebben? Met iemand die er steeds bij blijft, gaat het vaak wat vlotter en kijken vrouwen er fijner op terug.', 'steun'],
+  ['t', 34, 42, 'Kies een verhaaltje en lees het vaak voor. Pasgeboren baby’s luisterden het liefst naar het verhaal dat ze in de buik al hadden gehoord.', 'voorlezen'],
+];
+// Dagen die zelf het nieuws zijn: [dag van de zwangerschap, tekst, alleen bij 1 = één baby]
+const ZW_MIJLPAAL = [[91, 'Vandaag begint je tweede trimester. Op naar de volgende etappe!'], [140, 'Je bent vandaag precies op de helft: 20 weken. Hoera!', 1], [180, 'Nog precies 100 dagen tot de uitgerekende datum. Het aftellen kan beginnen!', 1], [196, 'Vandaag begint je derde trimester. Jullie zijn al een heel eind!']];
+// Wat hoort bij dag d: om de dag een feitje en een tip uit wat bij die week past. Altijd wat het langst niet is geweest, en daarvan wat het eerst voorbij is.
+// Is het korter dan drie weken geleden geweest, dan liever iets van de andere soort. Een meelezer krijgt geen tips, en dus soms een dag niets.
+// Zo staat op elk toestel hetzelfde zonder iets te bewaren.
+const griepTijd = dag => { const x = new Date(S.set.uitgerekend + 'T12:00'); x.setDate(x.getDate() + dag - 280); const md = (x.getMonth() + 1) * 100 + x.getDate(); return md >= 1015 || md <= 301; };   // 15 oktober t/m 1 maart
+function zwVanDeDag(d, n = zwAantal(), lezer = !S.canEdit) {
+  const mijl = ZW_MIJLPAAL.find(m => m[0] === d && (!m[2] || n === 1));
+  if (mijl) return { kop:'🎉 Bijzondere dag', tekst:mijl[1] };
+  const mag = ZW_DAGELIJKS.map((r, i) => ({ r, i, laatst:-99 })).filter(({ r }) => (!r[5] || (r[5] === 1) === (n === 1)) && (!lezer || r[0] === 'b'));
+  let keus;
+  for (let dag = Math.min(28, d); dag <= d; dag++) {
+    const week = Math.min(42, Math.max(4, Math.floor(dag / 7))), past = mag.filter(({ r }) => r[1] <= week && week <= r[2] && (r[4] !== 'griep' || griepTijd(dag)))
+      .sort((a, b) => a.laatst - b.laatst || a.r[2] - b.r[2] || a.i * 37 % 101 - b.i * 37 % 101);
+    const eerst = tip => past.find(({ r }) => (r[0] === 't') === tip), [a, b] = [eerst(dag % 2 === 1), eerst(dag % 2 === 0)];
+    keus = !a || (b && dag - a.laatst < 21 && b.laatst < a.laatst) ? b : a;
+    if (keus && lezer && dag - keus.laatst < 10) keus = null;   // een meelezer krijgt dan die dag niets
+    if (keus) keus.laatst = dag;
+  }
+  if (!keus) return null;
+  return { kop:keus.r[0] === 't' ? '💡 Tip van de dag' : '✨ Leuk feitje', tekst:keus.r[3].replace('{BEL}', belWie()).replace(/\{([^|}]*)\|([^}]*)\}/g, (_, een, meer) => n > 1 ? meer : een) };
+}
+function zwDagCard() {
+  const v = zwVanDeDag(zwDagen());
+  return v && h('section', { class:'card', id:'zwdag' }, h('h2', {}, v.kop), h('p', { style:'margin:0' }, v.tekst));
+}
+
 // Onder de balk: het trimester, of bij het stukje Bevalling de weeën en de vliezen (tenzij die al bovenaan staan)
 const zwMidden = () => zwWeek() === BEVALLING && !zwBegonnen() ? [weeCard(), verloopCard()] : [zwTrimCard()];
 function zwTrimCard() {
@@ -5142,11 +5257,11 @@ function viewZwanger() {
     zwBalk(),
     DEMO && S.uitleg?.zwanger ? h('p', { class:'note' }, S.uitleg.zwanger) : null,
     DEMO && !S.oefenen ? h('button', { class:'secondary', style:'width:100%;margin-top:10px', onclick:() => oefenBevalling() }, '▶️ Oefen de bevalling') : null);   // staat in demo.js
-  if (!S.canEdit) return [stand, zwTrimCard(), zwGroeiCard()];
+  if (!S.canEdit) return [stand, zwDagCard(), zwTrimCard(), zwGroeiCard()];
   // De weeëntimer en de vliezen staan er pas als je op de balk naar Bevalling schuift, of zodra het begonnen is
   const midden = h('div', { id:'zwmidden' }, zwMidden()), alarm = sig.length ? card(null, sig.map(t => h('div', { class:'signal danger' }, t)), belKnop()) : null;
   const geboren = card(null, h('button', { style:'width:100%', onclick:openGeboren }, zwAantal() > 1 ? '👶 De baby’s zijn geboren' : '👶 Baby is geboren'));
-  if (!zwBegonnen()) return [alarm, stand, midden, zwGroeiCard(), drukCard(), klachtCard(), belCard(), geboren];
+  if (!zwBegonnen()) return [alarm, stand, zwDagCard(), midden, zwGroeiCard(), drukCard(), klachtCard(), belCard(), geboren];
   // Tijdens de bevalling alleen wat je dan nodig hebt. De rest van de zwangerschap zit achter een knop
   return [alarm, weeCard(), vliezenCard(), belCard(), verloopCard(), geboren,
     h('button', { class:'link', id:'zwmeer', style:'display:block;margin:0 auto 14px', 'aria-expanded':String(!!S.zwMeer), onclick:() => { S.zwMeer = !S.zwMeer; render(); } }, S.zwMeer ? 'Minder tonen' : 'Planning, groei, bloeddruk en klachten'),
